@@ -2,6 +2,8 @@
 
 식품 라벨과 카페·외식 메뉴의 피부 부하를 계산하는 모바일 PWA입니다. 점수는 `src/shared/engine`의 순수 함수가 계산하며, Gemini는 라벨의 글자만 추출합니다.
 
+이어서 작업할 때는 [배포 이어하기](배포이어하기.md)를 먼저 읽습니다.
+
 ## 실행
     npm install
     npm run build && npm run dev:worker     # http://localhost:8787
