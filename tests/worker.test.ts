@@ -48,6 +48,13 @@ describe.each<[string, Env]>([
     const res = await get('/api/products/barcode/8801037006391', env);
     expect(await res.json()).toMatchObject({ product: PRODUCTS.find((p) => p.id === 'p-maxim-mocha'), alternatives: [{ id: 'p-americano' }] });
   });
+  it('ID로 상품과 대체품을 찾는다', async () => {
+    expect(await (await get('/api/products/id/p-maxim-mocha', env)).json()).toMatchObject({ product: { id: 'p-maxim-mocha' }, alternatives: [{ id: 'p-americano' }] });
+    expect((await get('/api/products/id/none', env)).status).toBe(404);
+    expect((await get('/api/products/id/%27%3B--', env)).status).toBe(400);
+  });
+  it('조회 결과를 캐시하지 않게 한다', async () =>
+    expect((await get('/api/products/id/p-maxim-mocha', env)).headers.get('cache-control')).toBe('no-store'));
   it('없는 바코드는 404, 잘못된 형식은 400', async () => {
     expect((await get('/api/products/barcode/8800000000000', env)).status).toBe(404);
     expect((await get('/api/products/barcode/abc', env)).status).toBe(400);
@@ -148,6 +155,20 @@ describe('POST /api/scan/vision', () => {
     const mock = gemini(extracted);
     expect((await post('/api/scan/vision', image, { ...KEY, SCAN_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429);
     expect(mock).not.toHaveBeenCalled();
+  });
+});
+
+describe('판독 결과의 대체품은 D1을 따른다', () => {
+  const changed = () => ({ DB: fakeD1(sql('schema'), sql('seed'), "UPDATE products SET allergy_statement='우유 함유' WHERE id='p-dark-choco'; UPDATE products SET name='바뀐 아몬드' WHERE id='p-almond'") });
+  it('촬영 판독', async () => {
+    gemini(extracted);
+    const { alternatives } = await (await post('/api/scan/vision', { ...image, profile: { ...DEFAULT_PROFILE, strictDairyFree: true } }, { ...KEY, ...changed() })).json() as { alternatives: { id: string; name: string }[] };
+    expect(alternatives.map((a) => a.id)).not.toContain('p-dark-choco');
+    expect(alternatives.find((a) => a.id === 'p-almond')?.name).toBe('바뀐 아몬드');
+  });
+  it('예시 상품', async () => {
+    const res = await post('/api/scan/sample', { sampleId: 'p-dark-choco', profile: { ...DEFAULT_PROFILE, strictDairyFree: true } }, changed());
+    expect(await res.json()).toMatchObject({ result: { grade: 'DAIRY_BLOCKED' } });
   });
 });
 

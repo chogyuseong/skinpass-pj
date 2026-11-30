@@ -1,4 +1,3 @@
-import { PRODUCTS } from '../data/seedData.ts';
 import { AXIS_KEYS, type AxisKey, type AxisScores, type ExtractedFoodPayload, type Product, type SkinLoadResult, type SkinProfile } from '../types/domain.ts';
 import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, splitIngredients, type PersonalTrigger } from './skinLoadEngine.ts';
 
@@ -49,8 +48,8 @@ const AXIS_ALTERNATIVES: Record<AxisKey, readonly string[]> = {
   fat: ['p-almond', 'p-baked-egg'],
 };
 
-export function suggestAlternatives(productName: string, result: SkinLoadResult, profile: SkinProfile): Product[] {
+/** 추천 후보의 ID만 정한다. 상품 정보는 호출하는 쪽이 최신 저장소에서 읽어 cleanOnly로 다시 거른다. */
+export function suggestAlternativeIds(productName: string, result: SkinLoadResult): readonly string[] {
   if (result.grade === 'CLEAN') return [];
-  const ids = KEYWORD_ALTERNATIVES.find(([pattern]) => pattern.test(productName))?.[1] ?? AXIS_ALTERNATIVES[dominantAxis(result.axes)];
-  return cleanOnly(PRODUCTS.filter((p) => ids.includes(p.id)), profile);
+  return KEYWORD_ALTERNATIVES.find(([pattern]) => pattern.test(productName))?.[1] ?? AXIS_ALTERNATIVES[dominantAxis(result.axes)];
 }

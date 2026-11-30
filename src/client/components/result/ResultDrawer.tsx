@@ -14,7 +14,18 @@ export interface Inspection {
   payload: ExtractedFoodPayload;
   alternatives: Product[];
   sourceNote: string | null;
+  freshness: Freshness | null;
 }
+
+/** 내장 정보를 먼저 보여준 뒤 서버와 대조한 상태 */
+export type Freshness = 'checking' | 'same' | 'updated' | 'saved';
+
+const FRESHNESS_TEXT: Record<Freshness, string> = {
+  checking: '최신 정보를 확인하고 있습니다',
+  same: '',
+  updated: '최신 정보로 바뀌었습니다',
+  saved: '최신 정보를 확인하지 못해 저장된 정보로 표시합니다',
+};
 
 function AxisRow({ axis, result }: { axis: AxisKey; result: SkinLoadResult }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -61,7 +72,9 @@ export function ResultDrawer({ inspection, trigger, onClose, onProduct }: {
       throw error;
     }
   }, [payload, profile, trigger]);
-  useEffect(() => { navigator.vibrate?.(25); }, [inspection.key]);
+  const grade = result?.grade;
+  useEffect(() => { navigator.vibrate?.(25); }, [inspection.key, grade]);
+  const freshness = inspection.freshness ? FRESHNESS_TEXT[inspection.freshness] : '';
 
   const close = (
     <button type="button" onClick={onClose} aria-label="결과 닫기" className="-mr-3 -mt-2 grid size-11 shrink-0 place-items-center"><X size={20} strokeWidth={1.5} /></button>
@@ -90,6 +103,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onProduct }: {
           <p className="text-right text-ink"><span className="block text-xl font-bold">{g.label}</span><span className="text-sm">{g.summary}</span></p>
         </div>
       </div>
+      <p role="status" aria-label="정보 상태" className={freshness ? `border-b border-hairline px-4 py-2 text-sm ${inspection.freshness === 'updated' ? 'font-semibold' : 'text-ink-secondary'}` : 'sr-only'}>{freshness}</p>
       {result.grade === 'DAIRY_BLOCKED' && (
         <p className="flex items-center gap-2 bg-high px-4 py-3 font-semibold text-white">
           <ShieldAlert size={20} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />

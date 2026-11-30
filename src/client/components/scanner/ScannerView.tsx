@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PRODUCTS } from '../../../shared/data/seedData.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import type { Product } from '../../../shared/types/domain.ts';
-import { ApiError, lookupBarcode, scanLabel } from '../../lib/api.ts';
+import { ApiError, lookupBarcode, scanLabel, type BarcodeResult } from '../../lib/api.ts';
 import { compressImage } from '../../lib/imageCompress.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
@@ -34,9 +34,10 @@ export function LoadStrip() {
 
 const CORNERS = ['left-0 top-0 border-l-2 border-t-2', 'right-0 top-0 border-r-2 border-t-2', 'bottom-0 left-0 border-b-2 border-l-2', 'bottom-0 right-0 border-b-2 border-r-2'];
 
-export function ScannerView({ paused, onProduct, onInspect }: {
+export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect }: {
   paused: boolean;
-  onProduct: (p: Product, alternatives?: Product[]) => void;
+  onProduct: (p: Product) => void;
+  onBarcode: (found: BarcodeResult) => void;
   onInspect: (i: Inspection) => void;
 }) {
   const profile = useSkinPassStore((s) => s.profile);
@@ -80,13 +81,13 @@ export function ScannerView({ paused, onProduct, onInspect }: {
     }
   }
   const onBarcode = (code: string) => void run('barcode', async () => {
-    const hit = await lookupBarcode(code);
-    return () => onProduct(hit.product, hit.alternatives);
+    const found = await lookupBarcode(code);
+    return () => onFound(found);
   });
   const { videoRef, state, retry } = useCamera(suspended, onBarcode);
   const analyzeImage = (source: Blob | HTMLVideoElement) => void run('label', async () => {
     const { extracted, alternatives } = await scanLabel(await compressImage(source), profile);
-    return () => onInspect({ key: `scan-${Date.now()}`, payload: extracted, alternatives, sourceNote: '촬영한 사진에서 읽은 정보입니다. 빠지거나 잘못 읽은 글자가 있을 수 있습니다.' });
+    return () => onInspect({ key: `scan-${Date.now()}`, payload: extracted, alternatives, freshness: null, sourceNote: '촬영한 사진에서 읽은 정보입니다. 빠지거나 잘못 읽은 글자가 있을 수 있습니다.' });
   });
   const shoot = () => {
     const video = videoRef.current;

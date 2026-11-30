@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
 import { createBarcodeGate } from '../src/client/components/scanner/barcodeGate.ts';
-import { lookupBarcode, scanLabel } from '../src/client/lib/api.ts';
+import { fetchProduct, lookupBarcode, scanLabel } from '../src/client/lib/api.ts';
 import { dayLabel } from '../src/client/lib/format.ts';
 import * as imageCompress from '../src/client/lib/imageCompress.ts';
 import { fitWithin } from '../src/client/lib/imageCompress.ts';
@@ -108,11 +108,19 @@ describe('보조 함수', () => {
 
 describe('API 연결', () => {
   it('오프라인에서도 등록된 바코드를 찾는다', async () =>
-    expect((await lookupBarcode('8801037006391')).product.id).toBe('p-maxim-mocha'));
+    expect((await lookupBarcode('8801037006391')).hit.product.id).toBe('p-maxim-mocha'));
+  it('내장 상품은 서버를 기다리지 않는다', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})));
+    expect((await lookupBarcode('8801037006391')).hit.product.id).toBe('p-maxim-mocha');
+  });
   it('서버에 더 새로운 정보가 있으면 그것을 쓴다', async () => {
     const product = { ...PRODUCTS[2]!, name: '새 이름' };
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ product, alternatives: [] })));
-    expect((await lookupBarcode('8801037006391')).product.name).toBe('새 이름');
+    expect((await (await lookupBarcode('8801037006391')).refresh!())?.product.name).toBe('새 이름');
+  });
+  test.each([['빠진 필드', { product: { id: 'x' }, alternatives: [] }], ['대체품 누락', { product: PRODUCTS[0] }], ['HTML', null]])('%s 응답은 최신 정보로 쓰지 않는다', async (_, body) => {
+    vi.stubGlobal('fetch', vi.fn(async () => (body ? Response.json(body) : new Response('<html>'))));
+    expect(await fetchProduct('p-dark-choco')).toBeNull();
   });
   it('모르는 바코드는 서버 안내를 보여준다', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ message: '안내' }, { status: 404 })));
@@ -121,6 +129,87 @@ describe('API 연결', () => {
   it('HTML 응답을 결과로 쓰지 않는다', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>')));
     await expect(scanLabel({ imageBase64: 'A', mimeType: 'image/jpeg' }, DEFAULT_PROFILE)).rejects.toThrow();
+  });
+});
+
+describe('서버의 최신 정보 반영', () => {
+  const choco = PRODUCTS.find((p) => p.id === 'p-dark-choco')!;
+  const serve = (handler: (url: string) => Promise<Response>) => vi.stubGlobal('fetch', vi.fn((url: string) => handler(url)));
+  const deferred = () => {
+    let resolve!: (r: Response) => void;
+    const promise = new Promise<Response>((r) => { resolve = r; });
+    return { promise, reply: (body: unknown) => act(async () => { resolve(Response.json(body)); await new Promise((r) => setTimeout(r, 20)); }) };
+  };
+  const milky = { ...choco, rawIngredients: '카카오매스, 카카오버터, 설탕, 전지분유', allergyStatement: '우유 함유' };
+  beforeEach(() => store().updateProfile({ strictDairyFree: true }));
+
+  it('서버에 우유가 추가되면 열린 결과를 차단으로 바꾼다', async () => {
+    const d = deferred();
+    serve(() => d.promise);
+    mount();
+    openSample(/다크초콜릿/);
+    expect(screen.getByRole('dialog').textContent).toContain('최신 정보를 확인하고 있습니다');
+    expect(screen.getByRole('dialog').textContent).not.toContain('유제품 차단');
+    await d.reply({ product: milky, alternatives: [] });
+    expect(screen.getByRole('dialog').textContent).toContain('유제품 성분이 확인되었습니다');
+    expect(screen.getByRole('dialog').textContent).toContain('최신 정보로 바뀌었습니다');
+  });
+  it('내용이 같으면 바뀌었다고 하지 않는다', async () => {
+    const d = deferred();
+    serve(() => d.promise);
+    mount();
+    openSample(/다크초콜릿/);
+    await d.reply({ product: choco, alternatives: [] });
+    expect(screen.getByRole('dialog').textContent).not.toMatch(/바뀌었습니다|확인하고 있습니다|저장된 정보/);
+  });
+  it('서버에 닿지 않으면 저장된 정보라고 알린다', async () => {
+    mount();
+    openSample(/다크초콜릿/);
+    expect(await screen.findByText(/저장된 정보로 표시합니다/)).toBeTruthy();
+  });
+  it('다른 상품을 연 뒤 온 응답은 화면을 바꾸지 않는다', async () => {
+    const d = deferred();
+    serve((url) => (url.includes('p-dark-choco') ? d.promise : Promise.reject(new TypeError('offline'))));
+    mount();
+    openSample(/다크초콜릿/);
+    click('결과 닫기');
+    openSample(/신라면 블랙/);
+    await d.reply({ product: choco, alternatives: [] });
+    expect(screen.getByRole('dialog', { name: /신라면 블랙/ })).toBeTruthy();
+  });
+  it('닫은 뒤에 차단 대상으로 바뀌면 알림으로 알린다', async () => {
+    const d = deferred();
+    serve(() => d.promise);
+    mount();
+    openSample(/다크초콜릿/);
+    click('결과 닫기');
+    await d.reply({ product: milky, alternatives: [] });
+    expect(store().toast?.message).toContain('다크초콜릿 85%');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('차단 모드에서는 확인이 끝나기 전에 기록 버튼으로 먹어도 된다고 오해하지 않게 확인 중임을 남긴다', async () => {
+    serve(() => new Promise(() => {}));
+    mount();
+    openSample(/다크초콜릿/);
+    expect(screen.getByRole('status', { name: '정보 상태' }).textContent).toContain('최신 정보를 확인하고 있습니다');
+  });
+  it('서버 정보가 앱보다 오래됐으면 앱의 정보를 유지한다', async () => {
+    const d = deferred();
+    serve(() => d.promise);
+    mount();
+    openSample(/신라면 블랙/);
+    await d.reply({ product: { ...PRODUCTS.find((p) => p.id === 'p-shin-black')!, rawIngredients: '소맥분', allergyStatement: '', updatedAt: '2020-01-01' }, alternatives: [] });
+    expect(screen.getByRole('dialog').textContent).toContain('유제품 성분이 확인되었습니다');
+  });
+  it('서버의 대체품으로 바꾼다', async () => {
+    const d = deferred();
+    serve(() => d.promise);
+    store().updateProfile({ strictDairyFree: false });
+    mount();
+    openSample(/바나나맛우유/);
+    await d.reply({ product: PRODUCTS.find((p) => p.id === 'p-banana-milk'), alternatives: [{ ...choco, name: '서버 대체품' }] });
+    expect(screen.getByText('서버 대체품')).toBeTruthy();
+    expect(screen.queryByText('아몬드브리즈 언스위트')).toBeNull();
   });
 });
 

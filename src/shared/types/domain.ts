@@ -138,6 +138,15 @@ export const extractedFoodSchema = z.object({
   nutrition: nutritionSchema,
 }) satisfies z.ZodType<ExtractedFoodPayload>;
 
+const nullableText = z.string().nullable();
+
+export const productSchema = z.object({
+  id: z.string(), barcode: nullableText, name: z.string(), brand: z.string(), category: z.string(),
+  rawIngredients: z.string(), allergyStatement: z.string(), crossContaminationText: z.string(),
+  sugarG: grams, transFatG: grams, carbsG: grams, fiberG: grams,
+  cleanAlternativeIds: z.array(z.string()), affiliateUrl: nullableText, sourceNote: z.string(), updatedAt: z.string(),
+}) satisfies z.ZodType<Product>;
+
 export const skinProfileSchema = z.object({
   skinType: z.enum(['OILY_ACNE', 'COMBINATION', 'DRY_SENSITIVE', 'NORMAL']),
   strictDairyFree: z.boolean(),

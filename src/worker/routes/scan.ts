@@ -1,11 +1,11 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
-import { PRODUCTS } from '../../shared/data/seedData.ts';
-import { suggestAlternatives, toPayload } from '../../shared/engine/productAnalysis.ts';
+import { cleanOnly, suggestAlternativeIds, toPayload } from '../../shared/engine/productAnalysis.ts';
 import { InsufficientLabelDataError, analyzeFoodSkinLoad } from '../../shared/engine/skinLoadEngine.ts';
 import { skinProfileSchema, type ExtractedFoodPayload, type SkinProfile } from '../../shared/types/domain.ts';
 import type { Env } from '../env.ts';
+import { getRepository, type Repository } from '../repository/index.ts';
 import { VisionError, extractLabel } from '../services/geminiVision.ts';
 
 // 1.5MB 이미지를 base64로 옮기면 약 2MB다.
@@ -18,9 +18,10 @@ const visionSchema = z.object({
 });
 const sampleSchema = z.object({ sampleId: z.string().max(40), profile: skinProfileSchema });
 
-function analyze(extracted: ExtractedFoodPayload, profile: SkinProfile) {
+async function analyze(extracted: ExtractedFoodPayload, profile: SkinProfile, repository: Repository) {
   const result = analyzeFoodSkinLoad(extracted, profile);
-  return { extracted, result, alternatives: suggestAlternatives(extracted.productName, result, profile) };
+  const candidates = await repository.findByIds(suggestAlternativeIds(extracted.productName, result));
+  return { extracted, result, alternatives: cleanOnly(candidates, profile) };
 }
 
 export const scan = new Hono<{ Bindings: Env }>()
@@ -40,7 +41,8 @@ export const scan = new Hono<{ Bindings: Env }>()
     if (!apiKey) return c.json({ message: '지금은 사진 판독을 사용할 수 없습니다. 바코드나 상품 검색을 이용해 주세요.' }, 503);
     const { profile, ...image } = body.data;
     try {
-      return c.json(analyze(await extractLabel(image, { apiKey, model: c.env.GEMINI_MODEL }), profile));
+      const extracted = await extractLabel(image, { apiKey, model: c.env.GEMINI_MODEL });
+      return c.json(await analyze(extracted, profile, getRepository(c.env.DB)));
     } catch (error) {
       if (error instanceof InsufficientLabelDataError) return c.json({ message: error.message }, 422);
       if (!(error instanceof VisionError)) throw error;
@@ -53,7 +55,8 @@ export const scan = new Hono<{ Bindings: Env }>()
   .post('/sample', async (c) => {
     const body = sampleSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ message: '예시 상품을 다시 선택해 주세요.' }, 400);
-    const product = PRODUCTS.find((p) => p.id === body.data.sampleId);
+    const repository = getRepository(c.env.DB);
+    const [product] = await repository.findByIds([body.data.sampleId]);
     if (!product) return c.json({ message: '예시 상품을 찾을 수 없습니다.' }, 404);
-    return c.json(analyze(toPayload(product), body.data.profile));
+    return c.json(await analyze(toPayload(product), body.data.profile, repository));
   });

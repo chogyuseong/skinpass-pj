@@ -1,6 +1,7 @@
 import { FRANCHISE_MENUS, PRODUCTS } from '../../shared/data/seedData.ts';
 import { matchProducts } from '../../shared/engine/search.ts';
-import { extractedFoodSchema, type ExtractedFoodPayload, type FranchiseMenu, type Product, type SkinProfile } from '../../shared/types/domain.ts';
+import { z } from 'zod';
+import { extractedFoodSchema, productSchema, type ExtractedFoodPayload, type FranchiseMenu, type Product, type SkinProfile } from '../../shared/types/domain.ts';
 
 /** 사용자에게 그대로 보여줄 수 있는 안내 문구를 담은 오류 */
 export class ApiError extends Error {
@@ -29,16 +30,31 @@ export interface ProductHit { product: Product; alternatives: Product[] }
 
 export const localAlternatives = (product: Product) => PRODUCTS.filter((p) => product.cleanAlternativeIds.includes(p.id));
 
-/** 기기에 있는 상품은 짧게만 서버를 기다린다. 매장에서 0.5초 안에 결과가 보여야 한다. */
-export async function lookupBarcode(code: string): Promise<ProductHit> {
+const hitSchema = z.object({ product: productSchema, alternatives: z.array(productSchema) });
+
+async function requestHit(path: string): Promise<ProductHit> {
+  const parsed = hitSchema.safeParse(await request<unknown>(path, { cache: 'no-store' }));
+  if (!parsed.success) throw new ApiError(502, '잠시 후 다시 시도해 주세요.');
+  return parsed.data;
+}
+
+/** 서버의 최신 상품 정보. 확인할 수 없으면 null. */
+export const fetchProduct = (id: string): Promise<ProductHit | null> =>
+  requestHit(`/api/products/id/${encodeURIComponent(id)}`).catch(() => null);
+
+export interface BarcodeResult {
+  hit: ProductHit;
+  /** 내장 정보를 먼저 보여준 경우, 서버의 최신 정보를 가져오는 함수 */
+  refresh: (() => Promise<ProductHit | null>) | null;
+}
+
+/** 기기에 있는 상품은 서버를 기다리지 않고 보여준 뒤 최신 정보로 갱신한다. */
+export async function lookupBarcode(code: string): Promise<BarcodeResult> {
   const normalized = code.length === 12 ? `0${code}` : code;
+  const load = () => requestHit(`/api/products/barcode/${encodeURIComponent(normalized)}`);
   const local = PRODUCTS.find((p) => p.barcode === normalized);
-  try {
-    return await request<ProductHit>(`/api/products/barcode/${encodeURIComponent(normalized)}`, {}, local ? 350 : 4000);
-  } catch (error) {
-    if (local) return { product: local, alternatives: localAlternatives(local) };
-    throw error;
-  }
+  if (local) return { hit: { product: local, alternatives: localAlternatives(local) }, refresh: () => load().catch(() => null) };
+  return { hit: await load(), refresh: null };
 }
 
 export async function searchProducts(query: string): Promise<Product[]> {
