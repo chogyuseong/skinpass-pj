@@ -247,3 +247,57 @@ it('보안 헤더를 붙인다', async () => {
   expect(res.headers.get('x-content-type-options')).toBe('nosniff');
   expect(res.headers.get('access-control-allow-origin')).toBeNull();
 });
+
+describe('같은 상품이 D1에서 두 행으로 나뉜 경우', () => {
+  // 한 행은 시드 ID, 다른 행은 바코드를 갖는다. 정리 SQL(mergeDuplicate)이 돌기 전까지 이 상태일 수 있다.
+  // 어느 길로 찾든 두 행 중 하나라도 '우유 있음'이면 '우유 있음'이어야 한다.
+  const CODE = '8801056055202';
+  type Found = { id: string; barcode: string | null; milkOnLabel: boolean | null };
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date());
+  const row = (id: string, barcode: string | null, milk: number | null) =>
+    `INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, allergy_statement, source_note, milk_on_label, verified_on, updated_at) VALUES ('${id}', ${barcode ? `'${barcode}'` : 'NULL'}, '트레비 레몬', '롯데칠성음료', 'beverage', '정제수', '', '', ${milk ?? 'NULL'}, ${milk === null ? 'NULL' : `'${today}'`}, '${today}');`;
+  const split = (idMilk: number | null, codeMilk: number | null, idBarcode: string | null = null): Env =>
+    ({ DB: fakeD1(sql('schema'), sql('seed'), "DELETE FROM products WHERE id = 'p-trevi'; UPDATE products SET clean_alternative_ids = '[\"p-trevi\"]' WHERE id = 'p-maxim-mocha';", row('p-trevi', idBarcode, idMilk), row(`b-${CODE}`, CODE, codeMilk)) });
+  const paths: [string, string, (body: { product?: Found; products?: Found[]; alternatives?: Found[] }) => Found[]][] = [
+    ['바코드 스캔', `/api/products/barcode/${CODE}`, (b) => [b.product!]],
+    ['시드 ID 조회', '/api/products/id/p-trevi', (b) => [b.product!]],
+    ['다른 ID 조회', `/api/products/id/b-${CODE}`, (b) => [b.product!]],
+    ['이름 검색', `/api/products/search?q=${encodeURIComponent('트레비')}`, (b) => b.products!],
+    ['영문 검색', '/api/products/search?q=trevi', (b) => b.products!],
+    ['초성 검색', `/api/products/search?q=${encodeURIComponent('ㅌㄹㅂ')}`, (b) => b.products!],
+    ['대체품', '/api/products/id/p-maxim-mocha', (b) => b.alternatives!],
+  ];
+  const layouts: [string, Env][] = [
+    ['바코드 행만 우유 있음', split(null, 1)],
+    ['시드 ID 행만 우유 있음', split(1, null)],
+    ['시드 ID 행은 우유 있음, 바코드 행은 우유 없음', split(1, 0)],
+    ['시드 ID 행은 우유 없음, 바코드 행은 우유 있음', split(0, 1)],
+    ['시드 ID 행이 다른 바코드를 갖고 우유 있음', split(1, 0, '8801000000005')],
+    ['시드 ID 행이 다른 바코드를 갖고 바코드 행이 우유 있음', split(0, 1, '8801000000005')],
+  ];
+  test.each(layouts.flatMap(([layout, env]) => paths.map(([name, path, pick]) => [layout, name, path, pick, env] as const)))('%s: %s', async (_layout, _name, path, pick, env) => {
+    const found = pick(await (await get(path, env)).json() as Parameters<typeof pick>[0]);
+    expect(found.length).toBeGreaterThan(0);
+    expect(found.map((p) => p.milkOnLabel)).toEqual(found.map(() => true));
+  });
+  it('다른 바코드를 가진 시드 ID 행을 그 바코드로 찾아도 우유 있음이다', async () =>
+    expect((await (await get('/api/products/barcode/8801000000005', split(0, 1, '8801000000005'))).json() as { product: Found }).product.milkOnLabel).toBe(true));
+  it('검색 결과에는 한 번만 나오고 바코드가 있는 행을 남긴다', async () => {
+    const { products } = await (await get(`/api/products/search?q=${encodeURIComponent('트레비')}`, split(null, 1))).json() as { products: Found[] };
+    expect(products.map((p) => [p.id, p.barcode])).toEqual([[`b-${CODE}`, CODE]]);
+  });
+  it('어느 행에도 우유 있음이 없으면 값을 바꾸지 않는다', async () => {
+    expect((await (await get(`/api/products/barcode/${CODE}`, split(null, 0))).json() as { product: Found }).product.milkOnLabel).toBe(false);
+    expect((await (await get('/api/products/id/p-trevi', split(null, 0))).json() as { product: Found }).product.milkOnLabel).toBeNull();
+  });
+  it('한 결과에 여러 상품이 있어도 나뉜 상품에만 옮긴다', async () => {
+    const DB = fakeD1(sql('schema'), sql('seed'), "DELETE FROM products WHERE id = 'p-trevi'; UPDATE products SET clean_alternative_ids = '[\"p-trevi\",\"p-maeil-soy\"]' WHERE id = 'p-maxim-mocha';", row('p-trevi', null, null), row(`b-${CODE}`, CODE, 1));
+    const { alternatives } = await (await get('/api/products/id/p-maxim-mocha', { DB })).json() as { alternatives: Found[] };
+    expect(Object.fromEntries(alternatives.map((p) => [p.id, p.milkOnLabel]))).toEqual({ 'p-trevi': true, 'p-maeil-soy': null });
+  });
+  it('다른 상품의 우유 있음은 옮기지 않는다', async () => {
+    const env = { DB: fakeD1(sql('schema'), sql('seed'), "UPDATE products SET milk_on_label = 1, verified_on = '2026-11-30' WHERE id = 'p-maeil-soy'") };
+    expect((await (await get('/api/products/id/p-trevi', env)).json() as { product: Found }).product.milkOnLabel).toBeNull();
+    expect((await (await get('/api/products/id/p-almond', env)).json() as { product: Found }).product.milkOnLabel).toBeNull();
+  });
+});

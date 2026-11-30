@@ -14,6 +14,7 @@ import { isLimited } from '../security.ts';
 /**
  * 내장 상품들의 '서버에 있는 정보'를 찾는다. ID로 먼저 찾고, 없으면 바코드로 찾는다.
  * 바코드로도 찾는 이유: 시드에 들어오기 전에 검수된 상품은 D1에 다른 ID(b-바코드)로 남아 있을 수 있다.
+ * 두 행이 모두 있으면 저장소가 '우유 있음'을 합쳐서 돌려준다(repository/d1.ts의 withSplitRows).
  * ID로만 찾으면 그 행의 '우유 있음'을 놓쳐, 앱이 내장 정보로 '확인되지 않음'을 보여 준다(시드를 적용하면 ID가 맞춰진다).
  */
 async function resolveBundled(repository: Repository, bundled: readonly Product[]): Promise<Product[]> {
