@@ -1,3 +1,7 @@
+/**
+ * 카페·외식 메뉴 목록. 검색, 분류, 함정 필터와 펼침 설명을 다룬다.
+ */
+
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Search, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';

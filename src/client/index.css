@@ -1,5 +1,10 @@
 @import 'tailwindcss';
 
+/*
+ * 디자인 토큰. 여기에 --color-이름을 더하면 bg-이름, text-이름 클래스로 쓸 수 있다.
+ * 색은 화면 여러 곳에서 쓰므로 컴포넌트에 색상 값을 직접 적지 않고 토큰을 쓴다.
+ * 작은 글자에는 ink 계열을 쓴다. 등급 색은 대비가 낮아 큰 숫자와 표시에만 쓴다.
+ */
 @theme {
   --font-sans: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
   --color-canvas: #f8f9fa;
@@ -37,6 +42,7 @@
   input { font-size: 16px; }
 }
 
+/* 모달 창(ui/Sheet.tsx)의 모양과 움직임 */
 @layer components {
   .sheet {
     margin: auto auto 0;
@@ -58,6 +64,7 @@
 
 @keyframes sheet-up { from { transform: translateY(100%); } }
 
+/* 기기에서 움직임 줄이기를 켠 사용자를 위한 설정 */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }

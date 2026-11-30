@@ -1,3 +1,7 @@
+/**
+ * 모달 창의 공통 틀. 새 창은 이것을 써야 ESC 닫기, 포커스 되돌리기, 중요한 알림 표시가 함께 동작한다.
+ */
+
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ImportantNotice } from './Toast.tsx';
 

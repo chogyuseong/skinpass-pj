@@ -1,3 +1,10 @@
+/**
+ * 서버(Cloudflare Worker)의 시작점. 주소와 처리 파일을 연결한다.
+ *
+ * API를 추가하려면 routes/에 파일을 만들고 아래에 app.route로 연결한다.
+ * 쓰기 요청이면 security.ts의 출처 검사와 호출 제한, bodyLimit을 함께 넣는다.
+ */
+
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
 import type { Env } from './env.ts';

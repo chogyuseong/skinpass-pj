@@ -1,3 +1,9 @@
+/**
+ * 사람이 검수한 상품을 확인하고 SQL로 만든다. 잘못된 우유 정보가 앱에 들어가는 것을 막는 마지막 문이다.
+ *
+ * 검사를 추가하려면 problems에 넣고 tests/foodsafety.test.ts에 거절되는 예를 더한다. 검사를 느슨하게 바꾸지 않는다.
+ */
+
 import { z } from 'zod';
 import { isEan } from '../../src/shared/engine/barcode.ts';
 import { analyzeProduct } from '../../src/shared/engine/productAnalysis.ts';
@@ -38,6 +44,7 @@ function dairyOf(ingredients: string, allergyStatement = '', crossContaminationT
 
 /** 어느 시간대에서든 오늘일 수 있는 가장 늦은 날짜 */
 const latestDateOnEarth = () => new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10);
+// 원재료 자리에 적힌 임시 문구. 실제 원재료로 보지 않는다.
 const PLACEHOLDER = /확인\s*(?:필요|중|요망)|모름|미상|추후|미확인|참조|없음|tbd|unknown/i;
 const HEADING = /원재료명?(?:\s*및\s*함량)?|[:\s]/g;
 

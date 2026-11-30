@@ -1,3 +1,9 @@
+/**
+ * 아래에서 올라오는 분석 결과. 점수는 저장된 값이 아니라 열 때마다 현재 설정으로 다시 계산한다.
+ *
+ * 위에서부터 등급, 정보 상태, 차단·시너지 경고, 4축 막대, 대체품, 팁, 기록 버튼 순서다.
+ */
+
 import { AlertTriangle, ChevronRight, ShieldAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { BRAND } from '../../../shared/config/brand.ts';
@@ -27,6 +33,7 @@ const FRESHNESS_TEXT: Record<Freshness, string> = {
   saved: '최신 정보를 확인하지 못해 저장된 정보로 표시합니다',
 };
 
+// 한 축의 막대와 원재료 버튼. 버튼을 누르면 설명이 열린다.
 function AxisRow({ axis, result }: { axis: AxisKey; result: SkinLoadResult }) {
   const [open, setOpen] = useState<string | null>(null);
   const matches = result.matches.filter((m) => m.axis === axis);
@@ -88,6 +95,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
     );
   }
   const g = GRADE[result.grade];
+  // 대체품은 현재 설정으로 다시 채점해 CLEAN만 보여준다.
   const swaps = cleanOnly(inspection.alternatives, profile);
   return (
     <Sheet label={`${payload.productName} 분석 결과`} onClose={onClose}>

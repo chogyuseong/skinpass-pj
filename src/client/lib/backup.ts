@@ -1,3 +1,7 @@
+/**
+ * 기록 내보내기와 가져오기. 파일 형식이 바뀌면 FORMAT을 올리고 이전 형식을 읽는 코드를 남긴다.
+ */
+
 import { dayKey } from './format.ts';
 import { restore, type Saved } from '../store/useSkinPassStore.ts';
 

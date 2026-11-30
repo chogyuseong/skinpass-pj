@@ -1,3 +1,7 @@
+/**
+ * 점수와 등급을 보여주는 작은 표시. 색만으로 구분하지 않도록 등급 이름을 함께 적는다.
+ */
+
 import type { SkinLoadResult, VerdictGrade } from '../../../shared/types/domain.ts';
 import { GRADE } from '../../lib/format.ts';
 

@@ -1,3 +1,18 @@
+/**
+ * 앱의 상태와 기기 저장(localStorage). 로그인이 없으므로 사용자의 기록은 여기에만 있다.
+ *
+ * 저장하는 값은 partialize에 적힌 4개뿐이다. 탭이나 알림은 저장하지 않는다.
+ *
+ * 저장할 값을 추가하려면
+ *   1. State와 EMPTY에 더한다
+ *   2. restore에서 검증하며 되살린다
+ *   3. partialize와 Saved에 더한다
+ *   4. lib/backup.ts의 내보내기와 합치기에 더한다
+ *
+ * 여러 탭에 대한 규칙
+ * - 저장할 값을 바꾸는 동작은 맨 앞에서 pullOtherTab()을 부른다. 빠뜨리면 오래된 탭이 유제품 차단을 끌 수 있다.
+ */
+
 import { z } from 'zod';
 import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
@@ -28,9 +43,12 @@ interface State {
   resetAll(): void;
 }
 
+// 기록 ID. 보안 연결이 아닌 주소에서도 동작하도록 crypto.randomUUID를 쓰지 않는다.
 let counter = 0;
 const newId = () => `${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
+// ── 저장된 값 검증 ──
+// 축의 상한은 skinLoadEngine.ts의 AXIS_LIMITS와 같아야 한다.
 const score = (max: number) => z.number().min(0).max(max);
 const iso = z.string().refine((s) => !Number.isNaN(Date.parse(s)));
 const logSchema = z.object({
@@ -39,6 +57,7 @@ const logSchema = z.object({
 });
 const checkinSchema = z.object({ id: z.string(), checkedAt: iso, status: z.enum(['CLEAR', 'OILY_CONGESTED', 'INFLAMED_ACNE', 'REDNESS']) });
 
+// 배열에서 검증을 통과한 항목만 남긴다.
 const list = <T>(schema: z.ZodType<T>, value: unknown): T[] =>
   Array.isArray(value) ? value.flatMap((item) => { const r = schema.safeParse(item); return r.success ? [r.data] : []; }) : [];
 
@@ -66,6 +85,10 @@ export function restore(saved: unknown): Pick<State, 'profile' | 'logs' | 'check
 
 const EMPTY = { profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [] };
 
+// ── 기기 저장 ──
+// lastRaw: 마지막으로 읽거나 쓴 저장 값. 다르면 다른 탭이 바꾼 것이다.
+// lastOwn: 이 탭이 마지막으로 쓴 값. 같으면 쓰지 않는다.
+// writeFailed: 저장 실패 알림을 한 번만 띄우기 위한 표시
 const KEY = 'skinpass';
 let lastRaw: string | null = null;
 let lastOwn: string | null = null;
@@ -119,7 +142,9 @@ export const useSkinPassStore = create<State>()(
       focusMenuId: null,
       toast: null,
       setTab: (tab, focusMenuId = null) => set({ tab, focusMenuId }),
+      // ── 동작 ── 저장할 값을 바꾸는 동작은 반드시 pullOtherTab()으로 시작한다.
       updateProfile: (patch) => { pullOtherTab(); set((s) => ({ profile: { ...s.profile, ...patch } })); },
+      // 기록하고 되돌리기 알림을 띄운다. 최근 2000개만 남긴다. 반환값은 나중에 점수를 고칠 때 쓴다.
       addLog: (entry) => {
         pullOtherTab();
         const log: ConsumptionLog = { ...entry, id: newId(), consumedAt: new Date().toISOString() };
@@ -127,6 +152,7 @@ export const useSkinPassStore = create<State>()(
         get().showToast('오늘 식단에 기록했습니다', () => { pullOtherTab(); set((s) => ({ logs: s.logs.filter((l) => l.id !== log.id) })); });
         return log.id;
       },
+      // 최신 정보가 왔을 때 점수만 고친다. 이미 되돌린 기록은 되살리지 않는다.
       updateLog: (id, patch) => {
         pullOtherTab();
         set((s) => ({ logs: s.logs.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
@@ -141,6 +167,7 @@ export const useSkinPassStore = create<State>()(
           set((s) => ({ logs: [...s.logs, removed].sort((a, b) => a.consumedAt.localeCompare(b.consumedAt)) }));
         });
       },
+      // 하루에 하나만 남긴다. 같은 날 다시 누르면 바뀐다.
       checkIn: (status) => {
         pullOtherTab();
         const now = new Date();
@@ -154,12 +181,14 @@ export const useSkinPassStore = create<State>()(
         pullOtherTab();
         set((s) => merge(s));
       },
+      // lastOwn을 비워야 값이 같아도 반드시 저장된다.
       resetAll: () => { lastOwn = null; set({ ...EMPTY, toast: null }); },
     }),
     {
       name: KEY,
       version: 1,
       storage: createJSONStorage(() => storage),
+      // 기기에 저장하는 값. 여기에 없으면 새로고침할 때 사라진다.
       partialize: ({ profile, logs, checkins, recentProductIds }) => ({ profile, logs, checkins, recentProductIds }),
       merge: (saved, current) => ({ ...current, ...restore(saved) }),
     },

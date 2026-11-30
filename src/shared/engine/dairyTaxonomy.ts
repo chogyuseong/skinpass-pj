@@ -1,3 +1,20 @@
+/**
+ * 원재료 사전과 글자 처리. 유제품을 찾는 정확도가 이 파일에서 결정된다.
+ *
+ * 처리 순서(skinLoadEngine.ts가 부른다)
+ *   normalizeText   글자를 정리하고 OCR이 벌려 놓은 단어를 붙인다
+ *   maskSafeTokens  코코넛밀크처럼 유제품이 아닌 단어를 가린다
+ *   findTerms       한 축의 키워드를 찾는다
+ *
+ * 단어를 더하는 방법
+ * - 유제품·당·탄수화물·지방: 아래 *_GROUPS의 terms에 넣는다. 영어는 소문자로 적는다.
+ * - 유제품으로 잘못 잡히는 단어: 모든 축에서 안전하면 SAFE_TOKENS, 한 축에서만 문제면 AXIS_SAFE_TOKENS에 넣는다.
+ * - SAFE_TOKENS는 우유를 놓치게 만들 수 있는 목록이다. 넣기 전에 "쉼표가 빠지면 다른 뜻이 되는가"를 확인한다.
+ *   예: "아몬드 버터"는 아몬드와 버터일 수 있다.
+ *
+ * 고친 뒤에는 npx vitest run tests/labelSafety.test.ts로 미탐, 오탐, 처리 시간을 함께 확인한다.
+ */
+
 import type { AxisKey, TriggerMatch } from '../types/domain.ts';
 
 type Tier = TriggerMatch['tier'];
@@ -13,6 +30,8 @@ export interface KeywordGroup {
   explanation: string;
 }
 
+// ── 축별 사전 ──
+// 유제품: base가 클수록 유단백이 많은 원료다. 한 단어는 한 묶음에만 넣는다.
 export const DAIRY_GROUPS: readonly KeywordGroup[] = [
   {
     id: 'HIGH_DAIRY', axis: 'dairy', tier: 'HIGH', base: 22,
@@ -31,6 +50,7 @@ export const DAIRY_GROUPS: readonly KeywordGroup[] = [
   },
 ];
 
+// 당: 액상당은 당류 g을 알아도 더하고, 정제당은 당류 g을 모를 때만 쓴다.
 export const SUGAR_GROUPS: readonly KeywordGroup[] = [
   {
     id: 'FRUCTOSE_SYRUP', axis: 'sugar', tier: 'HIGH', base: 14,
@@ -44,6 +64,7 @@ export const SUGAR_GROUPS: readonly KeywordGroup[] = [
   },
 ];
 
+// 정제 탄수화물: topThree는 앞 3개 원재료에 있을 때의 점수다.
 export const CARB_GROUPS: readonly KeywordGroup[] = [
   {
     id: 'REFINED_CARB', axis: 'carb', tier: 'MEDIUM', base: 14, topThree: 20,
@@ -52,6 +73,7 @@ export const CARB_GROUPS: readonly KeywordGroup[] = [
   },
 ];
 
+// 지방: 두 묶음은 서로 더해진다.
 export const FAT_GROUPS: readonly KeywordGroup[] = [
   {
     id: 'TRANS_FAT', axis: 'fat', tier: 'HIGH', base: 15,
@@ -85,13 +107,17 @@ export const AXIS_SAFE_TOKENS: Record<AxisKey, readonly string[]> = {
 
 export const ALL_GROUPS: readonly KeywordGroup[] = [...DAIRY_GROUPS, ...SUGAR_GROUPS, ...CARB_GROUPS, ...FAT_GROUPS];
 
+// 긴 단어부터 처리해야 "탈지분유"가 "분유"보다 먼저 맞는다.
 const byLength = (a: string, b: string) => b.length - a.length;
 const HANGUL_TOKENS = [
   ...new Set([...ALL_GROUPS.flatMap((g) => g.terms), ...SAFE_TOKENS, ...Object.values(AXIS_SAFE_TOKENS).flat()]),
 ].filter((t) => /^[가-힣]+$/.test(t)).sort(byLength);
 
+// 점수에 쓰이는 모든 단어(안전한 단어는 빼고)
 const RISKY_TERMS = new Set(ALL_GROUPS.flatMap((g) => g.terms));
 
+// ── OCR이 벌려 놓은 단어 붙이기 ──
+// 단어 뒤에 올 수 있는 것: 한글이 아닌 글자, 또는 조사나 함유/포함
 const AFTER_WORD = '(?![가-힣])|(?=(?:을|를|이|가|은|는|와|과|의|및|함유|포함))';
 // 두 글자 단어는 "강원 유자"가 "강원유자"로 붙어 원유로 오인되지 않도록 뒤 경계를 요구한다.
 // 유제품은 "저지방우 유"처럼 앞말이 붙을 수 있어 앞 경계를 요구하지 않는다.
@@ -104,11 +130,13 @@ const SPACED_PATTERNS = HANGUL_TOKENS.filter((token) => RISKY_TERMS.has(token) |
   const before = DAIRY_TERMS.has(token) ? '' : '(?<![가-힣])';
   return { token, pattern: new RegExp(token.length <= 2 ? `${before}${spaced}(?:${AFTER_WORD})` : spaced, 'g') };
 });
+// 영어 유제품 단어("mil k"). 앞뒤에 다른 영문자가 붙어 있으면 건드리지 않는다.
 const SPACED_ENGLISH = [...DAIRY_TERMS].filter((t) => /^[a-z]{4,}$/.test(t))
   .map((token) => ({ token, pattern: new RegExp(`(?<![a-z])${[...token].join(' ?')}(?![a-z])`, 'g') }));
 
 /** 1단계: 공백을 정리하고 OCR이 벌려 놓은 원재료 단어를 붙인다. */
 export function normalizeText(text: string): string {
+  // 순서: 호환 문자 통일(전각 등), 줄바꿈 통일, 보이지 않는 글자 제거, 줄 끝 하이픈 잇기, 공백 정리, 소문자
   let out = text.normalize('NFKC').replace(/\r\n?/g, '\n').replace(/\p{Cf}|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, '').replace(/[-\u2010-\u2015][^\S\n]*\n\s*/g, '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n\s*/g, '\n').trim().toLowerCase();
   for (const { token, pattern } of SPACED_ENGLISH) out = out.replace(pattern, token);
   for (const { token, pattern } of SPACED_PATTERNS) out = out.replace(pattern, token);
@@ -117,6 +145,7 @@ export function normalizeText(text: string): string {
 
 interface Span { start: number; end: number; term: string }
 
+// text에서 terms가 나오는 모든 위치. 겹치는 것도 모두 찾는다.
 function findSpans(text: string, terms: readonly string[]): Span[] {
   const spans: Span[] = [];
   for (const term of terms) {
@@ -127,8 +156,10 @@ function findSpans(text: string, terms: readonly string[]): Span[] {
   return spans;
 }
 
+// outer가 inner를 완전히 덮는지
 const contains = (outer: Span, inner: Span) => outer.start <= inner.start && outer.end >= inner.end;
 
+// 겹침을 확인할 때 되돌아볼 최대 단어 길이. 이보다 긴 단어를 사전에 넣으면 이 값도 늘린다.
 const MAX_TERM = 20;
 const DAIRY_FAT_TERMS = [...DAIRY_GROUPS, ...FAT_GROUPS].flatMap((g) => g.terms);
 
@@ -143,6 +174,7 @@ const COMPOUND = /^\s*(?:초콜|초코|쿠키|캔디|캐러멜|카라멜|파우�
 export function maskSafeTokens(text: string): string {
   const riskyByStart = new Map<number, Span[]>();
   for (const span of findSpans(text, DAIRY_FAT_TERMS)) riskyByStart.set(span.start, [...(riskyByStart.get(span.start) ?? []), span]);
+  // 안전한 단어가 위험한 단어와 일부만 겹치는지. 겹치면 가리지 않는다.
   const partlyOverlapsRisky = (safe: Span) => {
     for (let i = safe.start - MAX_TERM; i < safe.end; i++) {
       if (riskyByStart.get(i)?.some((r) => r.end > safe.start && !contains(safe, r))) return true;
@@ -157,6 +189,7 @@ export function maskSafeTokens(text: string): string {
     .filter((s) => !(DAIRY_LOOKING.test(s.term) && COMPOUND.test(text.slice(s.end, s.end + 20))))
     .filter((s) => !partlyOverlapsRisky(s))
     .sort((a, b) => a.start - b.start || b.end - a.end);
+  // 앞에서부터 가장 긴 안전한 단어를 [SAFE_TOKEN]으로 바꾼다.
   let out = '';
   let cursor = 0;
   for (const span of safe) {
@@ -176,6 +209,7 @@ export function findTerms(text: string, groups: readonly KeywordGroup[]): { term
     ...findSpans(text, AXIS_SAFE_TOKENS[axis]).map((s) => ({ ...s, blocker: true })),
     ...findSpans(text, groups.flatMap((g) => g.terms)).map((s) => ({ ...s, blocker: false })),
   ].sort((a, b) => a.start - b.start || b.end - a.end || Number(b.blocker) - Number(a.blocker));
+  // reach는 지금까지 본 구간의 가장 먼 끝. 그 안에 들어오는 짧은 단어("탈지분유" 속 "분유")는 버린다.
   const kept: Span[] = [];
   let reach = -1;
   for (const span of spans) {

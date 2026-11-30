@@ -1,3 +1,26 @@
+/**
+ * 피부 부하 점수 엔진. 같은 입력이면 항상 같은 결과를 내는 순수 함수이며 앱과 서버가 함께 쓴다.
+ *
+ * 전체 흐름(analyzeFoodSkinLoad)
+ *   1. 정리     normalizeText로 글자를 정리한다
+ *   2. 분리     "같은 제조시설" 같은 교차오염 안내를 떼어낸다(점수에 넣지 않기 위해서)
+ *   3. 가리기   유제품이 아닌 단어를 가리고, "우유 함유" 같은 표시를 따로 모은다
+ *   4. 채점     유제품·당·탄수화물·지방 4축을 각각 계산한다
+ *   5. 판정     합계와 시너지로 등급을 정하고, 차단 모드면 이중 안전망까지 확인한다
+ *
+ * 어디를 고치면 되나
+ * - 배점과 상한: dairyTaxonomy.ts의 base/topThree, 이 파일의 AXIS_LIMITS와 score* 함수
+ * - 등급 경계: gradeFromTotal
+ * - 시너지 조건: synergyFor (외식 메뉴 시드도 같은 조건으로 계산한다)
+ * - 교차오염 안내 문구: NOTICE, FACILITY_OBJECT
+ * - 안내 팁: TIPS, SKIN_TYPE_TIPS
+ *
+ * 반드시 지킬 것
+ * - 이 앱의 가장 나쁜 오류는 우유가 있는데 차단하지 않는 것이다. 확실하지 않으면 경고하는 쪽을 고른다.
+ * - 정규식에 반복(*, +)을 더할 때는 긴 입력에서 멈추지 않는지 확인한다. 실제로 멈춘 적이 있다.
+ * - 고치기 전에 실패하는 테스트를 먼저 쓰고, 고친 뒤 npx vitest run으로 전체를 확인한다.
+ */
+
 import {
   AXIS_KEYS, type AxisKey, type AxisScores, type ExtractedFoodPayload, type SkinLoadResult,
   type SkinProfile, type SkinType, type TriggerMatch, type VerdictGrade,
@@ -6,6 +29,7 @@ import {
   CARB_GROUPS, DAIRY_GROUPS, DAIRY_TERMS, FAT_GROUPS, SUGAR_GROUPS, findTerms, maskSafeTokens, normalizeText, type KeywordGroup,
 } from './dairyTaxonomy.ts';
 
+// 축마다 받을 수 있는 최대 점수. 합은 110이며 총점은 100에서 자른다.
 export const AXIS_LIMITS: AxisScores = { dairy: 35, sugar: 35, carb: 20, fat: 20 };
 export const SYNERGY_LABEL = '유제품 + 정제당 시너지 (인슐린·IGF-1 동시 자극)';
 const SYNERGY_POINTS = 15;
@@ -23,17 +47,24 @@ export interface PersonalTrigger {
   message: string;
 }
 
+// ── 교차오염 안내를 찾는 정규식 조각 ──
+// loose는 글자 사이에 공백이 있어도 맞게 한다("같 은 제 조 시 설"). 여러 조각을 이어 붙여 NOTICE를 만든다.
 const loose = (word: string) => [...word].join('\\s*');
 const anyOf = (...words: string[]) => `(?:${words.map(loose).join('|')})`;
 
 const PLACE = anyOf('시설', '공장', '라인', '설비', '작업장', '공정');
 const MAKE = anyOf('제조', '생산');
+// "같은 제조시설", "제조 라인", "제조시설을 공유"
 const FACILITY = `(?:${anyOf('같은', '동일한', '동일')}\\s*(?:${MAKE}\\s*)?${PLACE}|${MAKE}\\s*${loose('라인')}|${MAKE}\\s*${PLACE}\\s*을?\\s*${loose('공유')})`;
+// 핵심 구절 뒤의 서술어("에서 제조하고 있습니다"). 여기까지만 안내문으로 보고 그 뒤는 원재료로 남긴다.
 const FACILITY_TAIL = `(?:\\s*(?:에서|을|를|에))?(?:\\s*${anyOf('제조', '생산', '가공', '포장', '공유')})?(?:\\s*(?:하고|되고|된|한))?(?:\\s*(?:있습니다|있음|합니다|됩니다|하였습니다|되었습니다|함|됨))?`;
+// "혼입 가능", "혼입될 수 있습니다"
 const MIXED = `${loose('혼입')}\\s*(?:이|될|되었을|된)?\\s*(?:수|가능성|가능|우려)\\s*(?:이|도)?\\s*(?:있습니다|있음|합니다|함)?`;
 /** 교차오염 안내의 핵심 구절과 서술어. 뒤따르는 글은 원재료일 수 있어 포함하지 않는다. */
 const NOTICE = new RegExp(`${FACILITY}${FACILITY_TAIL}|${MIXED}`, 'g');
 
+// ── 알레르기·함유 표시를 찾는 정규식 조각 ──
+// 알레르기 물질 이름. 앞에 한글이 붙어 있으면 다른 단어의 일부로 보고 제외한다.
 const ALLERGEN_WORDS = '갑각류|글루텐|가금류|알류|계란|달걀|난류|우유|유제품|메밀|땅콩|대두|밀|고등어|게|새우|돼지고기|복숭아|토마토|아황산류|호두|닭고기|쇠고기|소고기|오징어|조개류|잣|아몬드|캐슈넛|피스타치오|견과류|참깨|키위|굴|전복|홍합|생선';
 const ALLERGEN = `(?<![가-힣])(?:${ALLERGEN_WORDS})`;
 // 같은 단어가 두 번 들어가면 되돌아보기 경우의 수가 지수적으로 늘어나므로 중복을 없앤다.
@@ -43,16 +74,21 @@ const ITEM = `(?<![가-힣a-z])(?:${ITEM_WORDS.join('|')})`;
 const ITEM_LIST = `${ITEM}(?:\\s*[,·、]\\s*${ITEM}){0,30}`;
 // "우유 함유 제품과 같은 시설"은 함유 표시가 아니라 교차오염 안내의 일부다.
 const DECLARED = '(?:함유|포함)(?!\\s*(?:제품|상품|한|된|하는))(?:\\s*하고\\s*있(?:으며|습니다|고)|\\s*되어\\s*있(?:으며|습니다))?';
+// "밀, 우유 함유" 또는 "알레르기 유발물질: 밀, 우유". 원재료가 아니라 알레르기 표시로 다룬다.
 const DECLARATION = new RegExp(
   `${ITEM_LIST}\\s*(?:을|를|이|가)?\\s*${DECLARED}|알(?:레르기|러지|레르겐)[^:,\\n]{0,12}:\\s*${ITEM_LIST}`, 'g');
 const SUBJECT = '(?:이|본|해당)\\s*(?:제품|상품)은';
 const SUBJECT_PATTERN = new RegExp(SUBJECT);
 const MILK = /우유|유제품|milk/;
+// "우유 무첨가"처럼 우유가 없다는 표시. 같은 줄에서 끝나야만 인정한다.
+// "우유\n무첨가: 색소"를 부정으로 읽으면 우유를 놓치므로 조건을 느슨하게 바꾸지 않는다.
 const MILK_NEGATED = /(?:우유|유제품)[ \t]*(?:미함유|불포함|무첨가|없음)(?=[ \t]*(?:$|[,.)\]]))|^[ \t]*(?:milk[- ]free|no milk)[ \t]*$/gm;
 // 제목만 읽힌 라벨을 판정 근거로 보지 않는다.
 const HEADINGS = /원재료명?(?:\s*및\s*함량)?|알(?:레르기|러지|레르겐)\s*(?:유발)?\s*(?:물질|성분|표시|정보)?|영양\s*(?:성분|정보)|ingredients|allergens?/gi;
+// 글자가 하나라도 있는지. 기호만 남은 조각을 원재료로 세지 않기 위해 쓴다.
 const hasLetters = (text: string) => /[가-힣a-z]/i.test(text);
 
+// pattern이 마지막으로 나온 곳의 끝 위치. 없으면 0.
 const lastMatchEnd = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].reduce((_, m) => m.index + m[0].length, 0);
 
 /**
@@ -64,17 +100,23 @@ const FACILITY_OBJECT = new RegExp(
   `${OBJECT_ITEMS}(?:\\s*(?:와|과)|(?:을|를|이|가|의)?\\s*(?:(?:원료로\\s*)?(?:사용|이용|취급|함유|포함|제조|생산)?(?:한|하는|된)?)?` +
     '\\s*(?:다른\\s*)?(?:제품|식품|상품|원료|품목)(?:들)?\\s*(?:과|와))\\s*(?:함께)?\\s*$',
 );
+// "우유 혼입 가능"에서 앞부분("우유")
 const MIXED_OBJECT = new RegExp(`${OBJECT_ITEMS}(?:이|가|의)?\\s*$`);
 
 /** 교차오염 안내를 찾는 범위. 원재료 배열을 이어 붙인 글에서는 앞 항목을 안내문으로 삼키지 않는다. */
 type Scope = 'text' | 'joinedArray' | 'crossField';
+// 쉼표로 이어진 이름만 있는지 확인하는 정규식
 const leadingList = (word: string) => new RegExp(`^\\s*(?:${word}\\s*,\\s*)*$`);
 const LEADING_LIST: Record<Scope, RegExp | null> = { text: leadingList(ALLERGEN), joinedArray: null, crossField: leadingList(ITEM) };
 const SUBJECT_THEN_ALLERGENS = new RegExp(`${SUBJECT}\\s*(?:${ALLERGEN}\\s*,\\s*)*$`);
 
+// 안내문의 목적어를 찾을 때 되돌아보는 글자 수. 늘리면 긴 입력에서 느려진다.
 const NOTICE_WINDOW = 200;
 
+// 안내문이 어디서 시작하는지 찾는다. 잘못 앞당기면 원재료가 지워져 우유를 놓치는 가장 위험한 함수다.
+// before: 핵심 구절 앞의 글, core: 핵심 구절, 반환값: before 안에서 안내문이 시작하는 위치
 function noticeStart(before: string, core: string, scope: Scope): number {
+  // 안내문은 앞 문장이나 앞의 함유 표시를 넘어가지 않는다.
   const floor = Math.max(
     lastMatchEnd(before, /\n|[。;]|\.(?!\d)/g),
     lastMatchEnd(before, new RegExp(`${DECLARED}\\s*,?`, 'g')),
@@ -83,10 +125,13 @@ function noticeStart(before: string, core: string, scope: Scope): number {
   // 안내 구절은 짧다. 끝부분만 보아 긴 원재료 목록에서도 빠르게 끝난다.
   const tailStart = Math.max(0, segment.length - NOTICE_WINDOW);
   const object = (/^혼/.test(core) ? MIXED_OBJECT : FACILITY_OBJECT).exec(segment.slice(tailStart));
+  // 문법에 맞는 목적어가 없으면 앞의 글을 하나도 지우지 않는다.
   if (!object) return before.length;
   const objectIndex = tailStart + object.index;
   const head = segment.slice(0, objectIndex);
+  // 앞이 알레르기 물질 이름뿐이면 목록 전체가 안내문이다("우유, 땅콩을 사용한 제품과").
   if (LEADING_LIST[scope]?.test(head)) return floor;
+  // "이 제품은 우유, 땅콩을…"이면 주어부터, 아니면 바로 앞의 목적어부터 안내문으로 본다.
   const subject = SUBJECT_THEN_ALLERGENS.exec(head);
   return floor + (subject ? subject.index : objectIndex);
 }
@@ -100,6 +145,7 @@ export function isolateCrossContamination(text: string, scope: Scope = 'text'): 
   const cross: string[] = [];
   let clean = '';
   let cursor = 0;
+  // 안내문이 여러 번 나올 수 있으므로 앞에서부터 하나씩 잘라낸다. cursor는 처리가 끝난 위치다.
   for (const m of joined.matchAll(NOTICE)) {
     const before = joined.slice(cursor, m.index);
     const start = cursor + noticeStart(before, m[0], scope);
@@ -131,6 +177,7 @@ function isolateFromIngredients(items: string[]): { kept: string[]; cross: strin
   return { kept: joined.cross ? splitIngredients(joined.clean) : rest, cross: [...cross, joined.cross].join('\n'), texts: [...texts, joined.clean] };
 }
 
+// 공백과 하이픈을 모두 없앤다(안전망 전용).
 const compact = (text: string) => text.replace(/[\s\-\u2010-\u2015]+/g, '');
 
 /**
@@ -175,6 +222,7 @@ const readGrams = (value: number | null) => (value !== null && Number.isFinite(v
 
 interface Found { group: KeywordGroup; match: TriggerMatch }
 
+// 원재료마다 키워드를 찾는다. 같은 단어는 처음 나온 위치만 남긴다(위치가 점수에 쓰인다).
 function scan(ingredients: string[], groups: readonly KeywordGroup[]): Found[] {
   const found = new Map<string, Found>();
   ingredients.forEach((text, positionIndex) => {
@@ -189,10 +237,12 @@ function scan(ingredients: string[], groups: readonly KeywordGroup[]): Found[] {
   return [...found.values()];
 }
 
+// 영양성분표나 알레르기 표시에서 나온 항목. 원재료 위치가 없으므로 -1이다.
 const nutritionMatch = (axis: AxisKey, term: string, tier: TriggerMatch['tier'], explanation: string): TriggerMatch => ({
   term, axis, tier, positionIndex: -1, explanation,
 });
 
+// 유제품 축. 여러 개가 있어도 더하지 않고 가장 높은 등급의 기본점을 쓴다.
 function scoreDairy(ingredients: string[], rawText: string, hasMilkAllergy: boolean) {
   const found = scan(ingredients, DAIRY_GROUPS);
   // 추출된 배열에서 빠진 유제품이 원문에는 남아 있을 수 있다.
@@ -210,10 +260,12 @@ function scoreDairy(ingredients: string[], rawText: string, hasMilkAllergy: bool
     };
   }
   const base = Math.max(...found.map((f) => f.group.base));
+  // 가장 높은 등급의 유제품이 앞 5개(0~4번째) 안에 있으면 함량이 많다고 보고 1.3배 한다.
   const inTopFive = found.some((f) => f.group.base === base && f.match.positionIndex >= 0 && f.match.positionIndex <= 4);
   return { score: cap('dairy', Math.round(base * (inTopFive ? 1.3 : 1))), matches: found.map((f) => f.match) };
 }
 
+// 한 묶음의 점수. 여러 개가 있어도 한 번만 세고, 앞 3개 안에 있으면 topThree를 쓴다.
 function groupScore(found: Found[], id: string): number {
   const hits = found.filter((f) => f.group.id === id);
   const group = hits[0]?.group;
@@ -222,6 +274,7 @@ function groupScore(found: Found[], id: string): number {
   return top && group.topThree !== undefined ? group.topThree : group.base;
 }
 
+// 당류 g의 구간 점수. 소수도 처리하도록 다음 구간의 시작값과 비교한다(4.9g은 0점).
 function sugarFromGrams(grams: number): number {
   if (grams < 5) return 0;
   if (grams < 11) return 10;
@@ -230,6 +283,7 @@ function sugarFromGrams(grams: number): number {
   return 35;
 }
 
+// 당 축. 당류 g을 알면 그 값을 쓰고 설탕 이름은 다시 더하지 않는다. 액상과당은 항상 더한다.
 function scoreSugar(ingredients: string[], sugarGrams: number | null) {
   const found = scan(ingredients, SUGAR_GROUPS);
   const matches = found.map((f) => f.match);
@@ -240,12 +294,14 @@ function scoreSugar(ingredients: string[], sugarGrams: number | null) {
   return { score: cap('sugar', base + groupScore(found, 'FRUCTOSE_SYRUP')), matches };
 }
 
+// 정제 탄수화물 축. 식이섬유가 5g 이상이면 6점을 뺀다.
 function scoreCarb(ingredients: string[], fiberGrams: number | null) {
   const found = scan(ingredients, CARB_GROUPS);
   const offset = fiberGrams !== null && fiberGrams >= 5 ? 6 : 0;
   return { score: cap('carb', groupScore(found, 'REFINED_CARB') - offset), matches: found.map((f) => f.match) };
 }
 
+// 지방 축. 트랜스지방 표시, 가공유지, 팜유를 더하고 20점에서 자른다.
 function scoreFat(ingredients: string[], transFatGrams: number | null) {
   const found = scan(ingredients, FAT_GROUPS);
   const matches = found.map((f) => f.match);
@@ -256,6 +312,7 @@ function scoreFat(ingredients: string[], transFatGrams: number | null) {
   return { score: cap('fat', fromNutrition + groupScore(found, 'TRANS_FAT') + groupScore(found, 'PALM_FAT')), matches };
 }
 
+// 축별 안내. 먹지 말라는 말 대신 할 수 있는 행동을 적는다(tests/copy.test.ts가 표현을 검사한다).
 const TIPS: Record<AxisKey, string> = {
   dairy: '오늘 남은 식사에서는 우유·치즈·크림이 든 메뉴를 줄이고 물을 한 컵 더 드세요.',
   sugar: '식후 30분 안에 10~15분 걸으면 혈당이 급하게 오르는 것을 줄일 수 있습니다.',
@@ -279,11 +336,14 @@ function buildTips(axes: AxisScores, skinType: SkinType): string[] {
   return [...ranked, ...GENERAL_TIPS].slice(0, Math.max(1, Math.min(2, ranked.length))).concat(SKIN_TYPE_TIPS[skinType]);
 }
 
+// 점수 계산의 입구. 판정 근거가 없으면 InsufficientLabelDataError를 던진다.
+// personalTrigger는 72시간 분석에서 찾은 개인 트리거이며 점수를 바꾸지 않는다.
 export function analyzeFoodSkinLoad(
   payload: ExtractedFoodPayload,
   profile: SkinProfile,
   personalTrigger: PersonalTrigger | null = null,
 ): SkinLoadResult {
+  // 1~2단계: 글자를 정리하고 필드마다 교차오염 안내를 떼어낸다.
   const raw = isolateCrossContamination(normalizeText(payload.rawIngredientsText));
   const listed = isolateFromIngredients(payload.ingredients.map(normalizeText).filter(Boolean));
   const allergy = isolateCrossContamination(normalizeText(payload.allergyStatement));
@@ -291,6 +351,7 @@ export function analyzeFoodSkinLoad(
   // 원재료 문장에 섞인 "밀, 우유 함유"는 원재료가 아니라 알레르기 표시로 다룬다.
   const crossField = isolateCrossContamination(normalizeText(payload.crossContaminationText), 'crossField');
   const allergyLists: string[] = [maskSafeTokens(allergy.clean).replace(MILK_NEGATED, '')];
+  // 3단계: 안전한 단어를 가린 뒤, 부정 표현을 지우고 함유 표시를 allergyLists로 옮긴다. 순서를 바꾸지 않는다.
   const withoutDeclarations = (text: string) =>
     maskSafeTokens(text)
       .replace(MILK_NEGATED, '')
@@ -301,6 +362,7 @@ export function analyzeFoodSkinLoad(
   // 함유 표시가 교차오염 칸에 잘못 들어온 경우, 안내문을 뺀 나머지를 모두 함유 표시로 본다.
   if (/함유|포함|원재료|contains/.test(crossField.clean)) allergyLists.push(maskSafeTokens(crossField.clean).replace(MILK_NEGATED, ''));
   const rawText = withoutDeclarations(raw.clean);
+  // 원재료 배열이 있으면 그것을, 없으면 원문을 나눠서 쓴다.
   const listedText = listed.kept.map(withoutDeclarations).filter(hasLetters);
   const ingredients = listedText.length > 0 ? listedText : splitIngredients(rawText).filter(hasLetters);
   const crossRemainder = withoutDeclarations(crossField.clean);
@@ -318,18 +380,21 @@ export function analyzeFoodSkinLoad(
     throw new InsufficientLabelDataError();
   }
 
+  // 차단 모드의 이중 안전망. 가리기 전의 글을 넘겨야 본 분석의 실수를 따라가지 않는다.
   const dairySuspected = suspectDairy([raw.clean, allergy.clean, crossField.clean, ...listed.texts], listed.kept);
   const crossText = [crossField.cross, crossRemainder, raw.cross, listed.cross, allergy.cross].join('\n');
   const crossMasked = maskSafeTokens(crossText.replace(MILK_NEGATED, ''));
   const hasCrossContaminationDairy = findTerms(crossMasked, DAIRY_GROUPS).length > 0;
   const hasMilkAllergy = MILK.test(allergyText) || findTerms(allergyText, DAIRY_GROUPS).length > 0;
 
+  // 4단계: 축마다 따로 계산한다.
   const dairy = scoreDairy(ingredients, rawText, hasMilkAllergy);
   const sugar = scoreSugar(ingredients, nutrition.sugar);
   const carb = scoreCarb(ingredients, nutrition.fiber);
   const fat = scoreFat(ingredients, nutrition.transFat);
   const axes: AxisScores = { dairy: dairy.score, sugar: sugar.score, carb: carb.score, fat: fat.score };
 
+  // 5단계: 합계와 등급. 안전망(dairySuspected)은 차단에만 쓰고 점수에는 넣지 않는다.
   const synergyPenalty = synergyFor(axes);
   const totalScore = Math.min(100, axes.dairy + axes.sugar + axes.carb + axes.fat + synergyPenalty);
   const blocked =

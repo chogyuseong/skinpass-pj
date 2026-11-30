@@ -36,12 +36,15 @@
 </form>
 <div id="status" role="status"></div>
 <script>
+  // 값을 화면에 넣을 때는 textContent나 value만 쓴다(상품 이름에 섞인 HTML이 실행되지 않게).
+  // TEXT와 GRAMS에 이름을 더하고 같은 id의 입력 칸을 만들면 항목이 추가된다.
   const token = new URLSearchParams(location.search).get('token');
   history.replaceState(null, '', '/');
   const $ = (id) => document.getElementById(id);
   const TEXT = ['barcode', 'name', 'brand', 'category', 'registeredIngredients', 'labelIngredients', 'allergyStatement', 'crossContaminationText'];
   const GRAMS = ['sugarG', 'transFatG', 'carbsG', 'fiberG'];
   const EMPTY = { registeredChangedOn: '', warnings: [], milkOnLabel: null, reviewedOn: null, confirmDairyRemoved: false };
+  // state: 서버의 목록, current: 편집 중인 항목, dirty: 저장하지 않은 변경이 있는지
   let state = { items: [], revision: '' }, current = EMPTY, dirty = false;
   async function api(method, body) {
     const res = await fetch('/items', { method, headers: { 'x-review-token': token, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });

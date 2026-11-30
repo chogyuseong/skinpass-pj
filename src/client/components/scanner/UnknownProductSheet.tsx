@@ -1,3 +1,7 @@
+/**
+ * 등록되지 않은 바코드의 안내. 정보가 없다는 것을 안전하다는 뜻으로 오해하지 않게 쓴다.
+ */
+
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, requestProduct } from '../../lib/api.ts';

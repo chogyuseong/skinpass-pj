@@ -1,3 +1,8 @@
+/**
+ * 화면에 쓰는 이름, 색, 날짜 표기. 등급의 문구와 색은 GRADE에서 바꾼다.
+ * Tailwind가 클래스를 찾을 수 있도록 색 클래스는 'text-clean'처럼 완성된 글자로 적는다(조립하지 않는다).
+ */
+
 import type { AxisKey, SkinStatus, VerdictGrade } from '../../shared/types/domain.ts';
 
 export const GRADE: Record<VerdictGrade, { label: string; summary: string; text: string; bg: string; tint: string }> = {

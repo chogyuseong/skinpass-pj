@@ -1,3 +1,8 @@
+-- D1 테이블 정의. 여러 번 실행해도 안전하도록 IF NOT EXISTS를 쓴다.
+-- 이미 있는 테이블의 열을 바꾸려면 이 파일만 고쳐서는 안 되고 ALTER TABLE을 따로 적용해야 한다.
+-- 열을 더하면 src/shared/types/domain.ts와 seedData.ts도 함께 고친다(열 이름은 snake_case).
+
+-- 포장 상품. barcode는 확인된 것만 넣고 모르면 NULL로 둔다. updated_at이 앱보다 오래되면 앱이 무시한다.
 CREATE TABLE IF NOT EXISTS products (
   id TEXT PRIMARY KEY,
   barcode TEXT UNIQUE,
@@ -19,6 +24,7 @@ CREATE TABLE IF NOT EXISTS products (
 -- barcode 조회 인덱스는 UNIQUE 제약이 자동으로 만든다.
 CREATE INDEX IF NOT EXISTS idx_products_name ON products (name);
 
+-- 카페·외식 메뉴. dairy_status가 unverified면 점수가 낮아도 우유가 없다는 뜻이 아니다.
 CREATE TABLE IF NOT EXISTS franchise_menus (
   id TEXT PRIMARY KEY,
   brand_name TEXT NOT NULL,

@@ -1,3 +1,7 @@
+/**
+ * 피부 로그: 오늘 부하, 아침 체크인, 트리거 리포트, 식단 기록.
+ */
+
 import { Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { MIN_CHECKINS, analyzeCorrelation } from '../../../shared/engine/correlationEngine.ts';

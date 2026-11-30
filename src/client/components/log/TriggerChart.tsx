@@ -1,8 +1,14 @@
+/**
+ * 트러블이 난 날과 맑은 날의 부하를 비교하는 SVG 막대.
+ * 색은 색각 이상에서도 구분되는지 검사한 조합이다. 바꾸면 다시 검사하고, 표로 보기와 숫자 표시를 유지한다.
+ */
+
 import { useState } from 'react';
 import type { AxisInsight } from '../../../shared/engine/correlationEngine.ts';
 import { AXIS_KEYS } from '../../../shared/types/domain.ts';
 import { AXIS_LABEL } from '../../lib/format.ts';
 
+// SVG 좌표: LEFT 이름 칸, WIDTH 막대 최대 길이, ROW 한 줄 높이, BAR 막대 두께
 const LEFT = 64;
 const WIDTH = 280;
 const ROW = 52;

@@ -1,3 +1,7 @@
+/**
+ * 앱의 시작점. 오류 보고, 화면 그리기, 서비스 워커 등록을 한다.
+ */
+
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

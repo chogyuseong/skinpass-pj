@@ -1,3 +1,7 @@
+/**
+ * 카페·외식 메뉴 조회 API.
+ */
+
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { Env } from '../env.ts';

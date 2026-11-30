@@ -1,3 +1,10 @@
+/**
+ * 상품 정보를 점수 엔진에 연결하는 부분. 엔진 자체는 skinLoadEngine.ts에 있다.
+ *
+ * - analyzeProduct는 판정 근거가 없으면 오류를 던진다. 목록 화면에서는 tryAnalyzeProduct를 쓴다.
+ * - 대체품은 반드시 cleanOnly로 거른다. 사용자의 차단 설정으로 다시 채점하기 때문이다.
+ */
+
 import { AXIS_KEYS, DEFAULT_PROFILE, type AxisKey, type AxisScores, type ExtractedFoodPayload, type Product, type SkinLoadResult, type SkinProfile } from '../types/domain.ts';
 import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, splitIngredients, type PersonalTrigger } from './skinLoadEngine.ts';
 
@@ -41,6 +48,7 @@ export function dominantAxis(axes: AxisScores): AxisKey {
 export const cleanOnly = (products: readonly Product[], profile: SkinProfile) =>
   products.filter((p) => tryAnalyzeProduct(p, profile)?.grade === 'CLEAN');
 
+// 상품 이름으로 고르는 대체품 후보. 위에서부터 처음 맞는 줄만 쓴다.
 const KEYWORD_ALTERNATIVES: readonly [RegExp, readonly string[]][] = [
   [/라면|면|파스타|국수|noodle|ramen/i, ['p-tofu-noodle', 'p-baked-egg']],
   [/커피|라떼|모카|coffee|latte/i, ['p-americano', 'p-almond-breeze']],
@@ -49,6 +57,7 @@ const KEYWORD_ALTERNATIVES: readonly [RegExp, readonly string[]][] = [
   [/소시지|햄|베이컨|너겟|sausage|ham/i, ['p-chicken-sausage', 'p-baked-egg']],
   [/초코|초콜릿|choco/i, ['p-dark-choco', 'p-almond']],
 ];
+// 이름으로 고르지 못하면 부담이 가장 큰 축으로 고른다.
 const AXIS_ALTERNATIVES: Record<AxisKey, readonly string[]> = {
   dairy: ['p-almond-breeze', 'p-maeil-soy'],
   sugar: ['p-trevi', 'p-almond'],

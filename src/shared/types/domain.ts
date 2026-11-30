@@ -1,3 +1,13 @@
+/**
+ * 앱과 서버가 함께 쓰는 타입과 검증 스키마(Zod).
+ *
+ * 고칠 때
+ * - Product나 FranchiseMenu에 필드를 더하면 db/schema.sql, seedData.ts, scripts/seedSql.ts의 결과도 함께 바뀌어야 한다.
+ *   DB 열은 snake_case, 코드는 camelCase이며 변환은 worker/repository/d1.ts와 scripts/seedSql.ts가 맡는다.
+ * - SkinProfile에 필드를 더하면 client/store/useSkinPassStore.ts의 restore에도 더한다. 빠뜨리면 새로고침할 때 값이 사라진다.
+ * - 서버 응답을 받는 쪽은 productSchema로 검증한다. 타입만 고치고 스키마를 빠뜨리지 않는다.
+ */
+
 import { z } from 'zod';
 
 export type VerdictGrade = 'CLEAN' | 'MODERATE' | 'CAUTION' | 'HIGH_LOAD' | 'DAIRY_BLOCKED';

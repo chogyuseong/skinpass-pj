@@ -1,3 +1,10 @@
+/**
+ * 라벨 사진 판독 API와 예시 상품 채점 API.
+ *
+ * 사진 판독은 PHOTO_SCAN이 'on'일 때만 동작한다. 검사 순서(켜짐, 출처, 형식, 호출 한도, 키)는 비용과 개인정보를
+ * 지키기 위한 것이므로 바꾸지 않는다. 점수는 모델이 아니라 analyzeFoodSkinLoad가 계산한다.
+ */
+
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';

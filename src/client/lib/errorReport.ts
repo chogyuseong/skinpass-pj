@@ -1,3 +1,7 @@
+/**
+ * 화면 오류를 서버에 알린다. 개인정보가 섞이지 않도록 보내는 값을 이 파일에서 제한한다.
+ */
+
 export interface ErrorReport { name: string; source: string }
 
 /** 오류 메시지에는 사용자가 입력한 내용이 섞일 수 있어 종류와 코드 위치만 남긴다. */

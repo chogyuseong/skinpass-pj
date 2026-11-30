@@ -1,3 +1,13 @@
+/**
+ * 화면 전체를 연결한다. 어떤 탭을 보여줄지, 어떤 상품의 결과를 열지 정한다.
+ *
+ * 상품을 여는 흐름
+ *   1. 내장 정보로 결과를 바로 보여준다(매장에서 0.5초 안에 보이기 위해서)
+ *   2. 서버의 최신 정보를 받아 온다
+ *   3. 내용이 다르면 열린 결과를 바꾼다. 이미 닫았는데 차단 대상으로 바뀌었다면 알림을 띄운다
+ *   4. 그사이 식단에 기록했다면 기록의 점수도 고친다
+ */
+
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { analyzeCorrelation } from '../shared/engine/correlationEngine.ts';
 import { toPayload, tryAnalyzeProduct } from '../shared/engine/productAnalysis.ts';
@@ -19,6 +29,7 @@ export function App() {
   const addRecent = useSkinPassStore((s) => s.addRecent);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [searching, setSearching] = useState(false);
+  // 72시간 분석에서 찾은 개인 트리거. 결과 화면의 경고에 쓴다.
   const trigger = useMemo<PersonalTrigger | null>(() => {
     const top = analyzeCorrelation(logs, checkins).topTrigger;
     return top && { axis: top.axis, message: top.message };
@@ -27,10 +38,12 @@ export function App() {
   const viewId = useRef(0);
   // 최신 정보를 기다리는 동안 남긴 기록. 정보가 바뀌면 기록의 점수도 고친다.
   const logged = useRef(new Map<number, string>());
+  // 결과 화면을 열거나 닫는다. setInspection을 직접 쓰지 말고 이것을 써야 번호가 함께 바뀐다.
   const inspect = useCallback((next: Inspection | null) => {
     viewId.current++;
     setInspection(next);
   }, []);
+  // 상품 하나를 열고, refresh가 있으면 최신 정보로 갱신한다.
   const show = useCallback((hit: ProductHit, refresh: (() => Promise<ProductHit | null>) | null) => {
     const { product } = hit;
     const view = ({ product: p, alternatives }: ProductHit, freshness: Inspection['freshness']): Inspection =>
@@ -40,7 +53,9 @@ export function App() {
     if (!refresh) return;
     const id = viewId.current;
     void refresh().then((latest) => {
+      // 지금 보여준 정보보다 오래된 응답은 쓰지 않는다.
       const usable = latest && latest.product.updatedAt >= product.updatedAt ? latest : null;
+      // 점수에 영향을 주는 내용(toPayload)이 달라졌을 때만 바뀌었다고 알린다.
       const changed = usable !== null && JSON.stringify(toPayload(usable.product)) !== JSON.stringify(toPayload(product));
       const loggedId = logged.current.get(id);
       logged.current.delete(id);
@@ -48,6 +63,7 @@ export function App() {
         const result = tryAnalyzeProduct(usable.product, useSkinPassStore.getState().profile);
         if (result) useSkinPassStore.getState().updateLog(loggedId, { axes: result.axes, totalScore: result.totalScore });
       }
+      // 아직 같은 결과를 보고 있으면 화면을 바꾸고, 닫았다면 새로 차단 대상이 됐을 때만 알린다.
       if (id === viewId.current) {
         setInspection(usable ? view(usable, changed ? 'updated' : 'same') : view(hit, 'saved'));
       } else if (usable && changed) {
@@ -57,6 +73,7 @@ export function App() {
       }
     });
   }, [addRecent, inspect]);
+  // 검색, 예시, 대체품에서 상품을 열 때 쓴다. 바코드는 ScannerView가 직접 show에 넘긴다.
   const showProduct = useCallback(
     (p: Product) => show({ product: p, alternatives: localAlternatives(p) }, () => fetchProduct(p.id)),
     [show],

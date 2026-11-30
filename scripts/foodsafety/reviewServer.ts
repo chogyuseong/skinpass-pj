@@ -1,3 +1,7 @@
+/**
+ * 검수 입력 화면의 서버. 127.0.0.1에서만 열리고 토큰, 호스트, 출처를 모두 확인한다.
+ */
+
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';

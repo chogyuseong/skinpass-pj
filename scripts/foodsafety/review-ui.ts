@@ -1,3 +1,7 @@
+/**
+ * 검수 입력 화면을 여는 명령.
+ */
+
 import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { createReviewServer } from './reviewServer.ts';

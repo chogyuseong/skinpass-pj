@@ -1,3 +1,7 @@
+/**
+ * 앱의 틀: 위쪽 제목과 검색, 본문, 아래쪽 탭 4개, 알림. 탭을 추가하려면 TABS와 App.tsx를 함께 고친다.
+ */
+
 import { useQuery } from '@tanstack/react-query';
 import { Coffee, NotebookPen, ScanLine, Search, User, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';

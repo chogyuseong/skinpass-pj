@@ -1,12 +1,26 @@
+/**
+ * 식단과 피부 상태의 관계를 찾는 엔진. 트러블은 음식을 먹고 24~72시간 뒤에 나타난다는 가정으로 비교한다.
+ *
+ * - 원인을 확정하지 않는다. 표본이 적거나 차이가 작으면 significant를 false로 둔다.
+ * - 기준값은 바로 아래 상수로 조정한다. 낮추면 우연한 차이를 원인처럼 보여줄 수 있다.
+ * - 기록이 없는 구간은 0점이 아니라 제외한다. 기록을 빼먹은 날을 깨끗한 날로 오해하지 않기 위해서다.
+ */
+
 import { AXIS_KEYS, type AxisKey, type AxisScores, type ConsumptionLog, type SkinCheckin, type SkinStatus } from '../types/domain.ts';
 
 const HOUR = 3_600_000;
+// 분석을 시작하는 데 필요한 최소 체크인 수
 export const MIN_CHECKINS = 3;
+// 24~72시간 전은 이틀이므로 합을 2로 나눠 하루 평균을 낸다.
 const WINDOW_DAYS = 2;
+// 트러블과 맑은 날이 각각 이만큼은 있어야 원인 후보로 보여준다.
 const MIN_GROUP_SIZE = 2;
+// 두 집단의 하루 평균 차이가 이만큼은 나야 한다.
 const MIN_DELTA = 5;
+// 많이 먹은 날의 트러블 빈도가 적게 먹은 날의 몇 배 이상이어야 하는지
 const MIN_RISK_RATIO = 1.5;
 
+// 트러블로 세는 상태. 홍조는 원인이 다양해 비교에서 뺀다.
 const FLARE: readonly SkinStatus[] = ['INFLAMED_ACNE', 'OILY_CONGESTED'];
 const AXIS_LABELS: Record<AxisKey, string> = { dairy: '유제품', sugar: '정제당', carb: '정제 탄수화물', fat: '산화지방' };
 
@@ -51,6 +65,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 
 interface Sample { flare: boolean; load: AxisScores }
 
+// 한 축을 분석한다. 전체 평균보다 많이 먹은 날(high)과 나머지(low)의 트러블 빈도를 비교한다.
 function buildInsight(axis: AxisKey, samples: Sample[]): AxisInsight {
   const flares = samples.filter((s) => s.flare);
   const clears = samples.filter((s) => !s.flare);
@@ -62,6 +77,7 @@ function buildInsight(axis: AxisKey, samples: Sample[]): AxisInsight {
   const flareAverage = mean(flares.map((s) => s.load[axis]));
   const clearAverage = mean(clears.map((s) => s.load[axis]));
   const delta = flareAverage - clearAverage;
+  // 적게 먹은 날에 트러블이 0번이면 배수를 계산할 수 없다(0으로 나눔). 그때는 횟수로 설명한다.
   const riskRatio = high.length > 0 && lowFlares > 0 ? highFlares / high.length / (lowFlares / low.length) : null;
   const elevated = riskRatio === null ? highFlares > 0 && lowFlares === 0 : riskRatio >= MIN_RISK_RATIO;
   const significant =
@@ -79,6 +95,7 @@ function buildInsight(axis: AxisKey, samples: Sample[]): AxisInsight {
   };
 }
 
+// 입구. 체크인이 부족하면 ready가 false, 한쪽 집단이 없으면 insights가 빈 배열이다.
 export function analyzeCorrelation(
   logs: readonly ConsumptionLog[],
   checkins: readonly SkinCheckin[],

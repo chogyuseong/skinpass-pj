@@ -1,3 +1,7 @@
+/**
+ * 바코드 목록을 읽어 검수 대기 목록에 추가한다. 이미 있는 항목은 건드리지 않는다.
+ */
+
 import { readFileSync } from 'node:fs';
 import { collectCandidate, createClient, isEan } from './client.ts';
 import { appendItem, readPending } from './pending.ts';

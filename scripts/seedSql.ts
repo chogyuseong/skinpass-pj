@@ -1,3 +1,7 @@
+/**
+ * seedData.ts를 db/seed.sql로 바꾼다. 실행 파일은 generate-seed.ts다.
+ */
+
 import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
 
 export const literal = (value: unknown): string => {

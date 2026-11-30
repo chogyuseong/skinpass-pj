@@ -1,3 +1,7 @@
+/**
+ * 촬영한 사진을 서버로 보내기 전에 줄인다(긴 변 1280px, 1.5MB 미만). 사진 판독이 켜졌을 때만 쓴다.
+ */
+
 export const MAX_EDGE = 1280;
 export const MAX_BYTES = 1_500_000;
 

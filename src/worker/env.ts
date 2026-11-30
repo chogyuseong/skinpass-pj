@@ -1,3 +1,8 @@
+/**
+ * 서버가 받는 설정과 저장소. 모두 없어도 동작해야 하므로 선택 값이다(없으면 내장 시드 사용).
+ * 항목을 더하면 wrangler.toml의 기본 환경과 env.staging 양쪽에 더한다. 환경끼리 설정이 이어지지 않는다.
+ */
+
 import type { D1Database } from '@cloudflare/workers-types';
 
 export interface Env {

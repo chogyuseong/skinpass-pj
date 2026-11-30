@@ -1,3 +1,7 @@
+/**
+ * 상품 조회 API. 바코드, ID, 검색.
+ */
+
 import { Hono } from 'hono';
 import { normalizeBarcode } from '../../shared/engine/barcode.ts';
 import type { Env } from '../env.ts';

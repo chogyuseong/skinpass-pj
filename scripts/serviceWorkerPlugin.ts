@@ -1,3 +1,8 @@
+/**
+ * 빌드할 때 오프라인용 서비스 워커(sw.js)를 만든다.
+ * 아래 source의 글자는 브라우저에서 실행되는 코드다. API 응답을 저장하게 바꾸면 오래된 알레르기 정보가 남으므로 바꾸지 않는다.
+ */
+
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import type { Plugin } from 'vite';

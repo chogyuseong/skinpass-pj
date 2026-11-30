@@ -1,3 +1,7 @@
+/**
+ * 검수 대기 목록(data/review/pending.json)을 읽고 쓴다. 중간에 멈춰도 파일이 깨지지 않도록 임시 파일에 쓴 뒤 바꾼다.
+ */
+
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { ReviewItem } from './review.ts';

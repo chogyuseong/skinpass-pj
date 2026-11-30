@@ -1,3 +1,7 @@
+/**
+ * 등록되지 않은 상품의 바코드 요청을 모으는 API.
+ */
+
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -5,6 +9,7 @@ import { isEan, normalizeBarcode } from '../../shared/engine/barcode.ts';
 import type { Env } from '../env.ts';
 import { isForeignOrigin, isLimited } from '../security.ts';
 
+// 저장할 바코드의 최대 종류. 악의적인 요청으로 DB가 커지는 것을 막는다.
 const MAX_ROWS = 20_000;
 const schema = z.object({ barcode: z.string().max(14) });
 

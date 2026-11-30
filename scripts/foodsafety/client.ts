@@ -1,3 +1,9 @@
+/**
+ * 식품안전나라에서 상품 정보를 모은다. C005는 바코드와 품목, C002는 신고된 원재료다.
+ *
+ * 여기서 얻은 원재료만으로 우유 없음을 판단하지 않는다. 알레르기 표시가 없고 속 재료가 가려진 항목이 많다.
+ */
+
 import { z } from 'zod';
 import { isEan } from '../../src/shared/engine/barcode.ts';
 import { splitIngredients } from '../../src/shared/engine/skinLoadEngine.ts';
@@ -6,6 +12,7 @@ import type { ReviewItem } from './review.ts';
 export { isEan };
 
 const BASE = 'https://openapi.foodsafetykorea.go.kr/api';
+// 한 번에 받는 최대 개수. 넘으면 일부만 쓰지 않고 멈춘다.
 const PAGE = 20;
 const barcodeRow = z.object({
   BAR_CD: z.string(), PRDLST_NM: z.string(), BSSH_NM: z.string(), PRDLST_DCNM: z.string(), PRDLST_REPORT_NO: z.string(),
@@ -37,6 +44,7 @@ export function createClient(apiKey: string, fetcher: typeof fetch = fetch): Cli
   };
 }
 
+// 속 재료가 가려질 수 있는 원재료 이름. 우유가 숨어 있을 수 있어 경고한다.
 const COMPOUND = /식물성크림|크리머|크림|혼합제제|복합조미|조미식품|향미|시즈닝|소스|가공품|베이스|프리믹스|조제|유지|초콜릿|과자|빵류/g;
 
 /** 검수 대기 항목을 만든다. 우유 여부는 채우지 않는다: 이 API에는 알레르기 표시가 없다. */

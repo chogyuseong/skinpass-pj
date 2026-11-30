@@ -1,3 +1,10 @@
+/**
+ * 스캔 화면. 바코드 인식, 사진 판독(꺼져 있으면 숨김), 예시 상품, 미등록 상품 안내를 다룬다.
+ *
+ * run()이 한 번에 하나의 작업만 실행하고, 다른 화면이 열리면 진행 중이던 결과를 버린다.
+ * 새 작업을 추가할 때도 run()을 거쳐야 늦게 온 결과가 보고 있는 화면을 바꾸지 않는다.
+ */
+
 import { Camera, ImageUp, ListChecks, LoaderCircle, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { PRODUCTS } from '../../../shared/data/seedData.ts';
@@ -13,6 +20,7 @@ import type { Inspection } from '../result/ResultDrawer.tsx';
 import { UnknownProductSheet } from './UnknownProductSheet.tsx';
 import { useCamera } from './useCamera.ts';
 
+// 예시 상품. 여기 적힌 순서로 보인다.
 const SAMPLE_IDS = ['p-shin-black', 'p-banana-milk', 'p-dark-choco', 'p-maxim-mocha', 'p-honey-butter', 'p-maeil-soy'];
 
 export function LoadStrip() {
@@ -34,6 +42,7 @@ export function LoadStrip() {
   );
 }
 
+// 카메라 화면의 네 모서리 표시
 const CORNERS = ['left-0 top-0 border-l-2 border-t-2', 'right-0 top-0 border-r-2 border-t-2', 'bottom-0 left-0 border-b-2 border-l-2', 'bottom-0 right-0 border-b-2 border-r-2'];
 
 export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, onSearch }: {
@@ -49,6 +58,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
   const [samples, setSamples] = useState(false);
   const captureInput = useRef<HTMLInputElement>(null);
   const galleryInput = useRef<HTMLInputElement>(null);
+  // 작업 번호. 취소하면 늘어나, 이전 작업의 결과가 화면에 반영되지 않는다.
   const runId = useRef(0);
   const working = useRef(false);
   const [unknown, setUnknown] = useState<string | null>(null);
@@ -84,6 +94,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
       }
     }
   }
+  // 404는 미등록 상품 안내로, 그 밖의 오류는 문구로 보여준다. 연결 문제를 미등록으로 말하지 않는다.
   const onBarcode = (code: string) => void run('barcode', async () => {
     try {
       const found = await lookupBarcode(code);

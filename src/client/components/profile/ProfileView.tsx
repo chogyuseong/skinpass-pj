@@ -1,3 +1,7 @@
+/**
+ * 프로필과 설정, 기록 내보내기·가져오기·지우기.
+ */
+
 import { useRef, useState, type ReactNode } from 'react';
 import { BRAND } from '../../../shared/config/brand.ts';
 import type { SkinType } from '../../../shared/types/domain.ts';

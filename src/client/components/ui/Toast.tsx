@@ -1,3 +1,7 @@
+/**
+ * 화면 아래의 짧은 알림(Toast)과, 열린 창 안에 나오는 중요한 알림(ImportantNotice).
+ */
+
 import { useEffect } from 'react';
 import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
 

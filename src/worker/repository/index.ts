@@ -1,3 +1,9 @@
+/**
+ * 상품·메뉴 저장소. D1이 있으면 D1을, 없으면 내장 시드를 쓴다.
+ *
+ * 조회를 추가하려면 Repository에 함수를 더하고 memoryRepository와 d1.ts 양쪽에 구현한 뒤, getRepository에도 연결한다.
+ */
+
 import type { D1Database } from '@cloudflare/workers-types';
 import { FRANCHISE_MENUS, PRODUCTS } from '../../shared/data/seedData.ts';
 import { matchMenus, matchProducts, type FranchiseFilter } from '../../shared/engine/search.ts';

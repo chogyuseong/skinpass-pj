@@ -1,3 +1,8 @@
+/**
+ * 개인정보 안내. 실제 동작과 같아야 한다.
+ * 서버로 보내는 값이나 외부 서비스를 바꾸면 이 파일과 docs/legal/privacy-draft.md를 함께 고친다.
+ */
+
 import { X } from 'lucide-react';
 import { features } from '../../features.ts';
 import { Sheet } from '../ui/Sheet.tsx';

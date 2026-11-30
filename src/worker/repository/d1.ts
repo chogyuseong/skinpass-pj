@@ -1,3 +1,9 @@
+/**
+ * D1(SQLite) 조회. 값은 반드시 bind로 넘긴다. 문자열을 SQL에 이어 붙이지 않는다.
+ *
+ * 부분 일치 검색에 패턴 비교 대신 instr를 쓴다. D1은 긴 한글 패턴을 거절하기 때문이다(로컬 SQLite에서는 재현되지 않는다).
+ */
+
 import type { D1Database } from '@cloudflare/workers-types';
 import { compact } from '../../shared/engine/search.ts';
 import type { FranchiseMenu, Product } from '../../shared/types/domain.ts';

@@ -1,3 +1,7 @@
+/**
+ * 피부 로그의 14일 예시. 저장하지 않으며, 예시라는 표시와 함께만 보여준다.
+ */
+
 import type { ConsumptionLog, SkinCheckin, SkinStatus } from '../../shared/types/domain.ts';
 
 const DAY = 86_400_000;

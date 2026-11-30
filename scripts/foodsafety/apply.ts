@@ -1,3 +1,7 @@
+/**
+ * 검수한 항목을 db/updates/의 SQL 파일로 만든다.
+ */
+
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { z } from 'zod';
 import { PRODUCTS } from '../../src/shared/data/seedData.ts';

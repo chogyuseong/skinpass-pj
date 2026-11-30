@@ -1,3 +1,7 @@
+/**
+ * 화면을 그리다 오류가 나면 빈 화면 대신 복구 안내를 보여준다. 기록은 지우지 않는다.
+ */
+
 import { Component, type ReactNode } from 'react';
 
 export class ErrorBoundary extends Component<{ children: ReactNode; onError: (error: unknown) => void }, { failed: boolean }> {

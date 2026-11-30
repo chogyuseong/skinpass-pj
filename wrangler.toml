@@ -1,3 +1,5 @@
+# Cloudflare 설정. 기본 환경(운영)과 env.staging(검증용)은 설정이 이어지지 않으므로 양쪽에 각각 적는다.
+# 비밀값은 여기에 적지 않고 wrangler secret으로 넣는다.
 name = "skinpass"
 main = "src/worker/index.ts"
 compatibility_date = "2026-11-01"

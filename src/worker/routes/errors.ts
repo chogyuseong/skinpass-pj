@@ -1,9 +1,14 @@
+/**
+ * 화면 오류의 횟수를 모으는 API. 보내는 쪽은 client/lib/errorReport.ts다.
+ */
+
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from '../env.ts';
 import { isForeignOrigin, isLimited } from '../security.ts';
 
+// 하루에 저장할 오류 종류의 최대 개수
 const MAX_PER_DAY = 500;
 const schema = z.object({
   name: z.string().regex(/^[A-Za-z]{1,40}$/),

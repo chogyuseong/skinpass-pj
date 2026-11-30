@@ -1,3 +1,14 @@
+/**
+ * 앱에 내장된 상품과 메뉴. 서버에 닿지 않을 때와, 서버 응답이 오기 전 첫 화면에 쓴다.
+ *
+ * 고칠 때
+ * 1. 값을 바꾸면 UPDATED 날짜를 올린다. D1의 날짜가 같거나 새로우면 시드가 D1을 바꾸지 못한다.
+ * 2. npm run seed:generate로 db/seed.sql을 다시 만든다. 빠뜨리면 tests/seedData.test.ts가 실패한다.
+ * 3. cleanAlternativeIds에는 우유 표시를 확인한 상품만 넣는다. 테스트가 CLEAN 등급인지 검사한다.
+ * 4. 추정한 바코드를 넣지 않는다. 다른 상품으로 잘못 인식된다.
+ * 5. 근거 수준을 sourceNote에 적는다. 화면에 그대로 나온다.
+ */
+
 import type { DairyStatus, FranchiseCategory, FranchiseMenu, Product } from '../types/domain.ts';
 
 const UPDATED = '2026-11-30';

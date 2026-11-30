@@ -1,3 +1,10 @@
+/**
+ * 서버와 통신하는 함수. 화면은 fetch를 직접 쓰지 않고 이 파일을 거친다.
+ *
+ * - 서버 응답은 스키마로 검증하고 reconcile을 거친다. 오래된 서버 정보가 최신 내장 정보를 덮지 않게 하기 위해서다.
+ * - 실패했을 때 사용자에게 보여줄 말은 ApiError의 message에 담는다.
+ */
+
 import { FRANCHISE_MENUS, PRODUCTS } from '../../shared/data/seedData.ts';
 import { normalizeBarcode } from '../../shared/engine/barcode.ts';
 import { newerProduct } from '../../shared/engine/productAnalysis.ts';
@@ -15,6 +22,7 @@ export class ApiError extends Error {
   }
 }
 
+// 공통 요청. 시간 제한을 두고, 실패하면 사용자에게 보여줄 수 있는 문구로 바꾼다.
 async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 4000): Promise<T> {
   let response: Response;
   try {
