@@ -26,13 +26,14 @@ export function Toast() {
     const timer = setTimeout(dismiss, 5000);
     return () => clearTimeout(timer);
   }, [toast, dismiss]);
+  // 하단 메뉴(3.5rem) 바로 위에 1rem 띄워 둔다. px로 적으면 글자를 키운 화면에서 커진 메뉴와 겹친다.
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 mx-auto max-w-[480px] px-4">
+    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 mx-auto max-w-[480px] px-4">
       {toast && (
         <div className="pointer-events-auto flex items-center justify-between bg-ink pl-4 text-sm text-white">
           <span className="py-3">{toast.message}</span>
           {toast.undo && (
-            <button type="button" className="min-h-11 px-4 font-semibold underline underline-offset-4" onClick={() => { toast.undo?.(); dismiss(); }}>
+            <button type="button" className="min-h-11 shrink-0 whitespace-nowrap px-4 font-semibold underline underline-offset-4" onClick={() => { toast.undo?.(); dismiss(); }}>
               되돌리기
             </button>
           )}

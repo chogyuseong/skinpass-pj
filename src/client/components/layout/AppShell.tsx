@@ -150,10 +150,11 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
       <ImportantNotice />
       {/* 알림이 떠 있는 동안 아래를 비워, 알림이 화면 아래쪽 버튼을 덮지 않게 한다(알림 높이 44px + 간격 16px). */}
       <main key={tab} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${toast ? 'pb-16' : ''}`}>{children}</main>
+      {/* 메뉴 이름은 16px까지만 커진다. 네 칸에 나눠 담아야 해서, 글자를 크게 키운 화면에서 그대로 키우면 서로 겹친다. */}
       <nav aria-label="주 메뉴" className="grid shrink-0 grid-cols-4 border-t border-hairline bg-surface pb-[env(safe-area-inset-bottom)]">
         {TABS.map(({ key, label, Icon }) => (
           <button key={key} type="button" onClick={() => setTab(key)} aria-current={tab === key ? 'page' : undefined}
-            className={`flex h-14 flex-col items-center justify-center gap-0.5 border-t-2 text-xs ${tab === key ? 'border-ink font-semibold text-ink' : 'border-transparent text-ink-muted'}`}>
+            className={`flex h-14 flex-col items-center justify-center gap-0.5 border-t-2 text-[clamp(13px,0.8125rem,16px)] ${tab === key ? 'border-ink font-semibold text-ink' : 'border-transparent text-ink-muted'}`}>
             <Icon size={20} strokeWidth={1.5} aria-hidden="true" />{label}
           </button>
         ))}

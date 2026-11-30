@@ -142,11 +142,12 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
       }} />
   );
   const live = state === 'live';
+  // 카메라 영역은 220px 아래로 줄지 않는다. 글자를 키워 아래 버튼이 커지면 화면이 스크롤된다(전에는 카메라 영역이 사라졌다).
   return (
     <div className="flex h-full min-h-[440px] flex-col">
       <h2 className="sr-only">바코드 스캔</h2>
       <LoadStrip />
-      <section aria-label="카메라" className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${live ? 'bg-ink text-white' : 'bg-canvas text-ink'} border-y border-hairline`}>
+      <section aria-label="카메라" className={`relative flex min-h-[220px] flex-1 items-center justify-center overflow-hidden ${live ? 'bg-ink text-white' : 'bg-canvas text-ink'} border-y border-hairline`}>
         <video ref={videoRef} muted playsInline autoPlay className={`absolute inset-0 size-full object-cover ${live ? '' : 'hidden'}`} aria-label="카메라 화면" />
         <div className="relative flex h-[46%] min-h-44 w-[78%] items-center justify-center">
           {CORNERS.map((c) => <span key={c} aria-hidden="true" className={`absolute size-7 border-current ${c}`} />)}
