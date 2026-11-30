@@ -159,6 +159,26 @@ describe('검수 입력 서버', () => {
       expect((await save(milkFree)).status).toBe(200);
       expect(saved()[0]).toMatchObject({ milkOnLabel: false, reviewedOn: '2026-11-30', confirmDairyRemoved: true });
     });
+    it('확인란은 우유 있음으로 다시 확인하면 풀린다', async () => {
+      await save(item({ confirmDairyRemoved: true }));
+      today = '2026-11-29';
+      await save(item({ confirmDairyRemoved: true }));
+      today = '2026-11-30';
+      await save(item({ milkOnLabel: true, allergyStatement: '우유 함유', confirmDairyRemoved: true }));
+      expect(saved()[0]).toMatchObject({ milkOnLabel: true, confirmDairyRemoved: false });
+      today = '2026-12-01';
+      expect((await save(milkFree)).status).toBe(422);
+    });
+    test.each(['draft', 'restart'])('%s로도 확인란 없이 우유 있음을 바꿀 수 없다', async (action) => {
+      await save(item({ milkOnLabel: true, allergyStatement: '우유 함유' }));
+      expect((await save(milkFree, undefined, action)).status).toBe(422);
+      expect((await save(item({ milkOnLabel: null }), undefined, action)).status).toBe(422);
+      expect(saved()[0]).toMatchObject({ milkOnLabel: true, reviewedOn: '2026-11-28' });
+      expect((await save(item({ milkOnLabel: true, allergyStatement: '우유 함유', name: '이름만 수정' }), undefined, 'draft')).status).toBe(200);
+      today = '2026-11-29';
+      expect((await save(milkFree)).status).toBe(422);
+    });
+    it('화면은 확인란을 미리 체크하지 않는다', () => expect(readFileSync(new URL('../scripts/foodsafety/review.html', import.meta.url), 'utf8')).toContain("$('confirmDairyRemoved').checked = false;"));
     it('알 수 없는 동작은 400', async () => expect((await save(milkFree, undefined, 'verify')).status).toBe(400));
   });
   it('큰 본문과 잘못된 형식을 거절한다', async () => {

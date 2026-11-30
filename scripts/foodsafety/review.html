@@ -69,7 +69,8 @@
     for (const k of TEXT) $(k).value = current[k] ?? '';
     for (const k of GRAMS) $(k).value = current[k] ?? '';
     $('barcode').readOnly = current !== EMPTY;
-    $('confirmDairyRemoved').checked = current.confirmDairyRemoved;
+    // 미리 체크해 두지 않는다. 서버가 필요할 때 요구하고, 체크한 사실은 서버가 기억한다.
+    $('confirmDairyRemoved').checked = false;
     document.querySelector(`[name=milk][value="${current.milkOnLabel ?? ''}"]`).checked = true;
     const notes = waiting(current) ? [`${current.firstCheck.on}에 처음 확인했습니다. 다른 날 포장지를 다시 보고 처음부터 적어 주세요.`, ...current.warnings] : current.warnings;
     $('warn').hidden = notes.length === 0;
@@ -89,7 +90,7 @@
     const action = e.submitter?.value ?? 'draft';
     const done = action === 'complete';
     if (action === 'restart' && !confirm('첫 번째 확인을 지우고 처음부터 다시 할까요?')) return;
-    if (action === 'draft' && current.reviewedOn && !waiting(current) && !confirm('검수를 마친 상품입니다. 임시 저장하면 다음에 적용할 때 우유 없음 확인이 취소되어 확인되지 않음으로 돌아갑니다. 계속할까요?')) return;
+    if (action === 'draft' && current.reviewedOn && !waiting(current) && !confirm('검수를 마친 상품입니다. 임시 저장하면 다음에 적용할 때 우유 없음 확인은 취소되어 확인되지 않음으로 돌아갑니다(우유 있음 확인은 그대로 남습니다). 계속할까요?')) return;
     const milk = document.querySelector('[name=milk]:checked').value;
     const item = { ...EMPTY, ...current, confirmDairyRemoved: $('confirmDairyRemoved').checked, milkOnLabel: milk === '' ? null : milk === 'true' };
     for (const k of TEXT) item[k] = $(k).value.trim();

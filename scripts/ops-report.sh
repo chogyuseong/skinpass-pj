@@ -26,9 +26,10 @@ broken=$(query "SELECT id FROM products WHERE (trim(raw_ingredients) = '' AND tr
 echo "확인이 필요한 상품: $broken"
 [ "$broken" = '[]' ] || status=2
 
-# 포장지와 다르다는 신고가 검수 뒤에 들어온 상품. 다시 검수하기 전까지 앱에서 '확인되지 않음'이다.
+# 포장지와 다르다는 신고가 '우유 없음' 검수 뒤에 들어온 상품. 다시 검수하기 전까지 앱에서 '확인되지 않음'이다.
+# '우유 있음' 상품은 신고가 와도 계속 차단되므로 넣지 않는다.
 # 검수한 적 없는 상품의 신고는 달라질 것이 없으므로 여기에 넣지 않는다.
-reported=$(query "SELECT r.barcode, p.name, r.report_count, r.last_reported_on FROM label_reports r JOIN products p ON p.barcode = r.barcode WHERE p.verified_on IS NOT NULL AND r.last_reported_on >= p.verified_on")
+reported=$(query "SELECT r.barcode, p.name, r.report_count, r.last_reported_on FROM label_reports r JOIN products p ON p.barcode = r.barcode WHERE p.milk_on_label = 0 AND p.verified_on IS NOT NULL AND r.last_reported_on >= p.verified_on")
 echo "포장지와 다르다는 신고: $reported"
 [ "$reported" = '[]' ] || status=2
 

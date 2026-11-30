@@ -154,6 +154,10 @@ describe('서버', () => {
     expect(rows('-153 days')).toHaveLength(1);
     expect(rows('raw_ingredients')).toEqual([{ id: 'p-trevi' }]);
     expect(rows('label_reports r')).toEqual([]);
+    db.exec("UPDATE products SET verified_on = '2025-12-01' WHERE barcode = '8801037006391'");
+    expect(rows('label_reports r')).toEqual([]);
+    db.exec("UPDATE products SET milk_on_label = 0 WHERE barcode = '8801037006391'");
+    expect(rows('label_reports r')).toHaveLength(1);
   });
   it('신고와 같은 날의 검수도 거둔다', async () => {
     const { db, env } = database(read('schema.sql') + buildSeedSql());

@@ -354,6 +354,14 @@ describe('최신 정보 일관성', () => {
     answer(() => body);
     expect(await fetchMenus()).toEqual(FRANCHISE_MENUS);
   });
+  it('날짜가 잘못된 행 하나 때문에 나머지 응답을 버리지 않는다', async () => {
+    const soy = PRODUCTS.find((p) => p.id === 'p-maeil-soy')!;
+    const bad = { ...honey, updatedAt: '2026-11-30T09:00:00' };
+    answer((u) => (u.includes('search') ? { products: [bad, { ...soy, milkOnLabel: true, verifiedOn: '2026-11-30' }] } : { product: { ...soy, milkOnLabel: true, verifiedOn: '2026-11-30' }, alternatives: [bad, honey] }));
+    expect((await searchProducts('매일')).map((p) => [p.id, p.milkOnLabel])).toEqual([['p-maeil-soy', true]]);
+    const hit = await fetchProduct('p-maeil-soy');
+    expect([hit?.product.milkOnLabel, hit?.alternatives.map((p) => p.id)]).toEqual([true, ['p-honey-butter']]);
+  });
   it('검색 응답 형식이 다르면 내장 정보를 쓴다', async () => {
     answer((u) => (u.includes('search') ? { products: [{ id: 'x' }] } : null));
     expect((await searchProducts('허니버터')).map((p) => p.id)).toEqual(['p-honey-butter']);

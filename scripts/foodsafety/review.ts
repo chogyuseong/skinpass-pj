@@ -9,7 +9,7 @@ import { isEan } from '../../src/shared/engine/barcode.ts';
 import { analyzeProduct } from '../../src/shared/engine/productAnalysis.ts';
 import { analyzeFoodSkinLoad, splitIngredients } from '../../src/shared/engine/skinLoadEngine.ts';
 import { DEFAULT_PROFILE, type Product } from '../../src/shared/types/domain.ts';
-import { literal } from '../seedSql.ts';
+import { literal, mergeDuplicate } from '../seedSql.ts';
 
 const grams = z.number().finite().nonnegative().nullable();
 
@@ -132,10 +132,12 @@ export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly 
     const keys = Object.keys(row);
     const updates = keys.filter((k) => k !== 'id').map((k) => `${k} = excluded.${k}`).join(', ');
     // 오래된 검수가 새 검수를 덮지 않게 하고, 같은 날짜에는 우유가 있거나 다시 확인한 경우만 바꾼다.
-    // 확인했던 '우유 있음'은 유제품이 빠진 것을 다시 확인했다고 표시한 경우에만 바꾼다.
-    const keepMilk = item.milkOnLabel || item.confirmDairyRemoved ? '' : ' AND products.milk_on_label IS NOT 1';
-    const guard = `WHERE excluded.updated_at ${item.milkOnLabel || item.confirmDairyRemoved ? '>=' : '>'} products.updated_at${keepMilk}`;
-    const upsert = `INSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates} ${guard} ON CONFLICT (barcode) DO UPDATE SET ${updates} ${guard};`;
+    // 확인했던 '우유 있음'은 확인란을 체크하고 다른 날 두 번 확인한 '우유 없음'만 바꿀 수 있다. 첫 번째 확인만으로는 바꾸지 못한다.
+    const keepMilk = item.milkOnLabel || (item.confirmDairyRemoved && isDoubleChecked(item)) ? '' : ' AND products.milk_on_label IS NOT 1';
+    // 날짜가 더 새로워야 바꾼다. 같은 날짜에는 '우유 있음'만 덮을 수 있다(예전 파일을 다시 적용해도 되돌린 검수가 살아나지 않는다).
+    // 단, 되돌리는 문장(retract)은 날짜를 보지 않는다. 예전 파일의 임시 저장이 더 새로운 '우유 없음'을 거둘 수 있지만 안전한 방향이다.
+    const guard = `WHERE excluded.updated_at ${item.milkOnLabel ? '>=' : '>'} products.updated_at${keepMilk}`;
+    const upsert = `${mergeDuplicate(String(row.id), item.barcode)}\nINSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates} ${guard} ON CONFLICT (barcode) DO UPDATE SET ${updates} ${guard};`;
     return row.milk_on_label === null ? `${upsert}\n${retract(item.barcode)}` : upsert;
   });
   // 임시 저장으로 되돌린 항목도 예전의 '우유 없음' 검수를 거둔다.

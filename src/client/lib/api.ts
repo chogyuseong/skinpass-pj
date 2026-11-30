@@ -43,12 +43,16 @@ export const localAlternatives = (product: Product) => PRODUCTS.filter((p) => pr
 /** 서버 정보가 앱에 내장된 정보보다 오래됐으면 내장 정보를 쓴다. */
 export const reconcile = (p: Product): Product => newerProduct(p, PRODUCTS.find((x) => x.id === p.id || (p.barcode !== null && x.barcode === p.barcode)));
 
-const hitSchema = z.object({ product: productSchema, alternatives: z.array(productSchema) });
+const hitSchema = z.object({ product: productSchema, alternatives: z.array(z.unknown()) });
+
+/** 목록에서 형식이 맞는 상품만 남긴다. 한 행이 잘못됐다고 나머지(특히 '우유 있음' 검수)를 버리지 않는다. */
+const validProducts = (rows: readonly unknown[]): Product[] =>
+  rows.flatMap((row) => { const parsed = productSchema.safeParse(row); return parsed.success ? [reconcile(parsed.data)] : []; });
 
 async function requestHit(path: string): Promise<ProductHit> {
   const parsed = hitSchema.safeParse(await request<unknown>(path, { cache: 'no-store' }));
   if (!parsed.success) throw new ApiError(502, '잠시 후 다시 시도해 주세요.');
-  return { product: reconcile(parsed.data.product), alternatives: parsed.data.alternatives.map(reconcile) };
+  return { product: reconcile(parsed.data.product), alternatives: validProducts(parsed.data.alternatives) };
 }
 
 /** 서버의 최신 상품 정보. 확인할 수 없으면 null. */
@@ -81,7 +85,11 @@ export const requestProduct = (barcode: string) =>
 export async function searchProducts(query: string): Promise<Product[]> {
   try {
     const body = await request<unknown>(`/api/products/search?q=${encodeURIComponent(query)}`);
-    return z.object({ products: z.array(productSchema) }).parse(body).products.map(reconcile);
+    const rows = z.object({ products: z.array(z.unknown()) }).parse(body).products;
+    const products = validProducts(rows);
+    // 받은 행이 모두 잘못됐다면 서버 응답을 믿지 않고 내장 정보에서 찾는다.
+    if (rows.length > 0 && products.length === 0) throw new Error('invalid rows');
+    return products;
   } catch {
     return matchProducts(PRODUCTS, query);
   }
@@ -109,5 +117,5 @@ export async function scanLabel(image: { imageBase64: string; mimeType: string }
     { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...image, profile }) },
     12_000,
   );
-  return { extracted: extractedFoodSchema.parse(body.extracted), alternatives: z.array(productSchema).parse(body.alternatives).map(reconcile) };
+  return { extracted: extractedFoodSchema.parse(body.extracted), alternatives: validProducts(z.array(z.unknown()).parse(body.alternatives)) };
 }
