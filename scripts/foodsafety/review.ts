@@ -109,13 +109,15 @@ function problems(item: ReviewItem, existing: Product | undefined, today: string
 const retract = (barcode: string) => `UPDATE products SET milk_on_label = NULL, verified_on = NULL WHERE barcode = ${literal(barcode)} AND milk_on_label = 0;`;
 
 /** 검수가 끝난 항목을 SQL로 만든다(임시 저장한 항목은 예전 '우유 없음' 검수만 거둔다). 하나라도 문제가 있으면 아무것도 만들지 않는다. */
-export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly Product[], today = latestDateOnEarth()): { sql: string; errors: string[]; skipped: string[] } {
+export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly Product[], today = latestDateOnEarth()): { sql: string; errors: string[]; skipped: string[]; warnings: string[] } {
   const skipped = items.filter((i) => i.reviewedOn === null).map((i) => i.barcode);
   const reviewed = items.filter((i) => i.reviewedOn !== null);
   const errors = reviewed.flatMap((item) => problems(item, existing.find((p) => p.barcode === item.barcode), today).map((m) => `${item.barcode} ${item.name}: ${m}`));
   const codes = reviewed.map((i) => i.barcode);
   for (const code of new Set(codes.filter((c, i) => codes.indexOf(c) !== i))) errors.push(`${code}: 중복된 바코드입니다.`);
-  if (errors.length > 0) return { sql: '', errors, skipped };
+  if (errors.length > 0) return { sql: '', errors, skipped, warnings: [] };
+  // 반영되지 않을 수 있는 항목을 알린다. SQL은 그대로 만들지만 적용해도 D1이 바뀌지 않는 경우다(아래 guard 참고).
+  const warnings: string[] = [];
   const statements = reviewed.map((item) => {
     const old = existing.find((p) => p.barcode === item.barcode);
     const row: Record<string, unknown> = {
@@ -137,10 +139,15 @@ export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly 
     // 날짜가 더 새로워야 바꾼다. 같은 날짜에는 '우유 있음'만 덮을 수 있다(예전 파일을 다시 적용해도 되돌린 검수가 살아나지 않는다).
     // 단, 되돌리는 문장(retract)은 날짜를 보지 않는다. 예전 파일의 임시 저장이 더 새로운 '우유 없음'을 거둘 수 있지만 안전한 방향이다.
     const guard = `WHERE excluded.updated_at ${item.milkOnLabel ? '>=' : '>'} products.updated_at${keepMilk}`;
-    const upsert = `${mergeDuplicate(String(row.id), item.barcode)}\nINSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates} ${guard} ON CONFLICT (barcode) DO UPDATE SET ${updates} ${guard};`;
+    // 날짜가 같으면 '우유 없음'은 덮지 못한다. 내장 상품과 같은 날 끝낸 검수는 적용해도 아무 일도 일어나지 않으므로 미리 알린다.
+    if (row.milk_on_label === false && old && item.reviewedOn! <= old.updatedAt) {
+      warnings.push(`${item.barcode} ${item.name}: 등록된 정보의 날짜(${old.updatedAt})와 같거나 더 오래된 검수라 반영되지 않을 수 있습니다. 적용한 뒤 값을 확인하고, 그대로라면 다른 날 다시 확인하세요.`);
+    }
+    // 내장 상품이면 그 ID가 기준이므로 D1의 행도 그 ID로 맞춘다. 시드에 없는 상품의 임시 ID(b-바코드)로는 기존 행의 ID를 바꾸지 않는다.
+    const upsert = `${mergeDuplicate(String(row.id), item.barcode, old !== undefined)}\nINSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates} ${guard} ON CONFLICT (barcode) DO UPDATE SET ${updates} ${guard};`;
     return row.milk_on_label === null ? `${upsert}\n${retract(item.barcode)}` : upsert;
   });
   // 임시 저장으로 되돌린 항목도 예전의 '우유 없음' 검수를 거둔다.
   statements.push(...items.filter((i) => i.reviewedOn === null && isEan(i.barcode)).map((i) => retract(i.barcode)));
-  return { sql: statements.length > 0 ? `${statements.join('\n')}\n` : '', errors, skipped };
+  return { sql: statements.length > 0 ? `${statements.join('\n')}\n` : '', errors, skipped, warnings };
 }

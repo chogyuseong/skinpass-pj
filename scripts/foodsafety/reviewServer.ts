@@ -88,8 +88,11 @@ export function createReviewServer(file: string, token: string, today: () => str
       if (old?.milkOnLabel === true && entry.milkOnLabel !== true && !entry.confirmDairyRemoved) {
         return reply(422, { errors: ['우유가 있다고 확인했던 상품입니다. 유제품이 빠진 것이 맞다면 아래 확인란을 체크한 뒤 다시 저장하세요.'] });
       }
-      // 확인란은 화면에서 미리 체크하지 않는다. 한 번 체크하면 우유 없음을 확인하는 동안 이어지고, 우유 있음으로 저장하면 풀린다.
-      const confirmDairyRemoved = entry.milkOnLabel !== true && (entry.confirmDairyRemoved || (old?.confirmDairyRemoved === true && old.milkOnLabel !== true));
+      // 확인란은 화면에서 미리 체크하지 않는다. 한 번 체크하면 그 검수(임시 저장, 첫 번째 확인, 처음부터 다시)가 끝날 때까지 이어진다.
+      // 우유 있음으로 저장하면 풀린다. 두 번 확인해 끝난 검수의 체크는 다음 검수로 이어지지 않는다:
+      // 이어지면 나중의 재검수가 아무도 체크하지 않았는데 D1의 '우유 있음'을 덮을 수 있다. 체크해 둔 상태는 화면에 안내로 보인다.
+      const inProgress = old !== undefined && (old.reviewedOn === null || awaitsSecondCheck(old));
+      const confirmDairyRemoved = entry.milkOnLabel !== true && (entry.confirmDairyRemoved || (inProgress && old.confirmDairyRemoved === true && old.milkOnLabel !== true));
       let next: ReviewItem = { ...entry, confirmDairyRemoved, reviewedOn: null, firstCheck: action === 'restart' ? null : pendingFirst };
       if (action === 'complete') {
         const on = today();

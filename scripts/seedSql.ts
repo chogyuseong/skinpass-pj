@@ -14,17 +14,34 @@ export const literal = (value: unknown): string => {
 const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
 /**
- * 같은 상품이 두 행으로 나뉜 경우를 정리한다: 이 ID의 행은 바코드가 없고(또는 다르고), 같은 바코드를 가진 다른 행이 있을 때.
- * 그대로 INSERT하면 바코드 중복으로 파일 전체가 멈추므로, 이 ID의 행을 지우고 바코드가 있는 행 하나만 남긴다.
- * 지워지는 행에 '우유 있음'이 있으면 남는 행으로 옮긴다. 평소에는 아무 일도 하지 않는다.
+ * 같은 상품이 두 행으로 나뉜 경우를 정리한다. INSERT 바로 앞에 붙여 쓴다.
+ *
+ * 나뉘는 경우: 이 ID의 행에는 바코드가 없고, 같은 바코드를 가진 행이 다른 ID로 따로 있다.
+ * 그대로 INSERT하면 바코드 중복으로 파일 전체가 멈추므로 아래 순서로 한 행만 남긴다. 평소에는 세 문장 모두 아무 일도 하지 않는다.
+ *
+ * 1. 이 ID의 행에 '우유 있음'이 있으면 바코드가 있는 행으로 옮긴다. 날짜(updated_at)도 더 새로운 쪽으로 맞춘다.
+ *    날짜를 옮기지 않으면, 그 확인보다 오래된 '우유 없음' 검수가 날짜 비교를 통과해 '우유 있음'을 덮을 수 있다.
+ * 2. 바코드가 없는 이 ID의 행을 지운다.
+ * 3. rekey가 true면 남은 행의 ID를 이 ID로 바꾼다. 앱은 내장 상품을 시드 ID로 조회하므로(최근 본 상품, 대체품, 예시),
+ *    남은 행이 다른 ID면 그 조회가 404가 되어 '우유 있음'이 화면에 전달되지 않는다.
+ *    검수 도구가 시드에 없는 상품에 임시로 붙인 ID(b-바코드)는 권위가 없으므로 rekey를 false로 둔다.
+ *
+ * 이 ID의 행이 '다른 바코드'를 갖고 있을 때는 손대지 않는다. 그 행의 검수는 그 바코드의 포장지를 본 것이라
+ * 자동으로 옮기거나 지우면 안 된다. 이 경우 뒤따르는 INSERT가 UNIQUE 오류로 멈추고, 사람이 어느 쪽이 맞는지 정한다(docs/operations.md).
+ *
+ * 고칠 때 확인할 테스트: tests/foodsafety.test.ts의 "적용된 검수를 되돌리거나 덮는 경우".
  */
-export function mergeDuplicate(id: string, barcode: string): string {
+export function mergeDuplicate(id: string, barcode: string, rekey = false): string {
   const [i, b] = [literal(id), literal(barcode)];
-  const stale = `SELECT 1 FROM products WHERE id = ${i} AND barcode IS NOT ${b}`;
-  return [
-    `UPDATE products SET milk_on_label = 1, verified_on = (SELECT verified_on FROM products WHERE id = ${i}) WHERE barcode = ${b} AND id <> ${i} AND milk_on_label IS NOT 1 AND EXISTS (${stale} AND milk_on_label = 1);`,
-    `DELETE FROM products WHERE id = ${i} AND barcode IS NOT ${b} AND EXISTS (SELECT 1 FROM products WHERE barcode = ${b} AND id <> ${i});`,
-  ].join('\n');
+  const other = `barcode = ${b} AND id <> ${i}`;
+  // SET의 오른쪽은 모두 바꾸기 전 값으로 계산되므로 문장 안의 순서는 결과에 영향을 주지 않는다.
+  const from = (column: string) => `(SELECT ${column} FROM products WHERE id = ${i})`;
+  const statements = [
+    `UPDATE products SET verified_on = CASE WHEN milk_on_label = 1 THEN nullif(max(coalesce(verified_on, ''), coalesce(${from('verified_on')}, '')), '') ELSE ${from('verified_on')} END, updated_at = max(updated_at, ${from('updated_at')}), milk_on_label = 1 WHERE ${other} AND EXISTS (SELECT 1 FROM products WHERE id = ${i} AND barcode IS NULL AND milk_on_label = 1);`,
+    `DELETE FROM products WHERE id = ${i} AND barcode IS NULL AND EXISTS (SELECT 1 FROM products WHERE ${other});`,
+  ];
+  if (rekey) statements.push(`UPDATE products SET id = ${i} WHERE ${other} AND NOT EXISTS (SELECT 1 FROM products WHERE id = ${i});`);
+  return statements.join('\n');
 }
 
 function insert(table: string, rows: readonly object[], keepNewer = false): string {
@@ -34,7 +51,7 @@ function insert(table: string, rows: readonly object[], keepNewer = false): stri
       const columns = entries.map(([k]) => snake(k));
       const values = entries.map(([, v]) => literal(v)).join(', ');
       if (!keepNewer) return `INSERT OR REPLACE INTO ${table} (${columns.join(', ')}) VALUES (${values});`;
-      // ID나 바코드 중 하나라도 같으면 같은 상품으로 본다. 둘이 서로 다른 행을 가리키면 mergeDuplicate가 먼저 한 행으로 정리한다.
+      // ID나 바코드 중 하나라도 같으면 같은 상품으로 본다. 둘이 서로 다른 행을 가리키면 mergeDuplicate가 먼저 시드 ID의 한 행으로 정리한다.
       // 이미 검수한 상품을 시드가 되돌리지 않도록 날짜가 더 새로울 때만 바꾼다.
       // 사람이 확인한 '우유 있음'은 시드가 지우지 못한다. '우유 없음' 검수는 시드 내용이 바뀌면 다시 확인해야 하므로 비운다.
       const keepMilk: Record<string, string> = {
@@ -43,7 +60,7 @@ function insert(table: string, rows: readonly object[], keepNewer = false): stri
       };
       const updates = columns.filter((c) => c !== 'id').map((c) => `${c} = ${keepMilk[c] ?? `excluded.${c}`}`).join(', ');
       const { id, barcode } = row as { id: string; barcode: string | null };
-      const merge = barcode ? `${mergeDuplicate(id, barcode)}\n` : '';
+      const merge = barcode ? `${mergeDuplicate(id, barcode, true)}\n` : '';
       return `${merge}INSERT INTO ${table} (${columns.join(', ')}) VALUES (${values}) ON CONFLICT (id) DO UPDATE SET ${updates} WHERE excluded.updated_at > ${table}.updated_at ON CONFLICT (barcode) DO UPDATE SET ${updates} WHERE excluded.updated_at > ${table}.updated_at;`;
     })
     .join('\n');

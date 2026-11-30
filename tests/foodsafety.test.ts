@@ -250,17 +250,54 @@ describe('두 번 확인', () => {
       apply(d, item({ confirmDairyRemoved: true }));
       expect(state(d)).toEqual({ m: 1, v: '2026-12-02' });
     });
-    it('ID와 바코드가 서로 다른 행에 있어도 시드와 검수가 실패하지 않고 우유 있음을 지킨다', () => {
+    // 아래 다섯 개는 같은 상품이 두 행으로 나뉜 경우다(scripts/seedSql.ts의 mergeDuplicate).
+    // 앱은 내장 상품을 시드 ID로 조회하므로, 정리한 뒤 남는 행은 시드 ID를 가져야 한다.
+    const TREVI = '8801056055202';
+    const trevi = (d: DatabaseSync) => d.prepare(`SELECT id, milk_on_label m, verified_on v FROM products WHERE barcode = '${TREVI}' OR id = 'p-trevi' OR id = 'b-${TREVI}'`).all();
+    const bRow = (date: string, milk: number | null) => `INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, allergy_statement, source_note, milk_on_label, verified_on, updated_at) VALUES ('b-${TREVI}', '${TREVI}', 'x', '', '', '정제수', '우유 함유', '', ${milk ?? 'NULL'}, ${milk === null ? 'NULL' : `'${date}'`}, '${date}')`;
+    const idRow = (date: string, milk: number | null, barcode: string | null = null) => `INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, source_note, milk_on_label, verified_on, updated_at) VALUES ('p-trevi', ${barcode ? `'${barcode}'` : 'NULL'}, 'x', '', '', '정제수', '', ${milk ?? 'NULL'}, ${milk === null ? 'NULL' : `'${date}'`}, '${date}')`;
+    it('ID와 바코드가 서로 다른 행에 있어도 시드와 검수가 실패하지 않고, 시드 ID의 행 하나에 우유 있음을 남긴다', () => {
       const d = start();
       d.exec(buildSeedSql());
-      d.exec("UPDATE products SET barcode = NULL, updated_at = '2026-01-01' WHERE id = 'p-trevi'; INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, allergy_statement, source_note, milk_on_label, verified_on, updated_at) VALUES ('b-8801056055202', '8801056055202', 'x', '', '', '정제수', '우유 함유', '', 1, '2026-01-02', '2026-01-02')");
+      d.exec(`UPDATE products SET barcode = NULL, updated_at = '2026-01-01' WHERE id = 'p-trevi'; ${bRow('2026-01-02', 1)}`);
       d.exec(buildSeedSql());
-      const rows = d.prepare("SELECT id, milk_on_label m FROM products WHERE barcode = '8801056055202' OR id = 'p-trevi'").all();
-      expect(rows).toEqual([{ id: 'b-8801056055202', m: 1 }]);
+      expect(trevi(d)).toEqual([{ id: 'p-trevi', m: 1, v: '2026-01-02' }]);
       expect(d.prepare('SELECT count(*) n FROM franchise_menus').get()).toEqual({ n: 24 });
-      d.exec("INSERT INTO products (id, name, brand, category, raw_ingredients, source_note, updated_at) VALUES ('p-trevi', 'x', '', '', '정제수', '', '2026-01-01')");
-      apply(d, item({ barcode: '8801056055202', ...milk }));
-      expect(d.prepare("SELECT id, milk_on_label m, verified_on v FROM products WHERE barcode = '8801056055202' OR id = 'p-trevi'").all()).toEqual([{ id: 'b-8801056055202', m: 1, v: '2026-12-02' }]);
+      d.exec(`UPDATE products SET id = 'b-${TREVI}' WHERE id = 'p-trevi'; ${idRow('2026-01-01', null)}`);
+      apply(d, item({ barcode: TREVI, ...milk }));
+      expect(trevi(d)).toEqual([{ id: 'p-trevi', m: 1, v: '2026-12-02' }]);
+    });
+    it('검수로 먼저 생긴 행(b-바코드)은 시드가 그 상품을 추가할 때 시드 ID로 바뀐다', () => {
+      const d = start();
+      d.exec(bRow('2026-01-02', 1));
+      d.exec(buildSeedSql());
+      expect(trevi(d)).toEqual([{ id: 'p-trevi', m: 1, v: '2026-01-02' }]);
+    });
+    it('시드에 없는 상품의 검수는 D1에 있는 행의 ID를 바꾸지 않는다', () => {
+      const d = start();
+      d.exec("INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, source_note, updated_at) VALUES ('p-future', '8801000000005', 'x', '', '', '감자', '', '2026-01-01')");
+      apply(d, item(milk));
+      expect(d.prepare('SELECT id, milk_on_label m FROM products').all()).toEqual([{ id: 'p-future', m: 1 }]);
+    });
+    it('옮겨 온 우유 있음은 날짜도 함께 옮겨, 그보다 오래된 우유 없음 검수가 덮지 못한다', () => {
+      const d = start();
+      d.exec(`${idRow('2026-12-20', 1)}; ${bRow('2026-01-02', null)}`);
+      apply(d, item({ barcode: TREVI, reviewedOn: '2026-12-06', firstCheck: { on: '2026-12-05', ...entry }, confirmDairyRemoved: true }));
+      expect(trevi(d)).toEqual([{ id: 'p-trevi', m: 1, v: '2026-12-20' }]);
+    });
+    it('같은 ID가 다른 바코드로 등록돼 있으면 지우지 않고 멈춘다(사람이 어느 쪽이 맞는지 정한다)', () => {
+      const d = start();
+      d.exec(`${idRow('2026-01-01', 1, '8801000000005')}; ${bRow('2026-01-02', null)}`);
+      expect(() => d.exec(buildSeedSql())).toThrow(/UNIQUE/);
+      expect(d.prepare("SELECT id, milk_on_label m FROM products WHERE barcode = '8801000000005'").all()).toEqual([{ id: 'p-trevi', m: 1 }]);
+    });
+    it('시드와 같은 날짜의 우유 없음 검수는 반영되지 않을 수 있다고 알린다', () => {
+      const same = PRODUCTS.find((p) => p.id === 'p-trevi')!.updatedAt;
+      const day = (n: number) => new Date(Date.parse(same) + n * 86400000).toISOString().slice(0, 10);
+      const e = { ...entry, labelIngredients: '정제수, 이산화탄소, 레몬향' };
+      const make = (on: string, first: string) => buildUpdateSql([item({ barcode: TREVI, ...e, reviewedOn: on, firstCheck: { on: first, ...e } })], PRODUCTS, day(30));
+      expect(make(same, day(-1)).warnings.join()).toContain(TREVI);
+      expect(make(day(1), same).warnings).toEqual([]);
     });
     it('잘못된 바코드의 임시 저장은 SQL을 만들지 않는다', () =>
       expect(buildUpdateSql([item({ barcode: "1'; DROP TABLE products;--", reviewedOn: null })], PRODUCTS, '2026-12-31').sql).toBe(''));

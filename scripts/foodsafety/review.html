@@ -72,7 +72,9 @@
     // 미리 체크해 두지 않는다. 서버가 필요할 때 요구하고, 체크한 사실은 서버가 기억한다.
     $('confirmDairyRemoved').checked = false;
     document.querySelector(`[name=milk][value="${current.milkOnLabel ?? ''}"]`).checked = true;
-    const notes = waiting(current) ? [`${current.firstCheck.on}에 처음 확인했습니다. 다른 날 포장지를 다시 보고 처음부터 적어 주세요.`, ...current.warnings] : current.warnings;
+    // 체크한 사실은 서버가 기억하지만 확인란은 비어 보이므로, 검수가 진행 중일 때는 글로 알려 준다(서버의 inProgress와 같은 조건).
+    const kept = current.confirmDairyRemoved && (!current.reviewedOn || waiting(current)) ? ['유제품이 빠졌다고 체크해 둔 상품입니다. 두 번 확인을 마치면 등록된 우유 있음을 바꿉니다. 잘못 체크했다면 우유 있음으로 저장하세요.'] : [];
+    const notes = [...(waiting(current) ? [`${current.firstCheck.on}에 처음 확인했습니다. 다른 날 포장지를 다시 보고 처음부터 적어 주세요.`] : []), ...kept, ...current.warnings];
     $('warn').hidden = notes.length === 0;
     $('warn').textContent = notes.join('\n');
     $('restart').hidden = !waiting(current);

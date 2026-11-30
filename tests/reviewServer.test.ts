@@ -178,6 +178,16 @@ describe('검수 입력 서버', () => {
       today = '2026-11-29';
       expect((await save(milkFree)).status).toBe(422);
     });
+    it('확인란은 그 검수가 끝나면 풀려, 나중에 새로 검수할 때 이어지지 않는다', async () => {
+      await save(item({ confirmDairyRemoved: true }));
+      today = '2026-11-29';
+      await save(milkFree);
+      expect(saved()[0]).toMatchObject({ reviewedOn: '2026-11-29', confirmDairyRemoved: true });
+      today = '2026-11-30';
+      await save(milkFree);
+      expect(saved()[0]).toMatchObject({ reviewedOn: '2026-11-30', confirmDairyRemoved: false });
+    });
+    it('화면은 확인란을 체크해 둔 상태를 알려 준다', () => expect(readFileSync(new URL('../scripts/foodsafety/review.html', import.meta.url), 'utf8')).toContain('current.confirmDairyRemoved && (!current.reviewedOn || waiting(current))'));
     it('화면은 확인란을 미리 체크하지 않는다', () => expect(readFileSync(new URL('../scripts/foodsafety/review.html', import.meta.url), 'utf8')).toContain("$('confirmDairyRemoved').checked = false;"));
     it('알 수 없는 동작은 400', async () => expect((await save(milkFree, undefined, 'verify')).status).toBe(400));
   });
