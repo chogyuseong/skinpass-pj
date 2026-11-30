@@ -104,7 +104,9 @@ let writeFailed = false;
 export function guardSaved(raw: string | null, keep: (raw: string) => void): string | null {
   if (raw === null) return null;
   try {
-    JSON.parse(raw);
+    // JSON이어도 { state: {...} } 모양이 아니면 읽을 수 없는 값이다. 이것도 말없이 덮어쓰지 않는다.
+    const state = (JSON.parse(raw) as { state?: unknown } | null)?.state;
+    if (typeof state !== 'object' || state === null || Array.isArray(state)) throw new Error('unexpected shape');
     return raw;
   } catch {
     keep(raw);
@@ -220,7 +222,12 @@ export const useSkinPassStore = create<State>()(
         set((s) => merge(s));
       },
       // lastOwn을 비워야 값이 같아도 반드시 저장된다.
-      resetAll: () => { lastOwn = null; set({ ...EMPTY, toast: null, notice: null }); },
+      // 따로 보관해 둔 손상된 값도 이 기기의 기록이므로 함께 지운다(개인정보 안내의 약속).
+      resetAll: () => {
+        lastOwn = null;
+        try { localStorage.removeItem(DAMAGED_KEY); } catch { /* 저장소를 쓸 수 없으면 지울 것도 없다 */ }
+        set({ ...EMPTY, toast: null, notice: null });
+      },
     }),
     {
       name: KEY,

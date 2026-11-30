@@ -127,6 +127,8 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
           <div className="min-w-0">
             <h2 className="text-lg font-semibold">{payload.productName || '이름 없는 상품'}</h2>
             {payload.brand && <p className="text-sm text-ink-secondary">{payload.brand}</p>}
+            {/* 바코드로 연 결과는 그 숫자를 보여 준다. 숫자를 잘못 입력해 다른 상품이 열렸을 때 포장지와 비교할 수 있다. */}
+            {inspection.byBarcode && inspection.product?.barcode && <p className="text-sm text-ink-secondary">바코드 {inspection.product.barcode}</p>}
           </div>
           {close}
         </div>

@@ -26,8 +26,9 @@ const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}
  *    남은 행이 다른 ID면 그 조회가 404가 되어 '우유 있음'이 화면에 전달되지 않는다.
  *    검수 도구가 시드에 없는 상품에 임시로 붙인 ID(b-바코드)는 권위가 없으므로 rekey를 false로 둔다.
  *
- * 이 ID의 행이 '다른 바코드'를 갖고 있을 때는 손대지 않는다. 그 행의 검수는 그 바코드의 포장지를 본 것이라
- * 자동으로 옮기거나 지우면 안 된다. 이 경우 뒤따르는 INSERT가 UNIQUE 오류로 멈추고, 사람이 어느 쪽이 맞는지 정한다(docs/operations.md).
+ * 이 ID의 행이 '다른 바코드'를 갖고 있고 이 바코드의 행도 따로 있으면 손대지 않고 멈춘다. 그 행의 검수는 그 바코드의
+ * 포장지를 본 것이라 자동으로 옮기거나 지우면 안 된다. 맨 앞의 문장(conflict)이 일부러 UNIQUE 오류를 내고, 사람이 어느 쪽이 맞는지 정한다(docs/operations.md).
+ * INSERT에 맡기지 않는 이유: 날짜 비교에서 지면 INSERT가 오류 없이 아무 일도 하지 않아, 새 '우유 있음' 검수가 조용히 사라진다.
  *
  * 고칠 때 확인할 테스트: tests/foodsafety.test.ts의 "적용된 검수를 되돌리거나 덮는 경우".
  */
@@ -36,7 +37,10 @@ export function mergeDuplicate(id: string, barcode: string, rekey = false): stri
   const other = `barcode = ${b} AND id <> ${i}`;
   // SET의 오른쪽은 모두 바꾸기 전 값으로 계산되므로 문장 안의 순서는 결과에 영향을 주지 않는다.
   const from = (column: string) => `(SELECT ${column} FROM products WHERE id = ${i})`;
+  // 두 행이 서로 다른 바코드를 주장하는 경우에만 걸린다. 이 ID의 행에 이 바코드를 넣으려다 반드시 UNIQUE 오류가 난다.
+  const conflict = `UPDATE products SET barcode = ${b} WHERE id = ${i} AND barcode IS NOT NULL AND barcode <> ${b} AND EXISTS (SELECT 1 FROM products WHERE ${other});`;
   const statements = [
+    conflict,
     `UPDATE products SET verified_on = CASE WHEN milk_on_label = 1 THEN nullif(max(coalesce(verified_on, ''), coalesce(${from('verified_on')}, '')), '') ELSE ${from('verified_on')} END, updated_at = max(updated_at, ${from('updated_at')}), milk_on_label = 1 WHERE ${other} AND EXISTS (SELECT 1 FROM products WHERE id = ${i} AND barcode IS NULL AND milk_on_label = 1);`,
     `DELETE FROM products WHERE id = ${i} AND barcode IS NULL AND EXISTS (SELECT 1 FROM products WHERE ${other});`,
   ];

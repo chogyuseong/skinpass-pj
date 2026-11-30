@@ -43,6 +43,8 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
   const remote = found?.products;
   // 서버에서 확인하지 못해 내장 상품에서만 찾은 상태
   const unchecked = trimmed.length > 0 && !digits && found?.unchecked === true;
+  // 서버 답을 아직 받지 못한 상태. 이때 "없습니다"라고 하면 답이 오기 전에 틀린 말을 하게 된다.
+  const waiting = trimmed.length > 0 && !digits && found === undefined && isFetching;
   const { data: allMenus = FRANCHISE_MENUS } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus, placeholderData: FRANCHISE_MENUS });
   const products = trimmed
     ? (remote ?? local)
@@ -87,7 +89,8 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
       {products.length + menus.length === 0 && !barcode && (
         <p className="px-4 py-8 text-ink-secondary">
           {!trimmed ? '이름 일부만 입력해도 찾을 수 있습니다. 바코드 숫자를 입력해도 됩니다.'
-            : digits ? '바코드 숫자를 다시 확인해 주세요. 8자리 또는 13자리입니다.'
+            : digits ? ([8, 12, 13].includes(trimmed.length) ? '바코드 숫자를 다시 확인해 주세요. 포장지의 숫자와 다른 곳이 있습니다.' : '바코드 숫자는 8자리 또는 13자리입니다. 끝까지 입력해 주세요.')
+            : waiting ? '찾는 중입니다.'
             : unchecked ? '기기에 저장된 상품에는 없습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.'
             : '찾는 상품이 없습니다. 검색어를 줄이거나 바코드를 비춰 보세요.'}
         </p>

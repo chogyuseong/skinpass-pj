@@ -3,60 +3,91 @@
  *
  * 왜 필요한가: 창을 열어도 주소가 바뀌지 않아서, 휴대폰의 뒤로 가기를 누르면 창이 닫히는 대신 앱을 벗어났다.
  *
- * 생각하는 방법: 방문 기록의 칸마다 "이 칸까지 창이 몇 개 열려 있었는지"(sheetDepth)를 적어 둔다.
- *   - 창이 열리면 칸을 하나 쌓는다(주소는 그대로). 방금 닫힌 창이 남긴 칸이 있으면 새로 쌓지 않고 그 칸을 물려받는다.
- *   - 뒤로 가기를 누르면 브라우저가 이전 칸으로 가면서 popstate를 보낸다. 그 칸의 숫자보다 많이 열려 있는 창을 닫는다.
- *   - 버튼이나 ESC로 닫으면 칸이 남는다. 잠시 뒤(settle)에도 물려받은 창이 없으면 history.go로 남은 칸을 뺀다.
- *     이때 오는 popstate는 "열린 창 수 = 칸의 숫자"라서 아무것도 닫지 않는다. 따로 세어서 무시할 필요가 없다.
+ * 생각하는 방법: 방문 기록의 칸마다 "이 칸까지 창이 몇 개 열려 있는지"(sheetDepth)를 적어 둔다.
+ * 지금 칸에 적힌 숫자(labelled)와 실제로 열린 창의 수(stack.length)를 맞추는 것이 이 파일이 하는 일의 전부다.
+ *   - 창이 더 많으면: 칸을 하나 쌓는다(주소는 그대로).
+ *   - 칸이 더 많으면(버튼이나 ESC로 닫은 경우): history.go로 남은 칸을 뺀다.
+ *   - 사용자가 뒤로 가기를 누르면: 브라우저가 이전 칸으로 가면서 popstate를 보낸다. 그 칸의 숫자보다 많이 열린 창을 닫는다.
  *
- * 횟수를 세어 무시하는 방식은 쓰지 않는다. 신호가 하나라도 오지 않으면 숫자가 어긋나 뒤로 가기가 계속 먹지 않게 된다.
+ * 주의할 점 두 가지
+ *   1. history.go는 바로 끝나지 않는다. 몇 ms 뒤에 popstate가 온다. 그 사이(traversing)에 창이 열리면
+ *      새 칸을 쌓지 않고 기다렸다가, 신호가 온 뒤에 맞춘다. 기다리지 않으면 늦게 온 신호가 방금 연 창을 닫는다
+ *      (바코드 숫자 조회에서 실제로 일어났다).
+ *   2. 새로고침하면 이 파일의 변수는 사라지지만 방문 기록의 칸은 남는다. 그래서 칸의 수를 변수로 세지 않고
+ *      매번 history.state에서 읽는다.
  *
- * 고칠 때 확인할 테스트: tests/client.test.tsx의 "QA-02".
+ * 고칠 때 확인할 테스트: tests/client.test.tsx의 "QA-02" 세 개. 실제 브라우저에서도 확인한다(jsdom은 history.go의 지연을 흉내 내지 못한다).
  */
 
 interface Entry { close: () => void; popped: boolean }
 
 // 열려 있는 창. 뒤쪽이 가장 위에 있는 창이다.
 const stack: Entry[] = [];
-// 방문 기록에 쌓여 있다고 알고 있는 창 칸의 수
-let depth = 0;
+// 우리가 부른 history.go가 아직 끝나지 않았는지
+let traversing = false;
+let fallback: ReturnType<typeof setTimeout> | undefined;
 let listening = false;
 
+const depthOf = (state: unknown): number => {
+  const depth = (state as { sheetDepth?: unknown } | null)?.sheetDepth;
+  return typeof depth === 'number' ? depth : 0;
+};
+const labelled = () => depthOf(history.state);
+
+/** 지금 칸의 숫자와 열린 창의 수를 맞춘다. mayGoBack이 false면 칸을 빼지 않는다(같은 시도를 끝없이 되풀이하지 않게). */
+function reconcile(mayGoBack = true): void {
+  if (traversing) return;
+  const extra = labelled() - stack.length;
+  if (extra < 0) {
+    history.pushState({ sheetDepth: stack.length }, '');
+  } else if (extra > 0 && mayGoBack) {
+    traversing = true;
+    history.go(-extra);
+    // 신호가 오지 않는 경우(브라우저가 이동을 막은 경우)에도 멈춰 있지 않게 한다.
+    fallback = setTimeout(() => { traversing = false; reconcile(false); }, 500);
+  }
+}
+
 function onPop(event: PopStateEvent): void {
-  const state = event.state as { sheetDepth?: unknown } | null;
-  const current = typeof state?.sheetDepth === 'number' ? state.sheetDepth : 0;
-  depth = current;
-  // 지금 칸보다 위에 있던 창을 위에서부터 닫는다. 브라우저가 이미 칸을 뺐으므로 다시 빼지 않게 표시한다.
-  for (const entry of stack.slice(current).reverse()) {
+  if (traversing) {
+    // 우리가 낸 신호다. 아무것도 닫지 않고, 그 사이에 열린 창이 있으면 칸을 쌓는다.
+    clearTimeout(fallback);
+    traversing = false;
+    reconcile();
+    return;
+  }
+  // 사용자가 누른 뒤로 가기다. 지금 칸보다 위에 있던 창을 위에서부터 닫는다.
+  // 브라우저가 이미 칸을 뺐으므로 닫힐 때 다시 빼지 않게 표시한다.
+  for (const entry of stack.slice(depthOf(event.state)).reverse()) {
     entry.popped = true;
     entry.close();
   }
 }
 
-// 닫힌 창이 남긴 칸을 뺀다. 닫자마자 다른 창이 열렸다면 그 창이 칸을 물려받았으므로 뺄 것이 없다.
-function settle(): void {
-  const extra = depth - stack.length;
-  if (extra <= 0) return;
-  depth = stack.length;
-  history.go(-extra);
+function listen(): void {
+  if (listening || typeof window === 'undefined') return;
+  listening = true;
+  window.addEventListener('popstate', onPop);
 }
 
 /** 창이 열릴 때 부른다. 돌려받은 함수는 창이 닫힐 때(어떤 방법으로 닫히든) 한 번 부른다. */
 export function trackSheet(close: () => void): () => void {
   if (typeof window === 'undefined') return () => undefined;
-  if (!listening) {
-    window.addEventListener('popstate', onPop);
-    listening = true;
-  }
+  listen();
   const entry: Entry = { close, popped: false };
   stack.push(entry);
-  if (stack.length > depth) {
-    depth = stack.length;
-    history.pushState({ sheetDepth: depth }, '');
-  }
+  // 방금 닫힌 창이 남긴 칸이 있으면 숫자가 이미 맞아서 새로 쌓지 않는다(그 칸을 물려받는다).
+  reconcile(false);
   return () => {
     const index = stack.indexOf(entry);
     if (index >= 0) stack.splice(index, 1);
-    if (!entry.popped) setTimeout(settle, 0);
+    // 닫자마자 다른 창이 열리는 경우(검색 → 결과)가 많아서, 바로 빼지 않고 한 박자 뒤에 맞춘다.
+    if (!entry.popped) setTimeout(reconcile, 0);
   };
+}
+
+// 창 칸 위에서 새로고침한 경우: 열린 창이 없는데 칸만 남아 있다. 시작할 때 한 번 맞춰, 뒤로 가기가 한 번 헛돌지 않게 한다.
+if (typeof window !== 'undefined') {
+  listen();
+  setTimeout(reconcile, 0);
 }

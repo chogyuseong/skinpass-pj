@@ -291,6 +291,13 @@ describe('두 번 확인', () => {
       expect(() => d.exec(buildSeedSql())).toThrow(/UNIQUE/);
       expect(d.prepare("SELECT id, milk_on_label m FROM products WHERE barcode = '8801000000005'").all()).toEqual([{ id: 'p-trevi', m: 1 }]);
     });
+    it('같은 ID가 다른 바코드로 더 새로운 날짜에 등록돼 있어도 우유 있음 검수를 조용히 버리지 않고 멈춘다', () => {
+      // 날짜 비교에서 져서 INSERT가 아무 일도 하지 않으면, 바코드 행은 우유 없음으로 남는다(독립 리뷰 9-2).
+      const d = start();
+      d.exec(`${idRow('2026-12-30', null, '8801000000005')}; ${bRow('2026-01-02', 0)}`);
+      const { sql } = buildUpdateSql([item({ barcode: TREVI, ...milk, labelIngredients: '정제수, 이산화탄소, 레몬향', reviewedOn: '2026-12-20' })], PRODUCTS, '2026-12-31');
+      expect(() => d.exec(sql)).toThrow(/UNIQUE/);
+    });
     it('시드와 같은 날짜의 우유 없음 검수는 반영되지 않을 수 있다고 알린다', () => {
       const same = PRODUCTS.find((p) => p.id === 'p-trevi')!.updatedAt;
       const day = (n: number) => new Date(Date.parse(same) + n * 86400000).toISOString().slice(0, 10);

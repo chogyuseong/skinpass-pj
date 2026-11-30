@@ -724,6 +724,42 @@ describe('QA 수정', () => {
     await tick(60);
     expect(screen.getByRole('dialog').getAttribute('aria-label')).toContain('허니버터칩');
   });
+  it('QA-02 닫은 창의 칸을 빼는 중에 연 창은 그 신호에 닫히지 않는다(독립 리뷰 9-1)', async () => {
+    // 실제 브라우저에서는 history.go의 신호가 몇 ms 늦게 온다. 그 사이에 열린 창이 닫히던 문제다.
+    const go = vi.spyOn(history, 'go').mockImplementation(() => undefined);
+    mount();
+    openSample(/바나나맛우유/);
+    click('결과 닫기');
+    await tick(20);
+    expect(go).toHaveBeenCalled();
+    openSample(/허니버터칩/);
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+    expect(screen.getByRole('dialog').getAttribute('aria-label')).toContain('허니버터칩');
+    // 그 뒤의 진짜 뒤로 가기는 창을 닫는다.
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('QA-04 서버 답을 기다리는 동안에는 없다고 하지 않는다(독립 리뷰 9-6)', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => undefined)));
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '없는상품' } });
+    await tick(20);
+    expect(document.body.textContent).toContain('찾는 중');
+    expect(document.body.textContent).not.toContain('찾는 상품이 없습니다');
+  });
+  it('입력한 바코드로 연 결과에는 그 바코드를 보여 준다(독립 리뷰 9-8)', async () => {
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '8801056055202' } });
+    click(/바코드 8801056055202/);
+    await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('바코드 8801056055202'));
+  });
+  it('모든 기록 지우기는 따로 보관한 손상된 값도 지운다(독립 리뷰 9-7)', () => {
+    localStorage.setItem('skinpass-damaged', '{broken');
+    store().resetAll();
+    expect(localStorage.getItem('skinpass-damaged')).toBeNull();
+  });
   it('QA-03 검색에 바코드 숫자를 넣으면 그 바코드로 조회한다', async () => {
     mount();
     click('검색');
@@ -760,6 +796,10 @@ describe('QA 수정', () => {
     expect(guardSaved('{"state":{},"version":1}', (raw) => kept.push(raw))).toBe('{"state":{},"version":1}');
     expect(guardSaved(null, (raw) => kept.push(raw))).toBeNull();
     expect(kept).toHaveLength(1);
+    // JSON이지만 모양이 다른 값도 말없이 덮어쓰지 않는다.
+    expect(guardSaved('{"state":"x"}', (raw) => kept.push(raw))).toBeNull();
+    expect(guardSaved('[1]', (raw) => kept.push(raw))).toBeNull();
+    expect(kept).toHaveLength(3);
   });
   it('QA-11 검색 입력은 길이를 제한한다', () => {
     mount();
