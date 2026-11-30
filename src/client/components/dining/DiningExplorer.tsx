@@ -72,10 +72,11 @@ export function DiningExplorer() {
   const visible = matchMenus(menus, { q, category, trapsOnly });
   return (
     <div>
+      <h2 className="sr-only">카페·외식 메뉴</h2>
       <div className="sticky top-0 z-10 border-b border-hairline bg-surface">
         <label className="flex items-center gap-2 border-b border-hairline px-4">
           <Search size={20} strokeWidth={1.5} className="text-ink-muted" aria-hidden="true" />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="브랜드나 메뉴 이름" aria-label="브랜드나 메뉴 이름" className="h-12 min-w-0 flex-1 bg-transparent outline-none" />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={40} placeholder="브랜드나 메뉴 이름" aria-label="브랜드나 메뉴 이름" className="h-12 min-w-0 flex-1 bg-transparent outline-none" />
         </label>
         <div className="flex overflow-x-auto px-2" role="group" aria-label="분류">
           {CATEGORIES.map(([key, label]) => (

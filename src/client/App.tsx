@@ -29,6 +29,9 @@ export function App() {
   const addRecent = useSkinPassStore((s) => s.addRecent);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [searching, setSearching] = useState(false);
+  // 검색에 입력한 바코드 숫자. 스캔 화면이 받아서 카메라로 읽은 것과 같은 길로 조회한다.
+  const [typedCode, setTypedCode] = useState<string | null>(null);
+  const setTab = useSkinPassStore((s) => s.setTab);
   // 72시간 분석에서 찾은 개인 트리거. 결과 화면의 경고에 쓴다.
   const trigger = useMemo<PersonalTrigger | null>(() => {
     const top = analyzeCorrelation(logs, checkins).topTrigger;
@@ -81,8 +84,8 @@ export function App() {
   );
   return (
     <>
-      <AppShell searching={searching} setSearching={setSearching} onProduct={showProduct}>
-        {tab === 'scan' && <ScannerView paused={inspection !== null || searching} onProduct={showProduct} onBarcode={(found) => show(found.hit, found.refresh, found.code)} onInspect={inspect} onSearch={() => setSearching(true)} />}
+      <AppShell searching={searching} setSearching={setSearching} onProduct={showProduct} onBarcode={(code) => { setTab('scan'); setTypedCode(code); }}>
+        {tab === 'scan' && <ScannerView paused={inspection !== null || searching} onProduct={showProduct} onBarcode={(found) => show(found.hit, found.refresh, found.code)} onInspect={inspect} onSearch={() => setSearching(true)} typedCode={typedCode} onTypedCodeHandled={() => setTypedCode(null)} />}
         {tab === 'dining' && <DiningExplorer />}
         {tab === 'log' && <SkinLogView />}
         {tab === 'profile' && <ProfileView />}

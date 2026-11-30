@@ -9,7 +9,7 @@ import { dayLabel } from '../src/client/lib/format.ts';
 import * as imageCompress from '../src/client/lib/imageCompress.ts';
 import { fitWithin } from '../src/client/lib/imageCompress.ts';
 import { buildPreview } from '../src/client/lib/previewData.ts';
-import { restore, todayLoad, useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
+import { guardSaved, restore, todayLoad, useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
 import { analyzeCorrelation } from '../src/shared/engine/correlationEngine.ts';
 import { todayInKorea } from '../src/shared/engine/dairyVerdict.ts';
 import { analyzeProduct, cleanOnly, toPayload } from '../src/shared/engine/productAnalysis.ts';
@@ -358,13 +358,13 @@ describe('최신 정보 일관성', () => {
     const soy = PRODUCTS.find((p) => p.id === 'p-maeil-soy')!;
     const bad = { ...honey, updatedAt: '2026-11-30T09:00:00' };
     answer((u) => (u.includes('search') ? { products: [bad, { ...soy, milkOnLabel: true, verifiedOn: '2026-11-30' }] } : { product: { ...soy, milkOnLabel: true, verifiedOn: '2026-11-30' }, alternatives: [bad, honey] }));
-    expect((await searchProducts('매일')).map((p) => [p.id, p.milkOnLabel])).toEqual([['p-maeil-soy', true]]);
+    expect((await searchProducts('매일')).products.map((p) => [p.id, p.milkOnLabel])).toEqual([['p-maeil-soy', true]]);
     const hit = await fetchProduct('p-maeil-soy');
     expect([hit?.product.milkOnLabel, hit?.alternatives.map((p) => p.id)]).toEqual([true, ['p-honey-butter']]);
   });
   it('검색 응답 형식이 다르면 내장 정보를 쓴다', async () => {
     answer((u) => (u.includes('search') ? { products: [{ id: 'x' }] } : null));
-    expect((await searchProducts('허니버터')).map((p) => p.id)).toEqual(['p-honey-butter']);
+    expect((await searchProducts('허니버터')).products.map((p) => p.id)).toEqual(['p-honey-butter']);
   });
   it('차단 알림은 열려 있는 창 안에 오래 보인다', async () => {
     store().updateProfile({ strictDairyFree: true });
@@ -703,5 +703,73 @@ describe('화면', () => {
     click('프로필');
     grant({ getTracks: () => [{ stop }] } as unknown as MediaStream);
     await waitFor(() => expect(stop).toHaveBeenCalled());
+  });
+});
+
+// QA(2026-11-30)에서 찾은 문제의 회귀 테스트. 번호는 QA 보고서의 이슈 번호다.
+describe('QA 수정', () => {
+  const tick = (ms = 30) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+  it('QA-02 뒤로 가기는 앱을 벗어나지 않고 열린 창을 닫는다', async () => {
+    mount();
+    openSample(/바나나맛우유/);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('QA-02 버튼으로 닫은 직후 연 창은 늦게 온 뒤로 가기 신호에 닫히지 않는다', async () => {
+    mount();
+    openSample(/바나나맛우유/);
+    click('결과 닫기');
+    openSample(/허니버터칩/);
+    await tick(60);
+    expect(screen.getByRole('dialog').getAttribute('aria-label')).toContain('허니버터칩');
+  });
+  it('QA-03 검색에 바코드 숫자를 넣으면 그 바코드로 조회한다', async () => {
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '8801056055202' } });
+    click(/바코드 8801056055202/);
+    await waitFor(() => expect(screen.getByRole('dialog').getAttribute('aria-label')).toContain('트레비'));
+  });
+  it('QA-03 검증 숫자가 틀린 바코드는 조회하지 않고 다시 확인하라고 알린다', () => {
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '8801056055203' } });
+    expect(screen.queryByRole('button', { name: /바코드 8801056055203/ })).toBeNull();
+    expect(document.body.textContent).toContain('바코드 숫자를 다시 확인');
+  });
+  it('QA-04 서버에서 찾지 못했을 때는 없다고 하지 않고 확인하지 못했다고 알린다', async () => {
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '없는상품' } });
+    await waitFor(() => expect(document.body.textContent).toContain('서버에서 확인하지 못'));
+    expect((await searchProducts('없는상품')).unchecked).toBe(true);
+  });
+  it('QA-04 서버가 정상으로 없다고 답하면 없다고 알린다', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ products: [], menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '없는상품' } });
+    await waitFor(() => expect(document.body.textContent).toContain('찾는 상품이 없습니다'));
+    expect(document.body.textContent).not.toContain('서버에서 확인하지 못');
+  });
+  it('QA-07 읽을 수 없는 저장 값은 따로 보관하고 빈 상태로 시작한다', () => {
+    const kept: string[] = [];
+    expect(guardSaved('{broken', (raw) => kept.push(raw))).toBeNull();
+    expect(kept).toEqual(['{broken']);
+    expect(guardSaved('{"state":{},"version":1}', (raw) => kept.push(raw))).toBe('{"state":{},"version":1}');
+    expect(guardSaved(null, (raw) => kept.push(raw))).toBeNull();
+    expect(kept).toHaveLength(1);
+  });
+  it('QA-11 검색 입력은 길이를 제한한다', () => {
+    mount();
+    click('검색');
+    expect(screen.getByRole('searchbox').getAttribute('maxlength')).toBe('40');
+  });
+  it('QA-13 스캔과 카페·외식 화면에 구역 제목이 있다', () => {
+    mount();
+    expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(0);
+    click('카페·외식');
+    expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(0);
   });
 });

@@ -7,6 +7,7 @@ import { Coffee, NotebookPen, ScanLine, Search, User, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BRAND } from '../../../shared/config/brand.ts';
 import { FRANCHISE_MENUS, PRODUCTS } from '../../../shared/data/seedData.ts';
+import { isEan, normalizeBarcode } from '../../../shared/engine/barcode.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import { matchMenus, matchProducts } from '../../../shared/engine/search.ts';
 import type { Product } from '../../../shared/types/domain.ts';
@@ -24,14 +25,24 @@ const TABS = [
   { key: 'profile', label: '프로필', Icon: User },
 ] as const satisfies readonly { key: TabKey; label: string; Icon: unknown }[];
 
-function QuickSearch({ onClose, onProduct }: { onClose: () => void; onProduct: (p: Product) => void }) {
+/**
+ * 검색 창. 이름으로 찾고, 바코드 숫자를 넣으면 그 바코드로 조회한다(카메라를 쓸 수 없는 사람을 위한 길).
+ * 서버에서 확인하지 못했을 때는 "없다"고 하지 않고 확인하지 못했다고 알린다.
+ */
+function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; onProduct: (p: Product) => void; onBarcode: (code: string) => void }) {
   const [query, setQuery] = useState('');
   const profile = useSkinPassStore((s) => s.profile);
   const recent = useSkinPassStore((s) => s.recentProductIds);
   const setTab = useSkinPassStore((s) => s.setTab);
   const trimmed = query.trim();
   const local = useMemo(() => matchProducts(PRODUCTS, trimmed), [trimmed]);
-  const { data: remote } = useQuery({ queryKey: ['products', trimmed], queryFn: () => searchProducts(trimmed), enabled: trimmed.length > 0 });
+  // 숫자만 8자리 이상이면 바코드로 본다. 검증 숫자까지 맞아야 조회한다(잘못 친 숫자로 다른 상품을 열지 않게).
+  const digits = /^\d{8,14}$/.test(trimmed);
+  const barcode = digits && isEan(normalizeBarcode(trimmed)) ? normalizeBarcode(trimmed) : null;
+  const { data: found, refetch, isFetching } = useQuery({ queryKey: ['products', trimmed], queryFn: () => searchProducts(trimmed), enabled: trimmed.length > 0 && !digits });
+  const remote = found?.products;
+  // 서버에서 확인하지 못해 내장 상품에서만 찾은 상태
+  const unchecked = trimmed.length > 0 && !digits && found?.unchecked === true;
   const { data: allMenus = FRANCHISE_MENUS } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus, placeholderData: FRANCHISE_MENUS });
   const products = trimmed
     ? (remote ?? local)
@@ -42,10 +53,21 @@ function QuickSearch({ onClose, onProduct }: { onClose: () => void; onProduct: (
     <Sheet label="상품과 메뉴 검색" top onClose={onClose}>
       <div className="sticky top-0 flex items-center gap-2 border-b border-hairline bg-surface px-4">
         <Search size={20} strokeWidth={1.5} className="text-ink-muted" aria-hidden="true" />
-        <input autoFocus type="text" role="searchbox" enterKeyHint="search" autoComplete="off" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="상품이나 메뉴 이름" aria-label="상품이나 메뉴 이름"
+        <input autoFocus type="text" role="searchbox" enterKeyHint="search" autoComplete="off" maxLength={40} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="상품·메뉴 이름 또는 바코드 숫자" aria-label="상품·메뉴 이름 또는 바코드 숫자"
           className="h-14 min-w-0 flex-1 bg-transparent outline-none" />
         <button type="button" onClick={onClose} aria-label="검색 닫기" className="-mr-3 grid size-11 place-items-center"><X size={20} strokeWidth={1.5} /></button>
       </div>
+      {barcode && (
+        <button type="button" className={row} onClick={() => { onClose(); onBarcode(barcode); }}>
+          <span><span className="block">바코드 {barcode} 조회</span><span className="text-sm text-ink-muted">포장지의 바코드 숫자와 같은지 확인하세요</span></span>
+        </button>
+      )}
+      {unchecked && (
+        <div role="status" className="flex items-center justify-between gap-3 border-b border-hairline bg-canvas pl-4 text-sm text-ink-secondary">
+          <span className="py-3">서버에서 확인하지 못해 기기에 저장된 상품에서만 찾았습니다.</span>
+          <button type="button" disabled={isFetching} onClick={() => void refetch()} className="min-h-11 shrink-0 px-4 font-semibold underline underline-offset-4 disabled:opacity-50">다시 시도</button>
+        </div>
+      )}
       {!trimmed && products.length > 0 && <h2 className="px-4 pb-1 pt-4 text-sm text-ink-muted">최근 확인한 상품</h2>}
       {products.map((p) => {
         const r = tryAnalyzeProduct(p, profile);
@@ -62,19 +84,27 @@ function QuickSearch({ onClose, onProduct }: { onClose: () => void; onProduct: (
           <ScorePill score={m.totalScore} grade={menuGrade(m, profile)} unverified={needsDairyCheck(m, profile)} />
         </button>
       ))}
-      {products.length + menus.length === 0 && (
-        <p className="px-4 py-8 text-ink-secondary">{trimmed ? '찾는 상품이 없습니다. 검색어를 줄이거나 바코드를 비춰 보세요.' : '이름 일부만 입력해도 찾을 수 있습니다.'}</p>
+      {products.length + menus.length === 0 && !barcode && (
+        <p className="px-4 py-8 text-ink-secondary">
+          {!trimmed ? '이름 일부만 입력해도 찾을 수 있습니다. 바코드 숫자를 입력해도 됩니다.'
+            : digits ? '바코드 숫자를 다시 확인해 주세요. 8자리 또는 13자리입니다.'
+            : unchecked ? '기기에 저장된 상품에는 없습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.'
+            : '찾는 상품이 없습니다. 검색어를 줄이거나 바코드를 비춰 보세요.'}
+        </p>
       )}
     </Sheet>
   );
 }
 
-export function AppShell({ children, searching, setSearching, onProduct }: {
+export function AppShell({ children, searching, setSearching, onProduct, onBarcode }: {
   children: ReactNode;
   searching: boolean;
   setSearching: (open: boolean) => void;
   onProduct: (p: Product) => void;
+  /** 검색에 입력한 바코드 숫자를 조회한다 */
+  onBarcode: (code: string) => void;
 }) {
+  const toast = useSkinPassStore((s) => s.toast);
   const tab = useSkinPassStore((s) => s.tab);
   const setTab = useSkinPassStore((s) => s.setTab);
   useEffect(() => {
@@ -96,7 +126,8 @@ export function AppShell({ children, searching, setSearching, onProduct }: {
         </button>
       </header>
       <ImportantNotice />
-      <main key={tab} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</main>
+      {/* 알림이 떠 있는 동안 아래를 비워, 알림이 화면 아래쪽 버튼을 덮지 않게 한다(알림 높이 44px + 간격 16px). */}
+      <main key={tab} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${toast ? 'pb-16' : ''}`}>{children}</main>
       <nav aria-label="주 메뉴" className="grid shrink-0 grid-cols-4 border-t border-hairline bg-surface pb-[env(safe-area-inset-bottom)]">
         {TABS.map(({ key, label, Icon }) => (
           <button key={key} type="button" onClick={() => setTab(key)} aria-current={tab === key ? 'page' : undefined}
@@ -106,7 +137,7 @@ export function AppShell({ children, searching, setSearching, onProduct }: {
         ))}
       </nav>
       <Toast />
-      {searching && <QuickSearch onClose={() => setSearching(false)} onProduct={onProduct} />}
+      {searching && <QuickSearch onClose={() => setSearching(false)} onProduct={onProduct} onBarcode={onBarcode} />}
     </div>
   );
 }

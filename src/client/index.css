@@ -7,6 +7,8 @@
  */
 @theme {
   --font-sans: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+  /* 가장 작은 글자(text-xs)를 12px에서 13px로 올렸다. 하단 메뉴 이름과 등급 표시가 작은 화면에서 읽기 어려웠다(QA-14). */
+  --text-xs: 0.8125rem;
   --color-canvas: #f8f9fa;
   --color-surface: #ffffff;
   --color-hairline: #e5e7eb;

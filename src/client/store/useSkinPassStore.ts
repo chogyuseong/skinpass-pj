@@ -97,10 +97,33 @@ let lastRaw: string | null = null;
 let lastOwn: string | null = null;
 let writeFailed = false;
 
+/**
+ * 저장된 값이 JSON으로 읽히는지 확인한다. 읽히지 않으면 keep에 원본을 넘기고 null(저장된 것 없음)을 돌려준다.
+ * 그대로 두면 앱은 빈 상태로 시작하고 다음 저장 때 손상된 원본을 말없이 덮어쓴다(QA-07).
+ */
+export function guardSaved(raw: string | null, keep: (raw: string) => void): string | null {
+  if (raw === null) return null;
+  try {
+    JSON.parse(raw);
+    return raw;
+  } catch {
+    keep(raw);
+    return null;
+  }
+}
+
+// 손상된 원본을 옮겨 두는 곳. 복구를 시도할 수 있게 지우지 않는다.
+const DAMAGED_KEY = 'skinpass-damaged';
+
 const storage: StateStorage = {
   getItem: (name) => {
     try {
-      return (lastRaw = lastOwn = localStorage.getItem(name));
+      const raw = guardSaved(localStorage.getItem(name), (damaged) => {
+        try { localStorage.setItem(DAMAGED_KEY, damaged); } catch { /* 보관하지 못해도 앱은 계속 쓴다 */ }
+        // 저장소가 만들어진 뒤에 알린다(이 함수는 저장소를 만드는 도중에 불린다).
+        setTimeout(() => useSkinPassStore.getState().showToast('저장된 기록을 읽지 못해 처음 상태로 시작합니다.', undefined, true), 0);
+      });
+      return (lastRaw = lastOwn = raw);
     } catch {
       return null;
     }

@@ -57,7 +57,7 @@ function AxisRow({ axis, result }: { axis: AxisKey; result: SkinLoadResult }) {
       {matches.length > 0 && (
         <div className="mt-1 flex flex-wrap gap-x-2">
           {matches.map((m) => (
-            <button key={m.term} type="button" aria-expanded={open === m.term} onClick={() => setOpen(open === m.term ? null : m.term)} className="min-h-11 py-1.5">
+            <button key={m.term} type="button" aria-expanded={open === m.term} onClick={() => setOpen(open === m.term ? null : m.term)} className="min-h-11 min-w-11 py-1.5">
               <span className={`block border px-2 py-1 text-sm ${open === m.term ? 'border-ink' : 'border-hairline'}`}>{m.term}</span>
             </button>
           ))}

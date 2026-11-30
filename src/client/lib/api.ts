@@ -82,16 +82,23 @@ export const reportLabel = (barcode: string) =>
 export const requestProduct = (barcode: string) =>
   request<{ ok: true }>('/api/requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ barcode }) });
 
-export async function searchProducts(query: string): Promise<Product[]> {
+/** 검색 결과. unchecked가 true면 서버에서 확인하지 못해 기기에 내장된 상품에서만 찾은 것이다. */
+export interface SearchResult { products: Product[]; unchecked: boolean }
+
+/**
+ * 서버에서 찾고, 실패하면 내장 상품에서 찾는다.
+ * 실패를 '없음'과 구분해 돌려준다. 화면이 서버 오류를 "찾는 상품이 없습니다"로 말하지 않게 하기 위해서다.
+ */
+export async function searchProducts(query: string): Promise<SearchResult> {
   try {
     const body = await request<unknown>(`/api/products/search?q=${encodeURIComponent(query)}`);
     const rows = z.object({ products: z.array(z.unknown()) }).parse(body).products;
     const products = validProducts(rows);
     // 받은 행이 모두 잘못됐다면 서버 응답을 믿지 않고 내장 정보에서 찾는다.
     if (rows.length > 0 && products.length === 0) throw new Error('invalid rows');
-    return products;
+    return { products, unchecked: false };
   } catch {
-    return matchProducts(PRODUCTS, query);
+    return { products: matchProducts(PRODUCTS, query), unchecked: true };
   }
 }
 

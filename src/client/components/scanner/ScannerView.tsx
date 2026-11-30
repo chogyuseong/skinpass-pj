@@ -45,12 +45,15 @@ export function LoadStrip() {
 // 카메라 화면의 네 모서리 표시
 const CORNERS = ['left-0 top-0 border-l-2 border-t-2', 'right-0 top-0 border-r-2 border-t-2', 'bottom-0 left-0 border-b-2 border-l-2', 'bottom-0 right-0 border-b-2 border-r-2'];
 
-export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, onSearch }: {
+export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, onSearch, typedCode, onTypedCodeHandled }: {
   paused: boolean;
   onProduct: (p: Product) => void;
   onBarcode: (found: BarcodeResult) => void;
   onInspect: (i: Inspection) => void;
   onSearch: () => void;
+  /** 검색에 입력한 바코드 숫자. 있으면 카메라로 읽은 것처럼 조회한다. */
+  typedCode: string | null;
+  onTypedCodeHandled: () => void;
 }) {
   const profile = useSkinPassStore((s) => s.profile);
   const [busy, setBusy] = useState<'barcode' | 'label' | null>(null);
@@ -105,6 +108,22 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
     }
   });
   const { videoRef, state, retry } = useCamera(suspended, onBarcode);
+  // 검색 창이 닫혀 이 화면이 다시 활성화된 뒤에 조회한다. run()은 다른 창이 열려 있으면 실행하지 않기 때문이다.
+  useEffect(() => {
+    if (!typedCode || suspended) return;
+    onTypedCodeHandled();
+    onBarcode(typedCode);
+    // onBarcode와 onTypedCodeHandled는 렌더링마다 새로 만들어지므로 의존성에 넣지 않는다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typedCode, suspended]);
+  // 권한 창에 답하지 않으면 '켜고 있습니다'가 계속 보이므로, 몇 초 뒤에 무엇을 해야 하는지 알려 준다.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (state !== 'starting' || suspended) return;
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, [state, suspended]);
   const analyzeImage = (source: Blob | HTMLVideoElement) => void run('label', async () => {
     const { extracted, alternatives } = await scanLabel(await compressImage(source), profile);
     return () => onInspect({ key: `scan-${Date.now()}`, payload: extracted, alternatives, freshness: null, product: null, byBarcode: false, sourceNote: '촬영한 사진에서 읽은 정보입니다. 빠지거나 잘못 읽은 글자가 있을 수 있습니다.' });
@@ -125,6 +144,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
   const live = state === 'live';
   return (
     <div className="flex h-full min-h-[440px] flex-col">
+      <h2 className="sr-only">바코드 스캔</h2>
       <LoadStrip />
       <section aria-label="카메라" className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${live ? 'bg-ink text-white' : 'bg-canvas text-ink'} border-y border-hairline`}>
         <video ref={videoRef} muted playsInline autoPlay className={`absolute inset-0 size-full object-cover ${live ? '' : 'hidden'}`} aria-label="카메라 화면" />
@@ -139,7 +159,10 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
             ) : message ? (
               <p className={`px-3 py-2 ${live ? 'bg-ink' : ''}`}>{message}</p>
             ) : state === 'starting' ? (
-              <p>카메라를 켜고 있습니다</p>
+              <>
+                <p>카메라를 켜고 있습니다</p>
+                {slow && <p className="mt-1 text-sm text-ink-secondary">카메라 권한을 묻는 창이 보이면 허용을 눌러 주세요. 이름이나 바코드 숫자로도 찾을 수 있습니다.</p>}
+              </>
             ) : state === 'denied' || state === 'unavailable' ? (
               <>
                 <p className="font-semibold">{state === 'denied' ? '카메라 권한이 꺼져 있습니다' : '카메라를 사용할 수 없습니다'}</p>
@@ -164,7 +187,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
         </div>
         </>}
         {!features.photoScan && (
-          <button type="button" onClick={onSearch} className="mt-3 h-11 w-full bg-ink text-sm font-semibold text-white">이름으로 찾기</button>
+          <button type="button" onClick={onSearch} className="mt-3 h-11 w-full bg-ink text-sm font-semibold text-white">이름·바코드 숫자로 찾기</button>
         )}
         <button type="button" onClick={() => setSamples(true)} className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-ink text-sm font-semibold">
           <ListChecks size={20} strokeWidth={1.5} aria-hidden="true" />예시 상품으로 바로 체험
