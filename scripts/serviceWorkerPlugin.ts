@@ -14,7 +14,8 @@ export function serviceWorker(): Plugin {
     apply: 'build',
     enforce: 'post',
     generateBundle(_, bundle) {
-      const publicFiles = readdirSync('public').filter((f) => !f.startsWith('_') && !f.startsWith('.'));
+      // 404.html은 미리 담지 않는다. 서버가 이 주소를 200으로 주지 않아(다른 주소로 돌리거나 404), 하나라도 실패하면 설치 전체가 실패한다.
+      const publicFiles = readdirSync('public').filter((f) => !f.startsWith('_') && !f.startsWith('.') && f !== '404.html');
       const files = ['/', ...Object.keys(bundle).filter((f) => f !== 'index.html'), ...publicFiles].map((f) => (f.startsWith('/') ? f : `/${f}`));
       const digest = createHash('sha256').update(JSON.stringify(files));
       const html = bundle['index.html'];

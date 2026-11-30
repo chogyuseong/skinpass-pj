@@ -6,7 +6,8 @@ compatibility_date = "2026-11-01"
 
 [assets]
 directory = "./dist"
-not_found_handling = "single-page-application"
+# 없는 주소는 public/404.html을 404로 내보낸다. 이 앱은 주소가 "/" 하나뿐이라 모든 주소를 앱으로 돌려보낼 필요가 없다.
+not_found_handling = "404-page"
 run_worker_first = ["/api/*"]
 
 # 배포 순서

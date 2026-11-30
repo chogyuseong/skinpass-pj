@@ -6,6 +6,15 @@
 최근 오류, 요청이 많은 상품, 값이 이상한 상품, 검수 뒤의 신고, 다시 검수할 상품을 보여줍니다. 원격 D1을 읽기만 하며, 요청이 많은 상품을 뺀 나머지 중 하나라도 있으면 종료 코드 2로 끝납니다.
 정기 실행은 설정하지 않았습니다. cron 등에 등록하려면 Cloudflare 로그인이 유지되는 컴퓨터가 필요합니다.
 
+### 매일 자동으로 점검하기
+
+`.github/workflows/ops.yml`이 매일 08:00(한국 시간)에 위 점검을 돌립니다. 확인할 것이 있으면 실행이 실패로 끝나고 GitHub가 메일로 알립니다.
+
+- 켜려면 저장소 Settings > Secrets and variables > Actions에 `CLOUDFLARE_API_TOKEN`(D1 읽기 권한만)과 `CLOUDFLARE_ACCOUNT_ID`를 넣습니다. 넣기 전에는 아무 일도 하지 않고 통과합니다.
+- 저장소가 공개라 실행 기록도 공개됩니다. 그래서 점검 내용은 기록에 남기지 않고 결과만 알립니다. 내용은 로컬에서 위 명령으로 확인합니다.
+- 같은 이유로 D1 백업은 자동화하지 않았습니다. `scripts/backup.sh`를 로컬에서 돌립니다.
+- 운영 환경이 생기면 파일의 `OPS_DATABASE`, `OPS_ENV`를 바꿉니다.
+
 ## 오류 확인
     npx wrangler d1 execute <DB> --remote --command "SELECT * FROM error_events ORDER BY day DESC, event_count DESC LIMIT 20"
 
