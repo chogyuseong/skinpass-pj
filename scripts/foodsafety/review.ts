@@ -109,15 +109,23 @@ function problems(item: ReviewItem, existing: Product | undefined, today: string
 const retract = (barcode: string) => `UPDATE products SET milk_on_label = NULL, verified_on = NULL WHERE barcode = ${literal(barcode)} AND milk_on_label = 0;`;
 
 /** 검수가 끝난 항목을 SQL로 만든다(임시 저장한 항목은 예전 '우유 없음' 검수만 거둔다). 하나라도 문제가 있으면 아무것도 만들지 않는다. */
-export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly Product[], today = latestDateOnEarth()): { sql: string; errors: string[]; skipped: string[]; warnings: string[] } {
+/**
+ * 돌려주는 값
+ *   sql      : D1에 적용할 본문
+ *   checkSql : 본문을 적용한 '뒤에' 따로 실행하는 확인. '우유 있음' 검수가 반영되지 않았으면 일부러 오류를 낸다.
+ *              본문과 한 파일에 두지 않는 이유: 원격 D1은 파일 안에서 오류가 나면 파일 전체를 되돌린다.
+ *              한 상품의 확인 실패가 같은 파일의 다른 검수와 '우유 없음' 철회까지 막으면 안 된다.
+ */
+export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly Product[], today = latestDateOnEarth()): { sql: string; checkSql: string; errors: string[]; skipped: string[]; warnings: string[] } {
   const skipped = items.filter((i) => i.reviewedOn === null).map((i) => i.barcode);
   const reviewed = items.filter((i) => i.reviewedOn !== null);
   const errors = reviewed.flatMap((item) => problems(item, existing.find((p) => p.barcode === item.barcode), today).map((m) => `${item.barcode} ${item.name}: ${m}`));
   const codes = reviewed.map((i) => i.barcode);
   for (const code of new Set(codes.filter((c, i) => codes.indexOf(c) !== i))) errors.push(`${code}: 중복된 바코드입니다.`);
-  if (errors.length > 0) return { sql: '', errors, skipped, warnings: [] };
+  if (errors.length > 0) return { sql: '', checkSql: '', errors, skipped, warnings: [] };
   // 반영되지 않을 수 있는 항목을 알린다. SQL은 그대로 만들지만 적용해도 D1이 바뀌지 않는 경우다(아래 guard 참고).
   const warnings: string[] = [];
+  const checks: string[] = [];
   const statements = reviewed.map((item) => {
     const old = existing.find((p) => p.barcode === item.barcode);
     const row: Record<string, unknown> = {
@@ -145,14 +153,14 @@ export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly 
     }
     // 내장 상품이면 그 ID가 기준이므로 D1의 행도 그 ID로 맞춘다. 시드에 없는 상품의 임시 ID(b-바코드)로는 기존 행의 ID를 바꾸지 않는다.
     const upsert = `${mergeDuplicate(String(row.id), item.barcode, old !== undefined)}\nINSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates} ${guard} ON CONFLICT (barcode) DO UPDATE SET ${updates} ${guard};`;
-    // '우유 있음' 검수가 어느 행에도 남지 않았으면 일부러 NOT NULL 오류를 내 멈춘다(이름 없는 행을 넣으려다 실패한다).
+    // '우유 있음' 검수가 어느 행에도 남지 않았으면 일부러 NOT NULL 오류를 낸다(이름 없는 행을 넣으려다 실패한다). 확인 파일(checkSql)에 들어간다.
     // 날짜 비교에서 져서 INSERT가 아무 일도 하지 않는 경우다. 말없이 넘어가면 포장지에서 본 우유가 앱에 전달되지 않는다.
     // 이미 더 새로운 '우유 있음'이 있어 바뀌지 않은 경우는 걸리지 않는다. 대처는 docs/operations.md에 있다.
     const mustStick = `INSERT INTO products (id, name) SELECT 'unapplied-review', NULL WHERE NOT EXISTS (SELECT 1 FROM products WHERE barcode = ${literal(item.barcode)} AND milk_on_label = 1);`;
-    if (item.milkOnLabel) return `${upsert}\n${mustStick}`;
+    if (item.milkOnLabel) checks.push(mustStick);
     return row.milk_on_label === null ? `${upsert}\n${retract(item.barcode)}` : upsert;
   });
   // 임시 저장으로 되돌린 항목도 예전의 '우유 없음' 검수를 거둔다.
   statements.push(...items.filter((i) => i.reviewedOn === null && isEan(i.barcode)).map((i) => retract(i.barcode)));
-  return { sql: statements.length > 0 ? `${statements.join('\n')}\n` : '', errors, skipped, warnings };
+  return { sql: statements.length > 0 ? `${statements.join('\n')}\n` : '', checkSql: checks.length > 0 ? `${checks.join('\n')}\n` : '', errors, skipped, warnings };
 }

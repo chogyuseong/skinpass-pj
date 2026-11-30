@@ -43,13 +43,16 @@ function reconcile(mayGoBack = true): void {
     for (let depth = labelled() + 1; depth <= stack.length; depth++) history.pushState({ sheetDepth: depth }, '');
   } else if (extra > 0 && mayGoBack) {
     traversing = true;
+    // 이동을 시작할 때의 칸 숫자. 이동이 끝나면 이보다 작아진다.
+    const before = labelled();
     history.go(-extra);
-    // popstate 없이 이동이 끝난 경우를 대비해 한 번 확인한다. 칸의 숫자가 줄었을 때만 끝난 것으로 본다.
+    // popstate 없이 이동이 끝난 경우를 대비해 한 번 확인한다. 칸의 숫자가 시작할 때보다 줄었을 때만 끝난 것으로 본다.
+    // (열린 창의 수와 비교하면 안 된다. 이동 중에 창이 열리면 두 수가 우연히 같아져 끝난 것으로 잘못 본다.)
     // 숫자가 그대로면 아직 이동 중이거나 브라우저가 막은 것이다. 이때 끝났다고 치면, 늦게 온 신호가 그 사이에 연 창을 닫거나
     // 이동 위에 이동을 또 얹어 앱을 벗어난다. 그대로 기다리면 다음 popstate에서 스스로 맞춰진다.
     clearTimeout(fallback);
     fallback = setTimeout(() => {
-      if (!traversing || labelled() > stack.length) return;
+      if (!traversing || labelled() >= before) return;
       traversing = false;
       reconcile(false);
     }, 500);

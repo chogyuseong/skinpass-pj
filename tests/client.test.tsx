@@ -553,6 +553,11 @@ describe('화면', () => {
     fireEvent.click(screen.getByRole('dialog'), { clientX: 0, clientY: 0 });
     expect(screen.getByRole('dialog')).toBeTruthy();
     // 창 밖(배경)을 누르면 닫는다.
+    // 창 안에서 누르기 시작해 밖에서 뗀 것(글자를 끌어 고르다 벗어난 경우)은 닫지 않는다.
+    fireEvent.pointerDown(screen.getByRole('dialog'), { clientX: 0, clientY: 0 });
+    fireEvent.click(screen.getByRole('dialog'), { clientX: 50, clientY: 50 });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.pointerDown(screen.getByRole('dialog'), { clientX: 50, clientY: 50 });
     fireEvent.click(screen.getByRole('dialog'), { clientX: 50, clientY: 50 });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
@@ -882,6 +887,22 @@ describe('뒤로 가기 처리의 시작과 느린 이동(독립 리뷰 10-4, 10
     expect(go).toHaveBeenCalledWith(-1);
     history.replaceState(null, '');
   });
+  it('느린 이동 중 0.5초가 되기 전에 연 창도 늦은 신호에 닫히지 않는다(독립 리뷰 11-4)', async () => {
+    vi.resetModules();
+    history.replaceState(null, '');
+    const { trackSheet } = await import('../src/client/lib/sheetHistory.ts');
+    await new Promise<void>((r) => setTimeout(r, 10));
+    vi.spyOn(history, 'go').mockImplementation(() => undefined);
+    trackSheet(() => undefined)();
+    await new Promise<void>((r) => setTimeout(r, 30));
+    // 이동이 시작된 뒤, 0.5초 확인이 돌기 전에 창을 연다. 이때는 칸의 숫자와 열린 창의 수가 같아 보인다.
+    let closed = false;
+    trackSheet(() => { closed = true; });
+    await new Promise<void>((r) => setTimeout(r, 560));
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    expect(closed).toBe(false);
+    history.replaceState(null, '');
+  });
   it('이동이 0.5초 넘게 걸려도 끝난 것으로 치지 않아, 그 사이에 연 창이 늦은 신호에 닫히지 않는다', async () => {
     vi.resetModules();
     history.replaceState(null, '');
@@ -929,5 +950,45 @@ describe('영문 검색', () => {
     await act(() => new Promise<void>((r) => setTimeout(r, 400)));
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: /아몬드브리즈/ })).toBeTruthy();
     expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: /아몬드브리즈/ })).toHaveLength(1);
+  });
+});
+
+describe('검색 창의 요청 줄이기와 이전 답 가리기(독립 리뷰 11-6)', () => {
+  const serverOnly = { ...PRODUCTS[0]!, id: 'b-8801000000029', barcode: '8801000000029', name: '서버전용과자', brand: '시험', cleanAlternativeIds: [] };
+  const answer = () => {
+    const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(
+      String(url).includes('search') ? { products: decodeURIComponent(String(url)).endsWith('q=서버') ? [serverOnly] : [] } : { menus: [] },
+    ), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+  const wait = (ms: number) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
+  it('빠르게 이어 친 글자는 한 번만 서버에 묻는다', async () => {
+    const fetchMock = answer();
+    mount();
+    click('검색');
+    for (const value of ['허', '허니', '허니버']) fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
+    await wait(450);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('search'))).toHaveLength(1);
+  });
+  it('검색어를 바꾸면 이전 검색어의 답을 보여 주지 않는다', async () => {
+    answer();
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '서버' } });
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: /서버전용과자/ })).toBeTruthy());
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '서버x' } });
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /서버전용과자/ })).toBeNull();
+    expect(document.body.textContent).toContain('찾는 중');
+  });
+});
+
+describe('지우기 확인 창의 첫 포커스(독립 리뷰 11-7)', () => {
+  it('되돌릴 수 없는 동작의 확인 창은 취소에 포커스를 둔다', () => {
+    mount();
+    click('프로필');
+    click('모든 기록 지우기');
+    expect(document.activeElement?.textContent).toBe('취소');
+    expect(document.activeElement?.hasAttribute('data-autofocus')).toBe(true);
   });
 });

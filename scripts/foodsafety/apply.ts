@@ -9,7 +9,7 @@ import { buildUpdateSql, reviewItemSchema } from './review.ts';
 
 // 사용법: npm run data:apply  (SQL 파일만 만들고 D1에는 적용하지 않는다)
 const items = z.array(reviewItemSchema).parse(JSON.parse(readFileSync('data/review/pending.json', 'utf8')));
-const { sql, errors, skipped, warnings } = buildUpdateSql(items, PRODUCTS);
+const { sql, checkSql, errors, skipped, warnings } = buildUpdateSql(items, PRODUCTS);
 if (errors.length > 0) {
   console.error(errors.join('\n'));
   process.exit(1);
@@ -24,4 +24,10 @@ if (!sql) {
   const file = `db/updates/${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}.sql`;
   writeFileSync(file, sql);
   console.log(`${file}을 만들었습니다. 내용을 확인한 뒤 wrangler d1 execute로 적용하세요.`);
+  // '우유 있음' 검수가 실제로 반영됐는지 보는 확인 파일. 본문과 따로 실행해야 한 상품의 실패가 나머지를 되돌리지 않는다.
+  if (checkSql) {
+    const checkFile = file.replace(/\.sql$/, '-check.sql');
+    writeFileSync(checkFile, checkSql);
+    console.log(`적용한 뒤 ${checkFile}도 실행하세요. 오류(NOT NULL constraint failed)가 나면 반영되지 않은 우유 있음 검수가 있다는 뜻입니다(docs/operations.md).`);
+  }
 }

@@ -198,7 +198,8 @@ describe('두 번 확인', () => {
   });
   describe('적용된 검수를 되돌리거나 덮는 경우', () => {
     const start = () => { const d = new DatabaseSync(':memory:'); d.exec(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8')); return d; };
-    const apply = (d: DatabaseSync, i: ReviewItem) => { const { sql, errors } = buildUpdateSql([i], PRODUCTS, '2026-12-31'); expect(errors).toEqual([]); if (sql) d.exec(sql); };
+    // 실제 적용 순서대로 본문을 실행한 뒤 확인 파일을 실행한다.
+    const apply = (d: DatabaseSync, i: ReviewItem) => { const { sql, checkSql, errors } = buildUpdateSql([i], PRODUCTS, '2026-12-31'); expect(errors).toEqual([]); if (sql) d.exec(sql); if (checkSql) d.exec(checkSql); };
     const state = (d: DatabaseSync) => d.prepare('SELECT milk_on_label m, verified_on v FROM products').get();
     const milk = { milkOnLabel: true, allergyStatement: '우유 함유', firstCheck: null };
     it('임시 저장으로 되돌린 검수는 다음 적용 때 확인되지 않음이 된다', () => {
@@ -302,8 +303,23 @@ describe('두 번 확인', () => {
       // 시드 ID의 행이 다른 바코드로 더 새로운 날짜에 있고, 이 바코드의 행은 없는 경우. INSERT는 날짜에서 져서 아무 일도 하지 않는다.
       const d = start();
       d.exec(idRow('2027-06-01', null, '8801000000005'));
-      const { sql } = buildUpdateSql([item({ barcode: TREVI, ...milk, labelIngredients: '정제수, 이산화탄소, 레몬향', reviewedOn: '2026-12-20' })], PRODUCTS, '2026-12-31');
-      expect(() => d.exec(sql)).toThrow(/NOT NULL/);
+      const { sql, checkSql } = buildUpdateSql([item({ barcode: TREVI, ...milk, labelIngredients: '정제수, 이산화탄소, 레몬향', reviewedOn: '2026-12-20' })], PRODUCTS, '2026-12-31');
+      d.exec(sql);
+      expect(() => d.exec(checkSql)).toThrow(/NOT NULL/);
+    });
+    it('반영되지 않은 검수 하나가 같은 파일의 다른 검수와 철회를 막지 않는다(독립 리뷰 11-1)', () => {
+      // 원격 D1은 파일 안에서 오류가 나면 파일 전체를 되돌린다. 그래서 일부러 내는 오류는 따로 실행하는 확인 파일에만 둔다.
+      const d = start();
+      d.exec(idRow('2027-06-01', null, '8801000000005'));
+      d.exec("INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, source_note, milk_on_label, verified_on, updated_at) VALUES ('b-8801000000012', '8801000000012', 'y', '', '', '감자', '', 0, '2026-11-01', '2026-11-01')");
+      const stuck = item({ barcode: TREVI, ...milk, labelIngredients: '정제수, 이산화탄소, 레몬향', reviewedOn: '2026-12-20' });
+      const withdrawn = item({ barcode: '8801000000012', reviewedOn: null, firstCheck: null });
+      const { sql, checkSql, errors } = buildUpdateSql([stuck, withdrawn], PRODUCTS, '2026-12-31');
+      expect(errors).toEqual([]);
+      d.exec(sql);
+      expect(d.prepare("SELECT milk_on_label m FROM products WHERE barcode = '8801000000012'").get()).toEqual({ m: null });
+      expect(() => d.exec(checkSql)).toThrow(/NOT NULL/);
+      expect(sql).not.toContain('unapplied-review');
     });
     it('우유 있음 검수가 반영됐거나 이미 우유 있음이면 멈추지 않는다', () => {
       const d = start();
