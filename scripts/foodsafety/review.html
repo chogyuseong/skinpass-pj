@@ -89,7 +89,7 @@
     const action = e.submitter?.value ?? 'draft';
     const done = action === 'complete';
     if (action === 'restart' && !confirm('첫 번째 확인을 지우고 처음부터 다시 할까요?')) return;
-    if (action === 'draft' && current.reviewedOn && !waiting(current) && !confirm('검수를 마친 상품입니다. 임시 저장하면 반영 대상에서 빠집니다. 계속할까요?')) return;
+    if (action === 'draft' && current.reviewedOn && !waiting(current) && !confirm('검수를 마친 상품입니다. 임시 저장하면 다음에 적용할 때 우유 없음 확인이 취소되어 확인되지 않음으로 돌아갑니다. 계속할까요?')) return;
     const milk = document.querySelector('[name=milk]:checked').value;
     const item = { ...EMPTY, ...current, confirmDairyRemoved: $('confirmDairyRemoved').checked, milkOnLabel: milk === '' ? null : milk === 'true' };
     for (const k of TEXT) item[k] = $(k).value.trim();

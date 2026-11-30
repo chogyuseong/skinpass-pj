@@ -148,6 +148,17 @@ describe('검수 입력 서버', () => {
       await save(milkFree);
       expect(saved()[0]).toMatchObject({ reviewedOn: '2026-11-30', firstCheck: { on: '2026-11-30' } });
     });
+    it('우유 있음으로 확인했던 상품은 확인란 없이 우유 없음으로 바꿀 수 없다', async () => {
+      await save(item({ milkOnLabel: true, allergyStatement: '우유 함유' }));
+      today = '2026-11-29';
+      const res = await save(milkFree);
+      expect([res.status, res.text.includes('확인란')]).toEqual([422, true]);
+      expect(saved()[0]).toMatchObject({ milkOnLabel: true });
+      expect((await save(item({ confirmDairyRemoved: true }))).status).toBe(200);
+      today = '2026-11-30';
+      expect((await save(milkFree)).status).toBe(200);
+      expect(saved()[0]).toMatchObject({ milkOnLabel: false, reviewedOn: '2026-11-30', confirmDairyRemoved: true });
+    });
     it('알 수 없는 동작은 400', async () => expect((await save(milkFree, undefined, 'verify')).status).toBe(400));
   });
   it('큰 본문과 잘못된 형식을 거절한다', async () => {

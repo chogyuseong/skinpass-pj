@@ -102,7 +102,13 @@ function problems(item: ReviewItem, existing: Product | undefined, today: string
   return found;
 }
 
-/** 검수가 끝난 항목만 SQL로 만든다. 하나라도 문제가 있으면 아무것도 만들지 않는다. */
+/**
+ * 지금 '우유 없음'을 확정하지 못한 상품은, 예전에 적용한 '우유 없음' 검수를 거둔다(같은 날 다시 확인하는 경우도 포함).
+ * '우유 있음'(1)은 건드리지 않는다. 이 컴퓨터의 검수 목록에 없는 상품에는 아무 일도 하지 않는다.
+ */
+const retract = (barcode: string) => `UPDATE products SET milk_on_label = NULL, verified_on = NULL WHERE barcode = ${literal(barcode)} AND milk_on_label = 0;`;
+
+/** 검수가 끝난 항목을 SQL로 만든다(임시 저장한 항목은 예전 '우유 없음' 검수만 거둔다). 하나라도 문제가 있으면 아무것도 만들지 않는다. */
 export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly Product[], today = latestDateOnEarth()): { sql: string; errors: string[]; skipped: string[] } {
   const skipped = items.filter((i) => i.reviewedOn === null).map((i) => i.barcode);
   const reviewed = items.filter((i) => i.reviewedOn !== null);
@@ -126,8 +132,13 @@ export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly 
     const keys = Object.keys(row);
     const updates = keys.filter((k) => k !== 'id').map((k) => `${k} = excluded.${k}`).join(', ');
     // 오래된 검수가 새 검수를 덮지 않게 하고, 같은 날짜에는 우유가 있거나 다시 확인한 경우만 바꾼다.
-    const guard = `WHERE excluded.updated_at ${item.milkOnLabel || item.confirmDairyRemoved ? '>=' : '>'} products.updated_at`;
-    return `INSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates} ${guard} ON CONFLICT (barcode) DO UPDATE SET ${updates} ${guard};`;
+    // 확인했던 '우유 있음'은 유제품이 빠진 것을 다시 확인했다고 표시한 경우에만 바꾼다.
+    const keepMilk = item.milkOnLabel || item.confirmDairyRemoved ? '' : ' AND products.milk_on_label IS NOT 1';
+    const guard = `WHERE excluded.updated_at ${item.milkOnLabel || item.confirmDairyRemoved ? '>=' : '>'} products.updated_at${keepMilk}`;
+    const upsert = `INSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates} ${guard} ON CONFLICT (barcode) DO UPDATE SET ${updates} ${guard};`;
+    return row.milk_on_label === null ? `${upsert}\n${retract(item.barcode)}` : upsert;
   });
+  // 임시 저장으로 되돌린 항목도 예전의 '우유 없음' 검수를 거둔다.
+  statements.push(...items.filter((i) => i.reviewedOn === null && isEan(i.barcode)).map((i) => retract(i.barcode)));
   return { sql: statements.length > 0 ? `${statements.join('\n')}\n` : '', errors, skipped };
 }

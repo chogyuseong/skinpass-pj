@@ -195,6 +195,42 @@ describe('두 번 확인', () => {
     const { firstCheck: _, ...old } = item();
     expect(row(reviewItemSchema.parse(old))).toEqual({ m: null, v: null });
   });
+  describe('적용된 검수를 되돌리거나 덮는 경우', () => {
+    const start = () => { const d = new DatabaseSync(':memory:'); d.exec(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8')); return d; };
+    const apply = (d: DatabaseSync, i: ReviewItem) => { const { sql, errors } = buildUpdateSql([i], PRODUCTS, '2026-12-31'); expect(errors).toEqual([]); if (sql) d.exec(sql); };
+    const state = (d: DatabaseSync) => d.prepare('SELECT milk_on_label m, verified_on v FROM products').get();
+    const milk = { milkOnLabel: true, allergyStatement: '우유 함유', firstCheck: null };
+    it('임시 저장으로 되돌린 검수는 다음 적용 때 확인되지 않음이 된다', () => {
+      const d = start();
+      apply(d, item());
+      expect(state(d)).toEqual({ m: 0, v: '2026-12-02' });
+      apply(d, item({ reviewedOn: null }));
+      expect(state(d)).toEqual({ m: null, v: null });
+    });
+    it('같은 날 처음부터 다시 확인해도 확인되지 않음이 된다', () => {
+      const d = start();
+      apply(d, item());
+      apply(d, item({ firstCheck: { on: '2026-12-02', ...entry } }));
+      expect(state(d)).toEqual({ m: null, v: null });
+    });
+    it('임시 저장은 우유 있음 검수를 지우지 않는다', () => {
+      const d = start();
+      apply(d, item(milk));
+      apply(d, item({ ...milk, reviewedOn: null }));
+      expect(state(d)).toEqual({ m: 1, v: '2026-12-02' });
+    });
+    it('나중의 우유 없음 확인은 다시 확인했다고 표시해야만 우유 있음을 바꾼다', () => {
+      const d = start();
+      apply(d, item({ ...milk, reviewedOn: '2026-12-01' }));
+      apply(d, item({ reviewedOn: '2026-12-05', firstCheck: { on: '2026-12-05', ...entry } }));
+      apply(d, item({ reviewedOn: '2026-12-06', firstCheck: { on: '2026-12-05', ...entry } }));
+      expect(state(d)).toEqual({ m: 1, v: '2026-12-01' });
+      apply(d, item({ reviewedOn: '2026-12-06', firstCheck: { on: '2026-12-05', ...entry }, confirmDairyRemoved: true }));
+      expect(state(d)).toEqual({ m: 0, v: '2026-12-06' });
+    });
+    it('잘못된 바코드의 임시 저장은 SQL을 만들지 않는다', () =>
+      expect(buildUpdateSql([item({ barcode: "1'; DROP TABLE products;--", reviewedOn: null })], PRODUCTS, '2026-12-31').sql).toBe(''));
+  });
   it('시드를 다시 적용해도 검수값을 지우지 않는다', () => {
     const d = new DatabaseSync(':memory:');
     d.exec(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8') + buildSeedSql());

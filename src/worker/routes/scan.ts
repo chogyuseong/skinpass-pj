@@ -1,5 +1,5 @@
 /**
- * 라벨 사진 판독 API와 예시 상품 채점 API.
+ * 라벨 사진 판독 API와 상품 채점 API(/sample, 지금 앱은 기기에서 직접 채점하므로 부르지 않는다).
  *
  * 사진 판독은 PHOTO_SCAN이 'on'일 때만 동작한다. 검사 순서(켜짐, 출처, 형식, 호출 한도, 키)는 비용과 개인정보를
  * 지키기 위한 것이므로 바꾸지 않는다. 점수는 모델이 아니라 analyzeFoodSkinLoad가 계산한다.
@@ -8,9 +8,9 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
-import { cleanOnly, suggestAlternativeIds, toPayload } from '../../shared/engine/productAnalysis.ts';
+import { analyzeProduct, cleanOnly, suggestAlternativeIds, toPayload } from '../../shared/engine/productAnalysis.ts';
 import { InsufficientLabelDataError, analyzeFoodSkinLoad } from '../../shared/engine/skinLoadEngine.ts';
-import { skinProfileSchema, type ExtractedFoodPayload, type SkinProfile } from '../../shared/types/domain.ts';
+import { skinProfileSchema, type ExtractedFoodPayload, type Product, type SkinProfile } from '../../shared/types/domain.ts';
 import type { Env } from '../env.ts';
 import { getRepository, type Repository } from '../repository/index.ts';
 import { isForeignOrigin, isLimited } from '../security.ts';
@@ -28,8 +28,9 @@ const visionSchema = z.object({
 });
 const sampleSchema = z.object({ sampleId: z.string().max(40), profile: skinProfileSchema });
 
-async function analyze(extracted: ExtractedFoodPayload, profile: SkinProfile, repository: Repository) {
-  const result = analyzeFoodSkinLoad(extracted, profile);
+// product가 있으면 등록된 상품이므로 사람이 확인한 우유 여부(milkOnLabel)까지 반영해 채점한다.
+async function analyze(extracted: ExtractedFoodPayload, profile: SkinProfile, repository: Repository, product: Product | null = null) {
+  const result = product ? analyzeProduct(product, profile) : analyzeFoodSkinLoad(extracted, profile);
   const candidates = await repository.findByIds(suggestAlternativeIds(extracted.productName, result));
   return { extracted, result, alternatives: cleanOnly(candidates, profile) };
 }
@@ -67,5 +68,5 @@ export const scan = new Hono<{ Bindings: Env }>()
     const repository = getRepository(c.env.DB);
     const [product] = await repository.findByIds([body.data.sampleId]);
     if (!product) return c.json({ message: '예시 상품을 찾을 수 없습니다.' }, 404);
-    return c.json(await analyze(toPayload(product), body.data.profile, repository));
+    return c.json(await analyze(toPayload(product), body.data.profile, repository, product));
   });

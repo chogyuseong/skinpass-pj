@@ -156,13 +156,16 @@ export const extractedFoodSchema = z.object({
 
 const nullableText = z.string().nullable();
 
+// 날짜는 글자 순서로 비교하므로 형식이 다르면 받지 않는다(예: 시각이 붙은 값이 같은 날의 다른 정보를 이기는 것을 막는다).
+const dateText = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
 export const productSchema = z.object({
   id: z.string(), barcode: nullableText, name: z.string(), brand: z.string(), category: z.string(),
   rawIngredients: z.string(), allergyStatement: z.string(), crossContaminationText: z.string(),
   sugarG: grams, transFatG: grams, carbsG: grams, fiberG: grams,
-  cleanAlternativeIds: z.array(z.string()), affiliateUrl: nullableText, sourceNote: z.string(), updatedAt: z.string(),
+  cleanAlternativeIds: z.array(z.string()), affiliateUrl: nullableText, sourceNote: z.string(), updatedAt: dateText,
   // 검수 기능이 없던 서버의 응답에는 값이 없다. 확인되지 않은 것으로 읽는다.
-  milkOnLabel: z.boolean().nullable().default(null), verifiedOn: nullableText.default(null),
+  milkOnLabel: z.boolean().nullable().default(null), verifiedOn: dateText.nullable().default(null),
 }) satisfies z.ZodType<Product>;
 
 export const menuSchema = z.object({

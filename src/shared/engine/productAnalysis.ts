@@ -36,9 +36,19 @@ export function tryAnalyzeProduct(p: Product, profile: SkinProfile): SkinLoadRes
   }
 }
 
-/** 같은 상품의 두 정보 중 하나를 고른다. 날짜가 새로운 쪽, 같은 날이면 유제품이 있는 쪽이 이긴다. */
+/**
+ * 같은 상품의 두 정보 중 하나를 고른다. 날짜가 새로운 쪽, 같은 날이면 유제품이 있는 쪽이 이긴다.
+ * 진 쪽에 '우유 있음' 검수가 있으면 이어받는다. 시드 날짜만 올려도 사람이 확인한 우유 정보가 사라지지 않게 하기 위해서다.
+ * 이긴 쪽이 '우유 없음'을 두 번 확인한 최신 검수라면 그것을 따른다.
+ */
 export function newerProduct(server: Product, bundled: Product | undefined): Product {
-  if (!bundled || server.updatedAt > bundled.updatedAt) return server;
+  if (!bundled) return server;
+  const [winner, loser] = pickNewer(server, bundled) === server ? [server, bundled] : [bundled, server];
+  return loser.milkOnLabel === true && winner.milkOnLabel === null ? { ...winner, milkOnLabel: true, verifiedOn: loser.verifiedOn } : winner;
+}
+
+function pickNewer(server: Product, bundled: Product): Product {
+  if (server.updatedAt > bundled.updatedAt) return server;
   if (server.updatedAt < bundled.updatedAt) return bundled;
   // 등급이 아니라 차단 여부를 비교한다. 유제품이 없어도 MODERATE일 수 있어 CLEAN과 비교하면 안 된다.
   // 판정 근거가 없는 정보는 쓰지 않는다.

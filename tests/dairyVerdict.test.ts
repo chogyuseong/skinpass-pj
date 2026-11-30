@@ -57,6 +57,18 @@ describe('대체품', () => {
 });
 
 describe('정보 선택', () => {
+  it('날짜가 오래된 쪽의 우유 있음 검수를 버리지 않는다', () => {
+    const old = make({ milkOnLabel: true, verifiedOn: '2026-11-01', updatedAt: '2026-11-01' });
+    const newer = make({ milkOnLabel: null, verifiedOn: null, updatedAt: '2026-11-30' });
+    const kept = { ...newer, milkOnLabel: true, verifiedOn: '2026-11-01' };
+    expect(newerProduct(old, newer)).toEqual(kept);
+    expect(newerProduct(newer, old)).toEqual(kept);
+    expect(verdict(newerProduct(old, newer))).toBe('present');
+    const recheck = make({ updatedAt: '2026-12-01' });
+    expect(newerProduct(recheck, old)).toBe(recheck);
+  });
+  test.each(['2026-11-30T09:00:00Z', 'z', '2026-1-1', ''])('날짜 형식이 아닌 updatedAt %j은 받지 않는다', (updatedAt) => expect(productSchema.safeParse(make({ updatedAt })).success).toBe(false));
+  test.each(['z', '2026-12-01T00:00:00Z'])('날짜 형식이 아닌 verifiedOn %j은 받지 않는다', (verifiedOn) => expect(productSchema.safeParse(make({ verifiedOn })).success).toBe(false));
   it('같은 날짜면 우유 있음 검수가 이긴다', () => {
     const yes = make({ milkOnLabel: true });
     expect(newerProduct(make(), yes)).toBe(yes);
@@ -77,7 +89,8 @@ function database(script: string) {
   return { db, env: { DB } as Env };
 }
 const CODE = '8801121768440';
-const VERIFY = `UPDATE products SET milk_on_label = 0, verified_on = '2026-11-29' WHERE barcode = '${CODE}';`;
+const VERIFY = `UPDATE products SET milk_on_label = 0, verified_on = date('now', '-1 day') WHERE barcode = '${CODE}';`;
+const DATE = expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/);
 const product = async (env: Env, path = `/api/products/barcode/${CODE}`) => ((await (await app.request(`https://x.example${path}`, {}, env)).json()) as { product: Product }).product;
 const report = (env: Env, body: unknown, headers: Record<string, string> = {}) =>
   app.request('https://x.example/api/reports', { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } }, env);
@@ -85,7 +98,7 @@ const report = (env: Env, body: unknown, headers: Record<string, string> = {}) =
 describe('서버', () => {
   it('검수값을 참·거짓으로 돌려준다', async () => {
     const { db, env } = database(read('schema.sql') + buildSeedSql() + VERIFY);
-    expect(await product(env)).toMatchObject({ milkOnLabel: false, verifiedOn: '2026-11-29' });
+    expect(await product(env)).toMatchObject({ milkOnLabel: false, verifiedOn: DATE });
     db.exec('UPDATE products SET milk_on_label = 1');
     expect(await product(env)).toMatchObject({ milkOnLabel: true });
     db.exec('UPDATE products SET milk_on_label = NULL, verified_on = NULL');
@@ -106,8 +119,41 @@ describe('서버', () => {
     const { db, env } = database(read('schema.sql') + buildSeedSql() + VERIFY);
     expect((await report(env, { barcode: CODE })).status).toBe(200);
     expect(await product(env, path)).toMatchObject({ verifiedOn: null });
-    db.exec("UPDATE products SET verified_on = '2099-01-01'");
-    expect(await product(env, path)).toMatchObject({ verifiedOn: '2099-01-01' });
+    // 신고보다 나중에 다시 검수하면 돌아온다.
+    db.exec("UPDATE label_reports SET last_reported_on = date('now', '-10 day')");
+    expect(await product(env, path)).toMatchObject({ verifiedOn: DATE });
+  });
+  test.each(["'2025-01-01'", "'2099-01-01'", "date('now', '-200 day')", "'어제'"])('기기 시계와 상관없이 서버가 유효하지 않은 검수 날짜 %s를 거둔다', async (value) => {
+    const { db, env } = database(read('schema.sql') + buildSeedSql() + VERIFY);
+    db.exec(`UPDATE products SET verified_on = ${value}`);
+    expect(await product(env)).toMatchObject({ milkOnLabel: false, verifiedOn: null });
+    db.exec('UPDATE products SET milk_on_label = 1');
+    expect(await product(env)).toMatchObject({ milkOnLabel: true });
+  });
+  it('예시 채점 API도 우유 있음 검수를 따른다', async () => {
+    const { env } = database(read('schema.sql') + buildSeedSql() + "UPDATE products SET milk_on_label = 1, verified_on = date('now') WHERE id = 'p-dark-choco';");
+    const res = await app.request('https://x.example/api/scan/sample', { method: 'POST', body: JSON.stringify({ sampleId: 'p-dark-choco', profile: strict }), headers: { 'content-type': 'application/json' } }, env);
+    expect(await res.json()).toMatchObject({ result: { grade: 'DAIRY_BLOCKED' } });
+  });
+  it('시드 날짜를 올려도 우유 있음 검수는 남고, 우유 없음 검수는 확인되지 않음으로 돌아간다', () => {
+    const { db } = database(read('schema.sql') + buildSeedSql());
+    db.exec("UPDATE products SET updated_at = '2026-11-01', milk_on_label = 1, verified_on = '2026-11-01' WHERE id = 'p-maeil-soy'; UPDATE products SET updated_at = '2026-11-01', milk_on_label = 0, verified_on = '2026-11-01' WHERE id = 'p-trevi'");
+    db.exec(buildSeedSql());
+    const get = (id: string) => db.prepare('SELECT milk_on_label m, verified_on v, updated_at u FROM products WHERE id = ?').get(id);
+    expect(get('p-maeil-soy')).toEqual({ m: 1, v: '2026-11-01', u: PRODUCTS[0]!.updatedAt });
+    expect(get('p-trevi')).toMatchObject({ m: null, v: null });
+  });
+  it('운영 점검의 SQL이 실제 표에서 실행된다', () => {
+    const { db } = database(read('schema.sql') + buildSeedSql() + VERIFY);
+    const script = readFileSync(new URL('../scripts/ops-report.sh', import.meta.url), 'utf8');
+    const queries = [...script.matchAll(/=\$\(query "([^"]+)"\)/g)].map((m) => m[1]!);
+    expect(queries.length).toBeGreaterThanOrEqual(6);
+    for (const q of queries) expect(() => db.prepare(q).all()).not.toThrow();
+    db.exec("UPDATE products SET verified_on = date('now', '-170 day') WHERE milk_on_label = 0; UPDATE products SET verified_on = '2099-01-01', milk_on_label = 1 WHERE id = 'p-trevi'; INSERT INTO label_reports VALUES ('8801037006391', 1, '2026-01-01', '2026-01-01')");
+    const rows = (word: string) => db.prepare(queries.find((q) => q.includes(word))!).all();
+    expect(rows('-153 days')).toHaveLength(1);
+    expect(rows('raw_ingredients')).toEqual([{ id: 'p-trevi' }]);
+    expect(rows('label_reports r')).toEqual([]);
   });
   it('신고와 같은 날의 검수도 거둔다', async () => {
     const { db, env } = database(read('schema.sql') + buildSeedSql());

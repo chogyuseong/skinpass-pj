@@ -5,6 +5,7 @@
  */
 
 import type { D1Database } from '@cloudflare/workers-types';
+import { isVerifiedMilkFree, todayInKorea } from '../../shared/engine/dairyVerdict.ts';
 import { compact } from '../../shared/engine/search.ts';
 import type { FranchiseMenu, Product } from '../../shared/types/domain.ts';
 import { SEARCH_LIMIT, type Repository } from './index.ts';
@@ -29,10 +30,13 @@ const toMenu = (row: Row) => camelRow(row) as unknown as FranchiseMenu;
 export function createD1Repository(db: D1Database): Repository {
   const all = async (sql: string, ...args: (string | number)[]) => (await db.prepare(sql).bind(...args).all<Row>()).results;
   /**
-   * 신고된 상품의 검수 날짜를 거둔다. 상품을 돌려주는 조회는 모두 이 함수를 거쳐야 한다.
+   * 유효기간이 지났거나 신고된 상품의 검수 날짜를 거둔다. 상품을 돌려주는 조회는 모두 이 함수를 거쳐야 한다.
    * 신고 기록을 읽지 못하면 신고가 없다고 보지 않고, 검수를 인정하지 않는다.
    */
-  const withReports = async (products: Product[]): Promise<Product[]> => {
+  const withReports = async (stored: Product[]): Promise<Product[]> => {
+    // 기기의 시계가 틀려도 지나간 검수나 미래 날짜의 검수가 인정되지 않도록 서버에서 먼저 거둔다.
+    const today = todayInKorea();
+    const products = stored.map((p) => (p.milkOnLabel === false && p.verifiedOn !== null && !isVerifiedMilkFree(p, today) ? { ...p, verifiedOn: null } : p));
     const codes = products.flatMap((p) => (p.verifiedOn && p.barcode ? [p.barcode] : []));
     if (codes.length === 0) return products;
     let rows: Row[] | null = null;

@@ -1,6 +1,7 @@
 #!/bin/sh
 # 운영 점검: scripts/ops-report.sh <데이터베이스> [환경]   예) scripts/ops-report.sh skinpass-staging staging
 # 원격 D1을 읽기만 한다. 종료 코드: 0 이상 없음, 2 확인할 것이 있음, 그 밖의 값은 점검 자체가 실패한 것이다.
+# 2가 되는 경우: 최근 화면 오류, 값이 이상한 상품, 검수 뒤에 들어온 신고, 유효기간이 끝났거나 30일 안에 끝나는 검수, 빈 표
 # 예약 실행에 쓰려면 종료 코드가 0이 아닐 때 알림을 보내게 한다.
 set -eu
 db=${1:?데이터베이스 이름이 필요합니다}
@@ -20,19 +21,21 @@ echo "최근 이틀의 화면 오류: $errors"
 requests=$(query "SELECT barcode, request_count, last_requested_on FROM product_requests ORDER BY request_count DESC LIMIT 20")
 echo "요청이 많은 미등록 상품: $requests"
 
-# 근거가 전혀 없는 상품은 판정할 수 없고, 중복되거나 깨진 값은 화면 오류로 이어진다.
-broken=$(query "SELECT id FROM products WHERE (trim(raw_ingredients) = '' AND trim(allergy_statement) = '') OR updated_at > date('now', '+1 day') OR updated_at NOT GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'")
+# 근거가 전혀 없는 상품은 판정할 수 없다. 날짜가 미래이거나 형식이 다르면 앱이 그 정보를 받지 않는다.
+broken=$(query "SELECT id FROM products WHERE (trim(raw_ingredients) = '' AND trim(allergy_statement) = '') OR updated_at > date('now', '+1 day') OR updated_at NOT GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' OR verified_on > date('now', '+1 day') OR verified_on NOT GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'")
 echo "확인이 필요한 상품: $broken"
 [ "$broken" = '[]' ] || status=2
 
 # 포장지와 다르다는 신고가 검수 뒤에 들어온 상품. 다시 검수하기 전까지 앱에서 '확인되지 않음'이다.
-reported=$(query "SELECT r.barcode, p.name, r.report_count, r.last_reported_on FROM label_reports r JOIN products p ON p.barcode = r.barcode WHERE p.verified_on IS NULL OR r.last_reported_on >= p.verified_on")
+# 검수한 적 없는 상품의 신고는 달라질 것이 없으므로 여기에 넣지 않는다.
+reported=$(query "SELECT r.barcode, p.name, r.report_count, r.last_reported_on FROM label_reports r JOIN products p ON p.barcode = r.barcode WHERE p.verified_on IS NOT NULL AND r.last_reported_on >= p.verified_on")
 echo "포장지와 다르다는 신고: $reported"
 [ "$reported" = '[]' ] || status=2
 
 # 유효기간(183일, src/shared/engine/dairyVerdict.ts의 VALID_DAYS)이 30일 안에 끝나거나 이미 끝난 검수
 expiring=$(query "SELECT barcode, name, verified_on FROM products WHERE milk_on_label = 0 AND verified_on < date('now', '-153 days') ORDER BY verified_on LIMIT 50")
 echo "다시 검수할 상품: $expiring"
+[ "$expiring" = '[]' ] || status=2
 
 counts=$(query "SELECT (SELECT count(*) FROM products) AS products, (SELECT count(*) FROM franchise_menus) AS menus")
 echo "전체: $counts"
