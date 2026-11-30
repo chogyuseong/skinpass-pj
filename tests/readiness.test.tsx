@@ -31,6 +31,8 @@ describe('기록 내보내기·가져오기', () => {
     const merged = mergeBackup(state({ logs: [log('a', 2)] }), state({ logs: [log('a', 2), log('b', 1)] }));
     expect(merged.logs.map((l) => l.id)).toEqual(['b', 'a']);
   });
+  it('가져온 파일 안의 중복도 하나로 만든다', () =>
+    expect(mergeBackup(state(), state({ logs: [log('a'), log('a')], checkins: [1, 2].map((i) => ({ id: `${i}`, checkedAt: '2026-11-01T01:00:00.000Z', status: 'CLEAR' })) }))).toMatchObject({ logs: [{ id: 'a' }], checkins: [{ id: '1' }] }));
   it('가져오기로 유제품 차단이 꺼지지 않는다', () => {
     const on = { ...DEFAULT_PROFILE, strictDairyFree: true, strictCrossContamination: true };
     expect(mergeBackup(state({ profile: on }), state()).profile).toEqual(on);

@@ -7,9 +7,15 @@ import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
 
 /** 모달 창은 바깥 화면을 가리므로, 중요한 알림은 열린 창 안에서도 보여준다. */
 export function ImportantNotice() {
-  const toast = useSkinPassStore((s) => s.toast);
-  if (!toast?.important) return null;
-  return <p role="alert" className="sticky top-0 z-10 bg-high px-4 py-3 text-sm font-semibold text-white">{toast.message}</p>;
+  const notice = useSkinPassStore((s) => s.notice);
+  const dismiss = useSkinPassStore((s) => s.dismissNotice);
+  if (!notice) return null;
+  return (
+    <div role="alert" className="sticky top-0 z-10 flex items-center justify-between bg-high pl-4 text-sm font-semibold text-white">
+      <span className="py-3">{notice}</span>
+      <button type="button" onClick={dismiss} className="min-h-11 shrink-0 px-4 underline underline-offset-4">확인</button>
+    </div>
+  );
 }
 
 export function Toast() {
@@ -17,7 +23,7 @@ export function Toast() {
   const dismiss = useSkinPassStore((s) => s.dismissToast);
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(dismiss, toast.important ? 20_000 : 5000);
+    const timer = setTimeout(dismiss, 5000);
     return () => clearTimeout(timer);
   }, [toast, dismiss]);
   return (

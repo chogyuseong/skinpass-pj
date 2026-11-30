@@ -4,14 +4,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
 import { createBarcodeGate } from '../src/client/components/scanner/barcodeGate.ts';
-import { fetchProduct, lookupBarcode, reconcile, scanLabel, searchProducts } from '../src/client/lib/api.ts';
+import { fetchMenus, fetchProduct, lookupBarcode, reconcile, scanLabel, searchProducts } from '../src/client/lib/api.ts';
 import { dayLabel } from '../src/client/lib/format.ts';
 import * as imageCompress from '../src/client/lib/imageCompress.ts';
 import { fitWithin } from '../src/client/lib/imageCompress.ts';
 import { buildPreview } from '../src/client/lib/previewData.ts';
 import { restore, todayLoad, useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
 import { analyzeCorrelation } from '../src/shared/engine/correlationEngine.ts';
-import { cleanOnly, toPayload } from '../src/shared/engine/productAnalysis.ts';
+import { analyzeProduct, cleanOnly, toPayload } from '../src/shared/engine/productAnalysis.ts';
 import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
 import { DEFAULT_PROFILE, type SkinStatus } from '../src/shared/types/domain.ts';
 
@@ -96,6 +96,22 @@ describe('저장소', () => {
     await Promise.resolve();
     expect(store().toast?.message).toContain('저장하지 못했습니다');
     spy.mockRestore();
+  });
+  it('저장에 실패한 유제품 차단을 다른 탭이 끄지 못한다', () => {
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
+    store().updateProfile({ strictDairyFree: true, strictCrossContamination: true });
+    spy.mockRestore();
+    localStorage.setItem('skinpass', JSON.stringify({ state: { profile: DEFAULT_PROFILE, logs: [] }, version: 1 }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'skinpass' }));
+    expect(store().profile).toMatchObject({ strictDairyFree: true, strictCrossContamination: true });
+  });
+  test.each(['{}', 'null', '{"state":null}', '[]', '{"state":"x"}'])('다른 탭이 쓴 %s로 기록을 비우지 않는다', (raw) => {
+    store().updateProfile({ strictDairyFree: true });
+    store().addLog({ name: 'a', axes: AXES, totalScore: 29 });
+    localStorage.setItem('skinpass', raw);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'skinpass' }));
+    expect(store().profile.strictDairyFree).toBe(true);
+    expect(store().logs).toHaveLength(1);
   });
   it('차단 설정을 기기에 저장한다', () => {
     store().updateProfile({ strictDairyFree: true });
@@ -191,7 +207,7 @@ describe('서버의 최신 정보 반영', () => {
     openSample(/다크초콜릿/);
     click('결과 닫기');
     await d.reply({ product: milky, alternatives: [] });
-    expect(store().toast?.message).toContain('다크초콜릿 85%');
+    expect(store().notice).toContain('다크초콜릿 85%');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('차단 모드에서는 확인이 끝나기 전에 기록 버튼으로 먹어도 된다고 오해하지 않게 확인 중임을 남긴다', async () => {
@@ -310,6 +326,33 @@ describe('최신 정보 일관성', () => {
     const newer = { ...oldClean, updatedAt: '2099-01-01' };
     expect(reconcile(newer)).toEqual(newer);
   });
+  test.each(PRODUCTS.filter((p) => analyzeProduct(p, { ...DEFAULT_PROFILE, strictDairyFree: true }).grade === 'DAIRY_BLOCKED').map((p) => [p.name, p] as const))('같은 날짜면 %s의 유제품 정보를 지킨다', (_, p) => {
+    const server = { ...p, rawIngredients: '소맥분, 팜유, 설탕, 변성전분', allergyStatement: '밀 함유', crossContaminationText: '' };
+    expect(reconcile(server)).toEqual(p);
+    expect(reconcile({ ...server, id: 'b-other' })).toEqual(p.barcode ? p : { ...server, id: 'b-other' });
+  });
+  it('같은 날짜에 판정 근거가 빠진 서버 정보를 쓰지 않는다', () => {
+    const choco = PRODUCTS.find((p) => p.id === 'p-dark-choco')!;
+    expect(reconcile({ ...choco, rawIngredients: '', allergyStatement: '' })).toEqual(choco);
+  });
+  it('같은 바코드의 다른 ID로 온 오래된 정보를 쓰지 않는다', () => {
+    const maxim = PRODUCTS.find((p) => p.id === 'p-maxim-mocha')!;
+    expect(reconcile({ ...maxim, id: 'b-8801037006391', rawIngredients: '커피', allergyStatement: '', updatedAt: '2025-01-01' })).toEqual(maxim);
+  });
+  test.each([['none'], ['unverified']])('서버 메뉴의 %s이 내장된 유제품 정보를 덮지 않는다', async (dairyStatus) => {
+    const salt = FRANCHISE_MENUS.find((m) => m.id === 'm-pb-salt')!;
+    answer(() => ({ menus: [{ ...salt, dairyStatus, dairyScore: 0, totalScore: 30 }] }));
+    expect(await fetchMenus()).toEqual([salt]);
+  });
+  it('서버가 더 엄격하면 서버 메뉴를 쓴다', async () => {
+    const m = { ...FRANCHISE_MENUS.find((x) => x.id === 'm-goobne-original')!, dairyStatus: 'contains' };
+    answer(() => ({ menus: [m] }));
+    expect(await fetchMenus()).toEqual([m]);
+  });
+  test.each([[{ menus: null }], [{ menus: [{ id: 'x' }] }], [{}], [{ menus: [] }]])('메뉴 응답 %j이면 내장 정보를 쓴다', async (body) => {
+    answer(() => body);
+    expect(await fetchMenus()).toEqual(FRANCHISE_MENUS);
+  });
   it('검색 응답 형식이 다르면 내장 정보를 쓴다', async () => {
     answer((u) => (u.includes('search') ? { products: [{ id: 'x' }] } : null));
     expect((await searchProducts('허니버터')).map((p) => p.id)).toEqual(['p-honey-butter']);
@@ -325,7 +368,8 @@ describe('최신 정보 일관성', () => {
     const choco = PRODUCTS.find((p) => p.id === 'p-dark-choco')!;
     await act(async () => { resolve(Response.json({ product: { ...choco, allergyStatement: '우유 함유' }, alternatives: [] })); await new Promise((r) => setTimeout(r, 20)); });
     expect(within(screen.getByRole('dialog')).getByText(/다크초콜릿 85%: 최신 정보에서/)).toBeTruthy();
-    expect(store().toast?.important).toBe(true);
+    store().addLog({ name: 'x', axes: AXES, totalScore: 29 });
+    expect(within(screen.getByRole('dialog')).getByText(/다크초콜릿 85%: 최신 정보에서/)).toBeTruthy();
   });
   it('의심 표기로 막힌 상품을 확인된 것처럼 말하지 않는다', async () => {
     store().updateProfile({ strictDairyFree: true });

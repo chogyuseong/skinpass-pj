@@ -6,6 +6,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { z } from 'zod';
+import { isEan } from '../../src/shared/engine/barcode.ts';
 import { PRODUCTS } from '../../src/shared/data/seedData.ts';
 import { writePending } from './pending.ts';
 import { buildUpdateSql, reviewItemSchema } from './review.ts';
@@ -44,7 +45,7 @@ export function createReviewServer(file: string, token: string): Server {
       const { origin } = req.headers;
       if (!/^(?:127\.0\.0\.1|localhost):\d+$/.test(host) || (origin && origin !== `http://${host}`)) return reply(403, { errors: ['허용되지 않은 접근입니다.'] });
       if (req.method === 'GET' && url.pathname === '/') {
-        if (!same(url.searchParams.get('token') ?? '', token)) return reply(403, { errors: ['터미널에 표시된 주소로 열어 주세요.'] });
+        // 화면에는 데이터가 없으므로 토큰 없이 연다(새로고침이 되도록). 데이터는 아래에서 토큰을 확인한 뒤에만 준다.
         res.writeHead(200, {
           'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
           'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
@@ -63,6 +64,8 @@ export function createReviewServer(file: string, token: string): Server {
       const parsed = z.object({ item: reviewItemSchema, revision: z.string() }).safeParse(json);
       if (!parsed.success) return reply(400, { errors: ['입력 형식을 확인해 주세요.'] });
       if (parsed.data.revision !== revision) return reply(409, { errors: ['다른 곳에서 목록이 바뀌었습니다. 새로고침한 뒤 다시 저장해 주세요.'] });
+      // 임시 저장은 내용 검사를 건너뛰지만, 잘못된 바코드는 나중에 고칠 수 없으므로 여기서 막는다.
+      if (!isEan(parsed.data.item.barcode)) return reply(422, { errors: ['바코드 숫자를 다시 확인해 주세요.'] });
       const { errors } = buildUpdateSql([parsed.data.item], PRODUCTS);
       if (errors.length > 0) return reply(422, { errors });
       writePending(file, [...items.filter((i) => i.barcode !== parsed.data.item.barcode), parsed.data.item]);

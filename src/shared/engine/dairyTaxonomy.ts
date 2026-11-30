@@ -35,7 +35,7 @@ export interface KeywordGroup {
 export const DAIRY_GROUPS: readonly KeywordGroup[] = [
   {
     id: 'HIGH_DAIRY', axis: 'dairy', tier: 'HIGH', base: 22,
-    terms: ['우유', '원유', '탈지분유', '전지분유', '혼합분유', '유청분말', '유당', '락토스', '생크림', '유크림', '가공유크림', '연유', '버터밀크', '발효유', '분유', '크림분말', '유청', '탈지유', '전지유', '탈지농축유', '유고형분', '휘핑크림', '사워크림', '요구르트', '요거트', '케피어', '밀크', '산양유', '유제품', '유가공품', '저지방유', '무지방유', '유장', '락토오스', '초유', '요쿠르트', '요구루트', '야쿠르트', '케피르', '유성분', '유음료', '가공유', '살균유', '멸균유', '농축유', '유분말', '유칼슘', '젖당', '양젖', '커드', '조제유', '커스터드', 'curd', 'custard', 'dairy', 'kefir', 'cream', 'yogurt', 'yoghurt', 'milk', 'whey', 'lactose'],
+    terms: ['우유', '원유', '탈지분유', '전지분유', '혼합분유', '유청분말', '유당', '락토스', '생크림', '유크림', '가공유크림', '연유', '버터밀크', '발효유', '분유', '크림분말', '유청', '탈지유', '전지유', '탈지농축유', '유고형분', '휘핑크림', '사워크림', '요구르트', '요거트', '케피어', '밀크', '산양유', '유제품', '유가공품', '저지방유', '무지방유', '유장', '락토오스', '초유', '요쿠르트', '요구루트', '야쿠르트', '케피르', '유성분', '유음료', '가공유', '살균유', '멸균유', '농축유', '유분말', '유칼슘', '젖당', '양젖', '커드', '조제유', '커스터드', '시유', '라떼', '판나코타', '크렘프레슈', 'curd', 'custard', 'latte', 'dairy', 'kefir', 'cream', 'yogurt', 'yoghurt', 'milk', 'whey', 'lactose'],
     explanation: '우유 성분은 인슐린과 IGF-1을 높여 피지 분비를 늘릴 수 있습니다.',
   },
   {
@@ -45,7 +45,7 @@ export const DAIRY_GROUPS: readonly KeywordGroup[] = [
   },
   {
     id: 'TRACE_DAIRY', axis: 'dairy', tier: 'LOW', base: 10,
-    terms: ['버터', '무염버터', '가공버터', '버터오일', '기버터', '치즈', '치즈분말', '체다치즈', '체다', '파마산', '모짜렐라', '유지방', '모차렐라', '고다', '리코타', '크림', '마스카포네', '고르곤졸라', '까망베르', '카망베르', '파르메산', '모짤렐라', '페타', '에멘탈', '그라나파다노', '페코리노', '커티지', '할루미', 'feta', 'mascarpone', 'ricotta', 'gouda', 'brie', 'mozzarella', 'parmesan', 'cheddar', 'ghee', 'butter', 'cheese'],
+    terms: ['버터', '무염버터', '가공버터', '버터오일', '기버터', '치즈', '치즈분말', '체다치즈', '체다', '파마산', '모짜렐라', '유지방', '모차렐라', '고다', '리코타', '크림', '마스카포네', '고르곤졸라', '까망베르', '카망베르', '파르메산', '모짤렐라', '페타', '에멘탈', '그라나파다노', '페코리노', '커티지', '할루미', '부라타', '그뤼에르', '에담', '콜비', '프로볼로네', '파니르', '쿼크', '스키르', 'quark', 'paneer', 'skyr', 'provolone', 'halloumi', 'burrata', 'gruyere', 'edam', 'feta', 'mascarpone', 'ricotta', 'gouda', 'brie', 'mozzarella', 'parmesan', 'cheddar', 'ghee', 'butter', 'cheese'],
     explanation: '우유 지방을 농축한 원료로, 소량의 유단백이 남아 있을 수 있습니다.',
   },
 ];
@@ -92,7 +92,7 @@ export const SAFE_TOKENS: readonly string[] = [
   '코코넛밀크', '코코넛크림', '코코넛오일', '카카오버터', '코코아버터', '시어버터', '땅콩버터', '피넛버터',
   '아몬드버터', '아몬드밀크', '아몬드브리즈', '오트밀크', '귀리우유', '두유', '콩유', '젖산', '젖산칼슘',
   '젖산나트륨', '스테아로일젖산나트륨', '유산균',
-  '코코넛크림분말', '두유크림', '두유단백', '두유음료', '두유분말', 'bean curd', '밀크씨슬', '소이밀크', '라이스밀크', '캐슈밀크', '캐슈버터',
+  '코코넛크림분말', '두유크림', '두유단백', '두유음료', '두유분말', 'bean curd', 'edamame', '밀크씨슬', '소이밀크', '라이스밀크', '캐슈밀크', '캐슈버터',
   'coconut cream', 'coconut milk', 'almond milk', 'oat milk', 'soy milk', 'cocoa butter', 'shea butter', 'peanut butter', 'almond butter', 'butternut',
 ];
 
@@ -137,7 +137,7 @@ const SPACED_ENGLISH = [...DAIRY_TERMS].filter((t) => /^[a-z]{4,}$/.test(t))
 /** 1단계: 공백을 정리하고 OCR이 벌려 놓은 원재료 단어를 붙인다. */
 export function normalizeText(text: string): string {
   // 순서: 호환 문자 통일(전각 등), 줄바꿈 통일, 보이지 않는 글자 제거, 줄 끝 하이픈 잇기, 공백 정리, 소문자
-  let out = text.normalize('NFKC').replace(/\r\n?/g, '\n').replace(/\p{Cf}|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, '').replace(/[-\u2010-\u2015][^\S\n]*\n\s*/g, '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n\s*/g, '\n').trim().toLowerCase();
+  let out = text.normalize('NFKC').replace(/\r\n?/g, '\n').replace(/\p{Cf}|\p{Default_Ignorable_Code_Point}|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, '').replace(/[-\u2010-\u2015][^\S\n]*\n\s*/g, '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n\s*/g, '\n').trim().toLowerCase();
   for (const { token, pattern } of SPACED_ENGLISH) out = out.replace(pattern, token);
   for (const { token, pattern } of SPACED_PATTERNS) out = out.replace(pattern, token);
   return out;
@@ -160,7 +160,7 @@ function findSpans(text: string, terms: readonly string[]): Span[] {
 const contains = (outer: Span, inner: Span) => outer.start <= inner.start && outer.end >= inner.end;
 
 // 겹침을 확인할 때 되돌아볼 최대 단어 길이. 이보다 긴 단어를 사전에 넣으면 이 값도 늘린다.
-const MAX_TERM = 20;
+export const MAX_TERM = 20;
 const DAIRY_FAT_TERMS = [...DAIRY_GROUPS, ...FAT_GROUPS].flatMap((g) => g.terms);
 
 // 아몬드밀크초콜릿은 "아몬드 + 밀크초콜릿"일 수 있으므로 가리지 않는다.
@@ -200,13 +200,16 @@ export function maskSafeTokens(text: string): string {
   return out + text.slice(cursor);
 }
 
+// "동식물성크림", "동물성·식물성크림", "비식물성크림"에는 우유 크림이 들어 있을 수 있으므로 식물성크림으로 보지 않는다.
+const isAnimalToo = (text: string, span: Span) => span.term.startsWith('식물성') && /(?:동|비|동물성)[\s·ㆍ・,/&]*$/.test(text.slice(Math.max(0, span.start - 8), span.start));
+
 /** 한 축의 키워드를 찾되, 더 긴 단어에 포함된 짧은 단어는 제외한다. */
 export function findTerms(text: string, groups: readonly KeywordGroup[]): { term: string; group: KeywordGroup }[] {
   const axis = groups[0]?.axis;
   if (!axis) return [];
   // 시작 순, 긴 것 먼저 훑으면 앞선 구간의 끝만 보고 포함 여부를 알 수 있다.
   const spans = [
-    ...findSpans(text, AXIS_SAFE_TOKENS[axis]).map((s) => ({ ...s, blocker: true })),
+    ...findSpans(text, AXIS_SAFE_TOKENS[axis]).filter((s) => !isAnimalToo(text, s)).map((s) => ({ ...s, blocker: true })),
     ...findSpans(text, groups.flatMap((g) => g.terms)).map((s) => ({ ...s, blocker: false })),
   ].sort((a, b) => a.start - b.start || b.end - a.end || Number(b.blocker) - Number(a.blocker));
   // reach는 지금까지 본 구간의 가장 먼 끝. 그 안에 들어오는 짧은 단어("탈지분유" 속 "분유")는 버린다.

@@ -159,6 +159,13 @@ export const productSchema = z.object({
   cleanAlternativeIds: z.array(z.string()), affiliateUrl: nullableText, sourceNote: z.string(), updatedAt: z.string(),
 }) satisfies z.ZodType<Product>;
 
+export const menuSchema = z.object({
+  id: z.string(), brandName: z.string(), menuName: z.string(), category: z.enum(['cafe', 'chicken', 'bunsik', 'bakery']),
+  dairyScore: z.number().min(0).max(35), sugarScore: z.number().min(0).max(35), carbScore: z.number().min(0).max(20), fatScore: z.number().min(0).max(20),
+  totalScore: z.number().min(0).max(100), dairyStatus: z.enum(['contains', 'unverified', 'none']),
+  hiddenTrapNote: nullableText, safeCustomTip: nullableText, cleanSwapMenu: nullableText, officialSourceNote: z.string(),
+}) satisfies z.ZodType<FranchiseMenu>;
+
 export const skinProfileSchema = z.object({
   skinType: z.enum(['OILY_ACNE', 'COMBINATION', 'DRY_SENSITIVE', 'NORMAL']),
   strictDairyFree: z.boolean(),

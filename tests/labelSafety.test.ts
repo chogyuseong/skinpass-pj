@@ -190,3 +190,35 @@ describe('조합 검사 2', () => {
     expect(missed).toEqual([]);
   }, 60_000);
 });
+
+describe('다섯 번째 리뷰에서 찾은 미탐', () => {
+  const blocked = (input: Partial<ExtractedFoodPayload>) => expect([JSON.stringify(input), run(input).grade]).toEqual([JSON.stringify(input), 'DAIRY_BLOCKED']);
+  const F = '땅콩을 사용한 제품과 같은 제조시설에서 제조';
+  test.each([`우유, 대두 / ${F}`, `알레르기 유발물질: 대두, 우유/${F}`, `대두, 우유·${F}`, `밀, 우유 및 ${F}`, `밀, 우유, ${F}`, `우유와 ${F}`])('주어 없는 안내문: %s', (text) => {
+    blocked({ allergyStatement: text });
+    blocked({ rawIngredientsText: text });
+  });
+  it('줄을 넘어 빗금으로 이어진 원재료', () => blocked({ rawIngredientsText: `감자, 식염\n정제수/설탕/우유/${F}하고 있습니다` }));
+  test.each([
+    '동식물성크림', '동·식물성크림', '동물성·식물성크림', '동물성 식물성크림', '비식물성크림',
+    '│ 설탕, 탈지분 │\n│ 유, 식염 │', '| 설탕, 탈지분 |\n| 유, 식염 |', '탈지분•유', '탈지분ㆍ유', '탈지️분유', '우͏유', '탈지ㅤ분유',
+    'mi1k powder', 'Iactose', '1actose', 'y0gurt', 'caseln', 'M.I.L.K', 'm i l k',
+    '시유', '부라타', '그뤼에르', '에담', '콜비', '프로볼로네', '파니르', '쿼크', '스키르', '크렘프레슈', '카페라떼', '판나코타',
+    'quark', 'paneer', 'skyr', 'provolone', 'halloumi', 'burrata', 'edam', 'latte',
+  ])('%j', (text) => {
+    blocked({ rawIngredientsText: text });
+    blocked({ ingredients: ['감자', text] });
+    blocked({ allergyStatement: text });
+  });
+  test.each([[['설탕', '저지방우', '유(국산)']], [['설탕', '카제', '인나트륨(호주산)']], [['설탕', '탈지', '분', '유 5%']], [['설탕', '탈지분', '유ㆍ식염']], [['설탕', '우', '유 소금 식염']], [['설탕', '치', '즈·식염']], [['but', 'ter salt']], [['설탕', '탈지분', '유식염']], [['카제인', '나트륨식염']]])('배열 %j', (ingredients) => blocked({ ingredients }));
+  it('필드 사이에서 끊긴 단어', () => {
+    blocked({ rawIngredientsText: '설탕, 식염, 우', ingredients: [], allergyStatement: '유 함유' });
+    blocked({ ingredients: ['설탕', '우'], allergyStatement: '유 함유' });
+  });
+  it('주어가 있는 안내문은 하위 설정을 켜야 차단한다', () => {
+    for (const x of ['우유/땅콩', '우유 및 땅콩', '우유, 땅콩', '우유·땅콩']) expect(run({ allergyStatement: `이 제품은 ${x}을 사용한 제품과 같은 제조시설에서 제조` }).grade).toBe('CLEAN');
+  });
+  test.each([['대두유', '당류가공품'], ['현미유', '당근'], ['포도씨유', '당절임'], ['식물성크림', '설탕'], ['edamame', 'salt'], ['coconut milk', 'sugar'], ['oil', 'lemon'], ['비타민C', '구연산']])('오탐 아님: %s, %s', (a, b) => {
+    for (const input of [{ ingredients: [a, b] }, { rawIngredientsText: `${a}, ${b}`, ingredients: [] }]) expect(run(input).grade).not.toBe('DAIRY_BLOCKED');
+  });
+});

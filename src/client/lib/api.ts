@@ -1,7 +1,7 @@
 /**
  * 서버와 통신하는 함수. 화면은 fetch를 직접 쓰지 않고 이 파일을 거친다.
  *
- * - 서버 응답은 스키마로 검증하고 reconcile을 거친다. 오래된 서버 정보가 최신 내장 정보를 덮지 않게 하기 위해서다.
+ * - 상품과 메뉴 응답은 스키마로 검증하고 reconcile, reconcileMenu를 거친다. 오래된 서버 정보가 최신 내장 정보를 덮지 않게 하기 위해서다.
  * - 실패했을 때 사용자에게 보여줄 말은 ApiError의 message에 담는다.
  */
 
@@ -10,7 +10,7 @@ import { normalizeBarcode } from '../../shared/engine/barcode.ts';
 import { newerProduct } from '../../shared/engine/productAnalysis.ts';
 import { matchProducts } from '../../shared/engine/search.ts';
 import { z } from 'zod';
-import { extractedFoodSchema, productSchema, type ExtractedFoodPayload, type FranchiseMenu, type Product, type SkinProfile } from '../../shared/types/domain.ts';
+import { extractedFoodSchema, menuSchema, productSchema, type DairyStatus, type ExtractedFoodPayload, type FranchiseMenu, type Product, type SkinProfile } from '../../shared/types/domain.ts';
 
 /** 사용자에게 그대로 보여줄 수 있는 안내 문구를 담은 오류 */
 export class ApiError extends Error {
@@ -41,7 +41,7 @@ export interface ProductHit { product: Product; alternatives: Product[] }
 export const localAlternatives = (product: Product) => PRODUCTS.filter((p) => product.cleanAlternativeIds.includes(p.id));
 
 /** 서버 정보가 앱에 내장된 정보보다 오래됐으면 내장 정보를 쓴다. */
-export const reconcile = (p: Product): Product => newerProduct(p, PRODUCTS.find((x) => x.id === p.id));
+export const reconcile = (p: Product): Product => newerProduct(p, PRODUCTS.find((x) => x.id === p.id || (p.barcode !== null && x.barcode === p.barcode)));
 
 const hitSchema = z.object({ product: productSchema, alternatives: z.array(productSchema) });
 
@@ -82,9 +82,17 @@ export async function searchProducts(query: string): Promise<Product[]> {
   }
 }
 
+// 메뉴에는 날짜가 없으므로 우유 여부를 더 엄격하게 말하는 쪽을 쓴다.
+const STRICTNESS: Record<DairyStatus, number> = { none: 0, unverified: 1, contains: 2 };
+function reconcileMenu(server: FranchiseMenu): FranchiseMenu {
+  const bundled = FRANCHISE_MENUS.find((m) => m.id === server.id);
+  return bundled && STRICTNESS[bundled.dairyStatus] > STRICTNESS[server.dairyStatus] ? bundled : server;
+}
+
 export async function fetchMenus(): Promise<readonly FranchiseMenu[]> {
   try {
-    return (await request<{ menus: FranchiseMenu[] }>('/api/franchises')).menus;
+    const body = await request<unknown>('/api/franchises');
+    return z.object({ menus: z.array(menuSchema).min(1) }).parse(body).menus.map(reconcileMenu);
   } catch {
     return FRANCHISE_MENUS;
   }

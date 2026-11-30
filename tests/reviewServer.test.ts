@@ -52,6 +52,10 @@ describe('검수 입력 서버', () => {
   it('검수 전(날짜 없음) 항목은 임시로 저장할 수 있다', async () => {
     expect((await save(item({ milkOnLabel: null, reviewedOn: null, labelIngredients: '' }))).status).toBe(200);
   });
+  it('임시 저장이라도 잘못된 바코드는 받지 않는다', async () => {
+    expect((await save(item({ barcode: '8801000000002', reviewedOn: null }))).status).toBe(422);
+    expect(() => saved()).toThrow();
+  });
   it('다른 곳에서 바뀐 파일을 덮어쓰지 않는다', async () => {
     const { revision } = await list();
     writeFileSync(file, JSON.stringify([item({ name: '수집기가 추가' })]));
@@ -68,10 +72,12 @@ describe('검수 입력 서버', () => {
     expect((await call('GET', '/items', undefined, headers)).status).toBe(403);
     expect((await call('POST', '/items', { item: item(), revision: '' }, headers)).status).toBe(403);
   });
-  it('페이지는 토큰이 주소에 있을 때만 열린다', async () => {
-    expect((await call('GET', '/', undefined, { 'x-review-token': '' })).status).toBe(403);
-    const page = await call('GET', '/?token=token', undefined, { 'x-review-token': '' });
+  it('빈 화면은 새로고침할 수 있게 열리지만 토큰과 데이터는 들어 있지 않다', async () => {
+    await save(item({ name: '비밀상품' }));
+    const page = await call('GET', '/', undefined, { 'x-review-token': '' });
     expect(page.status).toBe(200);
+    expect(page.text).not.toMatch(/비밀상품|"token"/);
+    expect((await call('GET', '/', undefined, { host: 'evil.example' })).status).toBe(403);
     expect(page.text).not.toContain('innerHTML');
   });
   it('큰 본문과 잘못된 형식을 거절한다', async () => {

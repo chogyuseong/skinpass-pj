@@ -26,7 +26,7 @@ import {
   type SkinProfile, type SkinType, type TriggerMatch, type VerdictGrade,
 } from '../types/domain.ts';
 import {
-  CARB_GROUPS, DAIRY_GROUPS, DAIRY_TERMS, FAT_GROUPS, SUGAR_GROUPS, findTerms, maskSafeTokens, normalizeText, type KeywordGroup,
+  CARB_GROUPS, DAIRY_GROUPS, DAIRY_TERMS, FAT_GROUPS, MAX_TERM, SUGAR_GROUPS, findTerms, maskSafeTokens, normalizeText, type KeywordGroup,
 } from './dairyTaxonomy.ts';
 
 // 축마다 받을 수 있는 최대 점수. 합은 110이며 총점은 100에서 자른다.
@@ -95,13 +95,17 @@ const lastMatchEnd = (text: string, pattern: RegExp) => [...text.matchAll(patter
  * "우유 및 땅콩을 사용한 제품과" + (같은 제조시설) 형태만 안내문으로 인정한다.
  * 이 문법에 맞지 않는 글은 원재료나 함유 표시일 수 있어 남긴다. 놓치는 것보다 과잉 경고가 안전하다.
  */
-const OBJECT_ITEMS = `${ITEM}(?:\\s*(?:및|또는|와|과|·|/)\\s*${ITEM}){0,20}\\s*(?:[\\d.]+\\s*%)?\\s*(?:등)?`;
-const FACILITY_OBJECT = new RegExp(
-  `${OBJECT_ITEMS}(?:\\s*(?:와|과)|(?:을|를|이|가|의)?\\s*(?:(?:원료로\\s*)?(?:사용|이용|취급|함유|포함|제조|생산)?(?:한|하는|된)?)?` +
-    '\\s*(?:다른\\s*)?(?:제품|식품|상품|원료|품목)(?:들)?\\s*(?:과|와))\\s*(?:함께)?\\s*$',
-);
-// "우유 혼입 가능"에서 앞부분("우유")
-const MIXED_OBJECT = new RegExp(`${OBJECT_ITEMS}(?:이|가|의)?\\s*$`);
+const OBJECT_TAIL = '\\s*(?:[\\d.]+\\s*%)?\\s*(?:등)?';
+const FACILITY_TAIL_OF_OBJECT =
+  '(?:\\s*(?:와|과)|(?:을|를|이|가|의)?\\s*(?:(?:원료로\\s*)?(?:사용|이용|취급|함유|포함|제조|생산)?(?:한|하는|된)?)?' +
+  '\\s*(?:다른\\s*)?(?:제품|식품|상품|원료|품목)(?:들)?\\s*(?:과|와))\\s*(?:함께)?\\s*$';
+// 물질 여러 개를 "및", "/", "·"로 이은 목적어는 안내문임이 확실할 때(주어가 있거나 교차오염 칸)만 통째로 인정한다.
+// 주어가 없으면 "우유, 대두 / 땅콩을 사용한…"처럼 앞부분이 함유 표시일 수 있어 마지막 하나만 안내문으로 본다.
+const ONE_ITEM = `${ITEM}${OBJECT_TAIL}`;
+const MANY_ITEMS = `${ITEM}(?:\\s*(?:및|또는|와|과|·|/)\\s*${ITEM}){0,20}${OBJECT_TAIL}`;
+const FACILITY_OBJECT = { one: new RegExp(ONE_ITEM + FACILITY_TAIL_OF_OBJECT), many: new RegExp(MANY_ITEMS + FACILITY_TAIL_OF_OBJECT) };
+const MIXED_TAIL_OF_OBJECT = '(?:이|가|의)?\\s*$';
+const MIXED_OBJECT = { one: new RegExp(ONE_ITEM + MIXED_TAIL_OF_OBJECT), many: new RegExp(MANY_ITEMS + MIXED_TAIL_OF_OBJECT) };
 
 /** 교차오염 안내를 찾는 범위. 원재료 배열을 이어 붙인 글에서는 앞 항목을 안내문으로 삼키지 않는다. */
 type Scope = 'text' | 'joinedArray' | 'crossField';
@@ -124,7 +128,8 @@ function noticeStart(before: string, core: string, scope: Scope): number {
   const segment = before.slice(floor);
   // 안내 구절은 짧다. 끝부분만 보아 긴 원재료 목록에서도 빠르게 끝난다.
   const tailStart = Math.max(0, segment.length - NOTICE_WINDOW);
-  const object = (/^혼/.test(core) ? MIXED_OBJECT : FACILITY_OBJECT).exec(segment.slice(tailStart));
+  const certain = scope === 'crossField' || SUBJECT_PATTERN.test(segment);
+  const object = (/^혼/.test(core) ? MIXED_OBJECT : FACILITY_OBJECT)[certain ? 'many' : 'one'].exec(segment.slice(tailStart));
   // 문법에 맞는 목적어가 없으면 앞의 글을 하나도 지우지 않는다.
   if (!object) return before.length;
   const objectIndex = tailStart + object.index;
@@ -137,12 +142,14 @@ function noticeStart(before: string, core: string, scope: Scope): number {
 }
 
 /** 2단계: 교차오염 안내만 앞뒤 경계를 정해 잘라내고 나머지 글은 남긴다. */
-export function isolateCrossContamination(text: string, scope: Scope = 'text'): { clean: string; cross: string } {
+export function isolateCrossContamination(text: string, scope: Scope = 'text'): { clean: string; cross: string; ambiguous: string } {
   // 줄바꿈으로 나뉜 안내문은 "이 제품은"으로 시작했을 때만 이어 붙인다. 아니면 앞줄은 원재료 목록일 수 있다.
   const joined = text
     .replace(/(조개류|알류|난류|아황산류|갑각류)\s*\(([^()\n]{0,60})\)/g, (whole, name: string, inner: string) => (findTerms(inner, DAIRY_GROUPS).length > 0 ? whole : name))
     .replace(new RegExp(`${SUBJECT}[^.]*`, 'g'), (notice) => notice.replace(/([,·을를과와한은는및])\s*\n\s*/g, '$1 '));
   const cross: string[] = [];
+  // 주어 없이 쉼표로 이어져 안내문인지 함유 표시인지 확실하지 않은 부분. 점수에는 넣지 않고 안전망에만 넘긴다.
+  const ambiguous: string[] = [];
   let clean = '';
   let cursor = 0;
   // 안내문이 여러 번 나올 수 있으므로 앞에서부터 하나씩 잘라낸다. cursor는 처리가 끝난 위치다.
@@ -151,9 +158,11 @@ export function isolateCrossContamination(text: string, scope: Scope = 'text'): 
     const start = cursor + noticeStart(before, m[0], scope);
     clean += `${joined.slice(cursor, start)}\n`;
     cursor = m.index + m[0].length;
-    cross.push(joined.slice(start, cursor));
+    const notice = joined.slice(start, cursor);
+    cross.push(notice);
+    if (scope !== 'crossField' && !SUBJECT_PATTERN.test(notice) && notice.includes(',')) ambiguous.push(notice.slice(0, notice.lastIndexOf(',')));
   }
-  return { clean: (clean + joined.slice(cursor)).trim(), cross: cross.join('\n') };
+  return { clean: (clean + joined.slice(cursor)).trim(), cross: cross.join('\n'), ambiguous: ambiguous.join('\n') };
 }
 
 /** OCR이 안내 문장을 쉼표로 쪼개 배열에 넣은 경우까지 분리한다. */
@@ -167,29 +176,75 @@ function isolateFromIngredients(items: string[]): { kept: string[]; cross: strin
     const alone = isolateCrossContamination(item);
     if (!subjectSeen && alone.cross) {
       cross.push(alone.cross);
-      texts.push(alone.clean);
+      texts.push(alone.clean, alone.ambiguous);
       return splitIngredients(alone.clean).filter(hasLetters);
     }
     subjectSeen ||= SUBJECT_PATTERN.test(item);
     return [item];
   });
   const joined = isolateCrossContamination(rest.join(', '), 'joinedArray');
-  return { kept: joined.cross ? splitIngredients(joined.clean) : rest, cross: [...cross, joined.cross].join('\n'), texts: [...texts, joined.clean] };
+  return { kept: joined.cross ? splitIngredients(joined.clean) : rest, cross: [...cross, joined.cross].join('\n'), texts: [...texts, joined.clean, joined.ambiguous] };
 }
 
-// 공백과 하이픈을 모두 없앤다(안전망 전용).
-const compact = (text: string) => text.replace(/[\s\-\u2010-\u2015]+/g, '');
+// 안전망 전용: 공백, 하이픈, 표의 선, 글머리 기호를 없앤다. 가운뎃점(·)과 쉼표는 원재료를 나누므로 남긴다.
+const compact = (text: string) => text.replace(/[\s\-‐-―─-╿|•ㆍᆞ]+|\p{Default_Ignorable_Code_Point}/gu, '');
+
+// 글자 인식에서 자주 헷갈리는 0과 o, 1과 i와 l을 같은 글자로 본다. 짧은 단어는 우연히 맞기 쉬워 4자부터 본다.
+const fold = (text: string) => text.replace(/0/g, 'o').replace(/[1i|]/g, 'l');
+const FOLDED_ENGLISH = [...DAIRY_TERMS].filter((t) => /^[a-z]{4,}$/.test(t)).map(fold);
+
+function looksLikeEnglishDairy(masked: string): boolean {
+  // "M.I.L.K"처럼 글자 사이의 점과 공백을 없애고, 원재료를 나누는 기호는 남긴다.
+  const text = fold(masked.replaceAll('[SAFE_TOKEN]', ',').replace(/[^\S\n]+|\./g, ''));
+  return FOLDED_ENGLISH.some((term) => text.includes(term));
+}
+
+const EDGE = 80;
+
+/** 두 조각의 경계에 걸친 유제품 단어가 있는지. "대두유"+"당류가공품"처럼 뒤에 다른 글자가 이어지면 우연으로 본다. */
+function dairyAcross(left: string, right: string): boolean {
+  // 경계 근처만 보면 되므로 잘라서 쓴다. 긴 항목이 많아도 느려지지 않는다.
+  const head = compact(left.slice(-EDGE)).slice(-MAX_TERM);
+  if (!head) return false;
+  // 뒤 조각은 앞쪽의 공백과 기호만 없앤다. 단어 바로 뒤의 공백이나 기호가 단어의 끝을 알려 주기 때문이다.
+  const tail = right.slice(0, EDGE).replace(/^[^가-힣a-z]+/, '');
+  const joined = compact(tail);
+  for (const term of DAIRY_TERMS) {
+    for (let cut = 1; cut < term.length; cut++) {
+      if (!head.endsWith(term.slice(0, cut))) continue;
+      const rest = term.slice(cut);
+      if (tail.startsWith(rest) && /^(?:$|[^가-힣a-z]|함유|포함)/.test(tail.slice(rest.length))) return true;
+      // 네 글자 이상이면 우연히 이어질 가능성이 낮아, 뒤에 다른 글자가 붙어 있어도 의심한다("탈지분" + "유식염").
+      if (term.length >= 4 && joined.startsWith(rest)) return true;
+      // 뒤 조각 안에서도 글자가 벌어진 경우. 공백을 없앤 뒤 단어가 끝나야 인정한다.
+      if (joined.startsWith(rest) && /^(?:$|[^가-힣a-z]|함유|포함)/.test(joined.slice(rest.length))) return true;
+    }
+  }
+  return false;
+}
 
 /**
  * 차단 모드의 이중 안전망. 본 분석과 별개로 글자를 모두 붙여 유제품 표기를 다시 찾는다.
  * 점수에는 쓰지 않으며, 우연히 이어진 글자를 의심할 수 있지만 이 모드에서는 놓치는 것보다 안전하다.
+ * texts: 안내문을 뺀 각 필드의 글, items: 원재료 배열, fields: 이어서 읽을 필드(앞 필드의 끝과 다음 필드의 처음을 잇는다)
  */
-function suspectDairy(texts: readonly string[], items: readonly string[]): boolean {
-  const suspicious = (text: string) => findTerms(compact(maskSafeTokens(text).replace(MILK_NEGATED, '')), DAIRY_GROUPS).length > 0;
-  if (texts.some(suspicious) || items.some(suspicious)) return true;
-  // 배열에서 둘 이상으로 쪼개진 단어. "현미유, 당근"이 유당으로 보이지 않도록 전체가 단어와 같을 때만 본다.
-  return items.some((_, i) => [2, 3, 4].some((n) => i + n <= items.length && DAIRY_TERMS.has(compact(items.slice(i, i + n).join('')))));
+function suspectDairy(texts: readonly string[], items: readonly string[], fields: readonly string[]): boolean {
+  const suspicious = (text: string) => {
+    const masked = maskSafeTokens(text).replace(MILK_NEGATED, '');
+    return findTerms(compact(masked), DAIRY_GROUPS).length > 0 || looksLikeEnglishDairy(masked);
+  };
+  if ([...new Set([...texts, ...items])].some(suspicious)) return true;
+  // 배열에서 둘 이상으로 쪼개진 단어. 이어 붙인 전체가 단어와 같거나, 경계에 걸친 단어가 있으면 의심한다.
+  const joins = items.some((item, i) =>
+    (i + 1 < items.length && dairyAcross(item, items[i + 1]!)) ||
+    (i + 2 < items.length && dairyAcross(item.slice(-EDGE) + items[i + 1]!, items[i + 2]!)) ||
+    [2, 3, 4].some((n) => i + n <= items.length && DAIRY_TERMS.has(compact(items.slice(i, i + n).join('')))));
+  const parts = fields.filter(hasLetters);
+  return joins || parts.some((part, i) => i + 1 < parts.length && dairyAcross(part, parts[i + 1]!));
 }
+
+/** 원문 끝에서 끊긴 단어가 알레르기 칸에서 이어지는지(원문과 배열이 다를 수 있어 따로 본다) */
+const rawEndsInDairy = (raw: string, allergy: string) => hasLetters(raw) && hasLetters(allergy) && dairyAcross(raw, allergy);
 
 /** 괄호 안의 쉼표는 하위 원재료이므로 나누지 않는다. */
 export function splitIngredients(text: string): string[] {
@@ -381,7 +436,10 @@ export function analyzeFoodSkinLoad(
   }
 
   // 차단 모드의 이중 안전망. 가리기 전의 글을 넘겨야 본 분석의 실수를 따라가지 않는다.
-  const dairySuspected = suspectDairy([raw.clean, allergy.clean, crossField.clean, ...listed.texts], listed.kept);
+  const dairySuspected = suspectDairy(
+    [raw.clean, raw.ambiguous, allergy.clean, allergy.ambiguous, crossField.clean, ...listed.texts], listed.kept,
+    [listed.kept.at(-1) ?? '', allergy.clean, crossField.clean],
+  ) || rawEndsInDairy(raw.clean, allergy.clean);
   const crossText = [crossField.cross, crossRemainder, raw.cross, listed.cross, allergy.cross].join('\n');
   const crossMasked = maskSafeTokens(crossText.replace(MILK_NEGATED, ''));
   const hasCrossContaminationDairy = findTerms(crossMasked, DAIRY_GROUPS).length > 0;

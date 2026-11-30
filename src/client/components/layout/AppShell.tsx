@@ -14,7 +14,7 @@ import { fetchMenus, searchProducts } from '../../lib/api.ts';
 import { menuGrade, needsDairyCheck } from '../../lib/menu.ts';
 import { useSkinPassStore, type TabKey } from '../../store/useSkinPassStore.ts';
 import { ResultPill, ScorePill } from '../ui/ScorePill.tsx';
-import { Toast } from '../ui/Toast.tsx';
+import { ImportantNotice, Toast } from '../ui/Toast.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 
 const TABS = [
@@ -95,6 +95,7 @@ export function AppShell({ children, searching, setSearching, onProduct }: {
           <Search size={20} strokeWidth={1.5} aria-hidden="true" />검색
         </button>
       </header>
+      <ImportantNotice />
       <main key={tab} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</main>
       <nav aria-label="주 메뉴" className="grid shrink-0 grid-cols-4 border-t border-hairline bg-surface pb-[env(safe-area-inset-bottom)]">
         {TABS.map(({ key, label, Icon }) => (

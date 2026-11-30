@@ -19,9 +19,10 @@ function insert(table: string, rows: readonly object[], keepNewer = false): stri
       const columns = entries.map(([k]) => snake(k));
       const values = entries.map(([, v]) => literal(v)).join(', ');
       if (!keepNewer) return `INSERT OR REPLACE INTO ${table} (${columns.join(', ')}) VALUES (${values});`;
+      // ID나 바코드 중 하나라도 같으면 같은 상품으로 본다. D1에 다른 ID로 먼저 들어간 상품이 있어도 실패하지 않는다.
       // 이미 검수한 상품을 시드가 되돌리지 않도록 날짜가 더 새로울 때만 바꾼다.
       const updates = columns.filter((c) => c !== 'id').map((c) => `${c} = excluded.${c}`).join(', ');
-      return `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${values}) ON CONFLICT (id) DO UPDATE SET ${updates} WHERE excluded.updated_at > ${table}.updated_at;`;
+      return `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${values}) ON CONFLICT (id) DO UPDATE SET ${updates} WHERE excluded.updated_at > ${table}.updated_at ON CONFLICT (barcode) DO UPDATE SET ${updates} WHERE excluded.updated_at > ${table}.updated_at;`;
     })
     .join('\n');
 }

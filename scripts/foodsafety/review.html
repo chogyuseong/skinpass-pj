@@ -17,6 +17,7 @@
 <p>포장지를 보고 적습니다. 잘 보이지 않으면 추측하지 말고 임시 저장하세요.</p>
 <label for="pick">상품</label><select id="pick"></select>
 <form id="form" autocomplete="off">
+  <fieldset id="all" style="border:0;margin:0;padding:0">
   <div id="warn" class="note" hidden></div>
   <div class="row"><div><label for="barcode">바코드</label><input id="barcode" inputmode="numeric" required></div><div><label for="name">상품명</label><input id="name" required></div></div>
   <div class="row"><div><label for="brand">제조사</label><input id="brand"></div><div><label for="category">분류</label><input id="category"></div></div>
@@ -32,13 +33,17 @@
   <fieldset><legend>포장지에 우유 또는 유제품이 있나요</legend>
     <label><input type="radio" name="milk" value="true">있음</label><label><input type="radio" name="milk" value="false">없음</label><label><input type="radio" name="milk" value="">아직 모름</label></fieldset>
   <label class="inline"><input type="checkbox" id="confirmDairyRemoved">유제품이던 상품에서 유제품이 빠진 것을 다시 확인했습니다</label><br>
-  <button type="submit" value="done">검수 완료</button><button type="submit" value="draft" class="sub">임시 저장</button>
+  <!-- Enter를 누르면 첫 번째 버튼이 눌리므로, 실수로 완료되지 않게 임시 저장을 앞에 둔다. -->
+  <button type="submit" value="draft" class="sub">임시 저장</button><button type="submit" value="done">검수 완료</button>
+  </fieldset>
 </form>
 <div id="status" role="status"></div>
 <script>
   // 값을 화면에 넣을 때는 textContent나 value만 쓴다(상품 이름에 섞인 HTML이 실행되지 않게).
   // TEXT와 GRAMS에 이름을 더하고 같은 id의 입력 칸을 만들면 항목이 추가된다.
-  const token = new URLSearchParams(location.search).get('token');
+  // 새로고침해도 이어서 쓸 수 있게 이 창에만 보관한다. 주소에서는 지워 기록에 남지 않게 한다.
+  const token = new URLSearchParams(location.hash.slice(1)).get('token') ?? sessionStorage.getItem('token') ?? '';
+  sessionStorage.setItem('token', token);
   history.replaceState(null, '', '/');
   const $ = (id) => document.getElementById(id);
   const TEXT = ['barcode', 'name', 'brand', 'category', 'registeredIngredients', 'labelIngredients', 'allergyStatement', 'crossContaminationText'];
@@ -49,7 +54,7 @@
   async function api(method, body) {
     const res = await fetch('/items', { method, headers: { 'x-review-token': token, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
     const json = await res.json();
-    if (!res.ok) throw new Error(json.errors.join('\n'));
+    if (!res.ok) throw Object.assign(new Error(json.errors.join('\n')), { status: res.status });
     return json;
   }
   function list(selected) {
@@ -77,19 +82,33 @@
   });
   $('form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const done = e.submitter?.value === 'done';
+    if (!done && current.reviewedOn && !confirm('검수를 마친 상품입니다. 임시 저장하면 반영 대상에서 빠집니다. 계속할까요?')) return;
     const milk = document.querySelector('[name=milk]:checked').value;
     const now = new Date();
     const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-    const item = { ...EMPTY, ...current, confirmDairyRemoved: $('confirmDairyRemoved').checked, milkOnLabel: milk === '' ? null : milk === 'true', reviewedOn: e.submitter.value === 'done' ? today : null };
+    const item = { ...EMPTY, ...current, confirmDairyRemoved: $('confirmDairyRemoved').checked, milkOnLabel: milk === '' ? null : milk === 'true', reviewedOn: done ? today : null };
     for (const k of TEXT) item[k] = $(k).value.trim();
     for (const k of GRAMS) item[k] = $(k).value === '' ? null : Number($(k).value);
+    // 저장하는 동안 입력과 이동을 막아, 그사이 적은 내용이 사라지지 않게 한다.
+    $('all').disabled = $('pick').disabled = true;
     try {
       if (current === EMPTY && state.items.some((i) => i.barcode === item.barcode)) throw new Error('이미 목록에 있는 바코드입니다.');
       state = await api('POST', { item, revision: state.revision });
       list(item.barcode);
       show(item.barcode);
-      $('status').textContent = e.submitter.value === 'done' ? '검수를 저장했습니다.' : '임시 저장했습니다.';
-    } catch (error) { $('status').textContent = error.message; }
+      $('status').textContent = done ? '검수를 저장했습니다.' : '임시 저장했습니다.';
+    } catch (error) {
+      $('status').textContent = error.message;
+      // 다른 곳에서 목록이 바뀌었으면 최신 목록을 받아 온다. 적던 내용은 그대로 두어 확인한 뒤 다시 저장할 수 있다.
+      if (error.status === 409) {
+        state = await api('GET');
+        current = state.items.find((i) => i.barcode === item.barcode) ?? EMPTY;
+        list(current.barcode ?? '');
+        $('barcode').readOnly = current !== EMPTY;
+        $('status').textContent = '다른 곳에서 목록이 바뀌어 새로 받았습니다. 적은 내용을 확인하고 다시 저장해 주세요.';
+      }
+    } finally { $('all').disabled = $('pick').disabled = false; }
   });
   api('GET').then((s) => { state = s; list(''); show(''); }, (error) => { $('status').textContent = error.message; });
 </script>

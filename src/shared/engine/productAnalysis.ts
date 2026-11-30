@@ -36,8 +36,12 @@ export function tryAnalyzeProduct(p: Product, profile: SkinProfile): SkinLoadRes
 export function newerProduct(server: Product, bundled: Product | undefined): Product {
   if (!bundled || server.updatedAt > bundled.updatedAt) return server;
   if (server.updatedAt < bundled.updatedAt) return bundled;
-  const blocked = (p: Product) => tryAnalyzeProduct(p, { ...DEFAULT_PROFILE, strictDairyFree: true, strictCrossContamination: true })?.grade !== 'CLEAN';
-  return blocked(bundled) && !blocked(server) ? bundled : server;
+  // 등급이 아니라 차단 여부를 비교한다. 유제품이 없어도 MODERATE일 수 있어 CLEAN과 비교하면 안 된다.
+  // 판정 근거가 없는 정보는 쓰지 않는다.
+  const grade = (p: Product) => tryAnalyzeProduct(p, { ...DEFAULT_PROFILE, strictDairyFree: true, strictCrossContamination: true })?.grade ?? null;
+  const [serverGrade, bundledGrade] = [grade(server), grade(bundled)];
+  if (serverGrade === null) return bundled;
+  return bundledGrade === 'DAIRY_BLOCKED' && serverGrade !== 'DAIRY_BLOCKED' ? bundled : server;
 }
 
 export function dominantAxis(axes: AxisScores): AxisKey {

@@ -10,7 +10,7 @@
  *   4. lib/backup.ts의 내보내기와 합치기에 더한다
  *
  * 여러 탭에 대한 규칙
- * - 저장할 값을 바꾸는 동작은 맨 앞에서 pullOtherTab()을 부른다. 빠뜨리면 오래된 탭이 유제품 차단을 끌 수 있다.
+ * - 저장할 값을 바꾸는 동작은 맨 앞에서 pullOtherTab()을 부른다(모두 지우는 resetAll은 예외). 빠뜨리면 오래된 탭이 유제품 차단을 끌 수 있다.
  */
 
 import { z } from 'zod';
@@ -20,7 +20,7 @@ import { DEFAULT_PROFILE, skinProfileSchema, type AxisScores, type ConsumptionLo
 import { dayKey } from '../lib/format.ts';
 
 export type TabKey = 'scan' | 'dining' | 'log' | 'profile';
-export interface Toast { id: number; message: string; undo?: () => void; important?: boolean }
+export interface Toast { id: number; message: string; undo?: () => void }
 
 interface State {
   profile: SkinProfile;
@@ -30,6 +30,8 @@ interface State {
   tab: TabKey;
   focusMenuId: string | null;
   toast: Toast | null;
+  /** 차단처럼 놓치면 안 되는 알림. 일반 알림에 밀려나지 않으며 직접 닫을 때까지 남는다. */
+  notice: string | null;
   setTab(tab: TabKey, focusMenuId?: string | null): void;
   updateProfile(patch: Partial<SkinProfile>): void;
   addLog(entry: { name: string; axes: AxisScores; totalScore: number }): string;
@@ -39,6 +41,7 @@ interface State {
   addRecent(productId: string): void;
   showToast(message: string, undo?: () => void, important?: boolean): void;
   dismissToast(): void;
+  dismissNotice(): void;
   importSaved(merge: (current: Saved) => Saved): void;
   resetAll(): void;
 }
@@ -125,8 +128,18 @@ function pullOtherTab(): void {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw === null || raw === lastRaw) return;
+    const state = (JSON.parse(raw) as { state?: unknown } | null)?.state;
+    // 형식이 다른 값으로 기록과 차단 설정을 비우지 않는다.
+    if (typeof state !== 'object' || state === null || Array.isArray(state)) return;
     lastRaw = raw;
-    useSkinPassStore.setState(restore((JSON.parse(raw) as { state?: unknown }).state));
+    const next = restore(state);
+    const { profile } = useSkinPassStore.getState();
+    // 이 탭의 저장이 실패한 상태라면 다른 탭은 켜진 차단을 모른다. 켜진 차단은 그대로 둔다.
+    if (writeFailed) {
+      next.profile.strictDairyFree ||= profile.strictDairyFree;
+      next.profile.strictCrossContamination ||= profile.strictCrossContamination;
+    }
+    useSkinPassStore.setState(next);
   } catch {
     // 읽을 수 없는 값은 무시하고 현재 상태를 유지한다.
   }
@@ -141,6 +154,7 @@ export const useSkinPassStore = create<State>()(
       tab: 'scan',
       focusMenuId: null,
       toast: null,
+      notice: null,
       setTab: (tab, focusMenuId = null) => set({ tab, focusMenuId }),
       // ── 동작 ── 저장할 값을 바꾸는 동작은 반드시 pullOtherTab()으로 시작한다.
       updateProfile: (patch) => { pullOtherTab(); set((s) => ({ profile: { ...s.profile, ...patch } })); },
@@ -175,14 +189,15 @@ export const useSkinPassStore = create<State>()(
         set((s) => ({ checkins: [...s.checkins.filter((c) => dayKey(c.checkedAt) !== dayKey(now)), entry] }));
       },
       addRecent: (id) => { pullOtherTab(); set((s) => ({ recentProductIds: [id, ...s.recentProductIds.filter((r) => r !== id)].slice(0, 8) })); },
-      showToast: (message, undo, important = false) => set({ toast: { id: counter++, message, important, ...(undo ? { undo } : {}) } }),
+      showToast: (message, undo, important = false) => set(important ? { notice: message } : { toast: { id: counter++, message, ...(undo ? { undo } : {}) } }),
+      dismissNotice: () => set({ notice: null }),
       dismissToast: () => set({ toast: null }),
       importSaved: (merge) => {
         pullOtherTab();
         set((s) => merge(s));
       },
       // lastOwn을 비워야 값이 같아도 반드시 저장된다.
-      resetAll: () => { lastOwn = null; set({ ...EMPTY, toast: null }); },
+      resetAll: () => { lastOwn = null; set({ ...EMPTY, toast: null, notice: null }); },
     }),
     {
       name: KEY,

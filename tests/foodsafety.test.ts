@@ -92,6 +92,17 @@ describe('저장과 적용 순서', () => {
     same.exec(buildSeedSql());
     expect(allergy(same, '8801121768440')).toBe('우유 함유');
   });
+  it('같은 바코드가 다른 ID로 있어도 시드와 검수가 실패하지 않고 한 행만 남긴다', () => {
+    const d = new DatabaseSync(':memory:');
+    d.exec(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8'));
+    d.exec("INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, allergy_statement, source_note, updated_at) VALUES ('b-8801121768440', '8801121768440', 'x', '', '', '두유', '우유 함유', '', '2026-12-01')");
+    d.exec(buildSeedSql());
+    expect(d.prepare('SELECT count(*) n FROM franchise_menus').get()?.n).toBe(24);
+    expect(allergy(d, '8801121768440')).toBe('우유 함유');
+    d.exec(buildUpdateSql([review({ reviewedOn: '2026-12-02', allergyStatement: '대두, 우유 함유' })], PRODUCTS, '2026-12-31').sql);
+    expect(allergy(d, '8801121768440')).toBe('대두, 우유 함유');
+    expect(d.prepare("SELECT count(*) n FROM products WHERE barcode='8801121768440'").get()?.n).toBe(1);
+  });
   it('오래된 검수가 새 검수를 덮지 않는다', () => {
     const d = db();
     const make = (patch: Partial<ReviewItem>) => buildUpdateSql([review({ barcode: '8801000000005', ...patch })], PRODUCTS, '2026-12-31').sql;

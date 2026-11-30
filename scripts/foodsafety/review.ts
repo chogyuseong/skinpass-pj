@@ -89,7 +89,9 @@ export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly 
     };
     const keys = Object.keys(row);
     const updates = keys.filter((k) => k !== 'id').map((k) => `${k} = excluded.${k}`).join(', ');
-    return `INSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates} WHERE excluded.updated_at ${item.milkOnLabel || item.confirmDairyRemoved ? '>=' : '>'} products.updated_at;`;
+    // 오래된 검수가 새 검수를 덮지 않게 하고, 같은 날짜에는 우유가 있거나 다시 확인한 경우만 바꾼다.
+    const guard = `WHERE excluded.updated_at ${item.milkOnLabel || item.confirmDairyRemoved ? '>=' : '>'} products.updated_at`;
+    return `INSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates} ${guard} ON CONFLICT (barcode) DO UPDATE SET ${updates} ${guard};`;
   });
   return { sql: statements.length > 0 ? `${statements.join('\n')}\n` : '', errors, skipped };
 }
