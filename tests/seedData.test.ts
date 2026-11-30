@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, test } from 'vitest';
 import { buildSeedSql } from '../scripts/seedSql.ts';
-import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
+import { DatabaseSync } from 'node:sqlite';
+import { FRANCHISE_MENUS, PRODUCTS, TYPE_EXAMPLE_BRAND } from '../src/shared/data/seedData.ts';
 import { analyzeFoodSkinLoad, splitIngredients, synergyFor } from '../src/shared/engine/skinLoadEngine.ts';
 import { cleanOnly } from '../src/shared/engine/productAnalysis.ts';
 import { DEFAULT_PROFILE, type Product } from '../src/shared/types/domain.ts';
@@ -54,6 +55,27 @@ it('아몬드브리즈는 교차오염 차단을 켜면 추천하지 않는다',
   const strict = { ...DEFAULT_PROFILE, strictDairyFree: true };
   expect(cleanOnly([p], strict)).toEqual([p]);
   expect(cleanOnly([p], { ...strict, strictCrossContamination: true })).toEqual([]);
+});
+it('특정 상품이 아닌 항목은 유형 예시임을 드러낸다', () => {
+  const examples = PRODUCTS.filter((p) => p.brand === TYPE_EXAMPLE_BRAND);
+  expect(examples.map((p) => p.id).sort()).toEqual(['p-almond', 'p-americano', 'p-baked-egg', 'p-chicken-sausage', 'p-consomme-popcorn', 'p-dark-choco']);
+  for (const p of examples) {
+    expect(p.barcode).toBeNull();
+    expect(p.sourceNote).toContain('우유가 들어 있을 수 있습니다');
+  }
+  expect(PRODUCTS.filter((p) => /브랜드|^RTD/.test(p.brand)).map((p) => p.id)).toEqual([]);
+});
+it('이미 배포된 D1의 유형 예시도 같은 값으로 바꾸고, 검수된 상품은 건드리지 않는다', () => {
+  const db = new DatabaseSync(':memory:');
+  const read = (path: string) => readFileSync(new URL(`../db/${path}`, import.meta.url), 'utf8');
+  db.exec(read('schema.sql') + buildSeedSql());
+  db.exec("UPDATE products SET brand='옛 이름', source_note='옛 안내'; UPDATE products SET updated_at='2026-12-05', source_note='검수함' WHERE id='p-almond'");
+  db.exec(read('migrations/2026-11-30-type-examples.sql'));
+  const get = (id: string) => db.prepare('SELECT brand, source_note FROM products WHERE id = ?').get(id);
+  const choco = PRODUCTS.find((p) => p.id === 'p-dark-choco')!;
+  expect(get('p-dark-choco')).toEqual({ brand: choco.brand, source_note: choco.sourceNote });
+  expect(get('p-almond')).toMatchObject({ source_note: '검수함' });
+  expect(get('p-shin-black')).toMatchObject({ brand: '옛 이름' });
 });
 it('db/seed.sql은 시드 데이터와 일치한다', () =>
   expect(readFileSync(new URL('../db/seed.sql', import.meta.url), 'utf8')).toBe(buildSeedSql()));

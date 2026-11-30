@@ -1,5 +1,11 @@
 # 운영 안내
 
+## 한 번에 점검하기
+    scripts/ops-report.sh <DB> [환경]
+
+최근 오류, 요청이 많은 상품, 값이 이상한 상품을 보여줍니다. 원격 D1을 읽기만 하며, 확인할 것이 있으면 종료 코드 2로 끝납니다.
+정기 실행은 설정하지 않았습니다. cron 등에 등록하려면 Cloudflare 로그인이 유지되는 컴퓨터가 필요합니다.
+
 ## 오류 확인
     npx wrangler d1 execute <DB> --remote --command "SELECT * FROM error_events ORDER BY day DESC, event_count DESC LIMIT 20"
 

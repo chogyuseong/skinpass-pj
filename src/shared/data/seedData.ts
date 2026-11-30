@@ -18,6 +18,14 @@ const RETAIL = '알레르기 표시는 판매처 표기 기준이며 일부 원�
 const OFF = '바코드, 원재료, 영양 정보는 이용자 참여 자료인 Open Food Facts(ODbL) 기준입니다. 포장지를 확인하세요.';
 const RETAIL_OFF = '바코드는 Open Food Facts(ODbL), 알레르기 표시는 판매처 표기 기준이며 나머지는 추정입니다. 포장지를 확인하세요.';
 
+/**
+ * 특정 상품이 아니라 제품 유형을 나타내는 항목의 브랜드 자리에 쓴다(예: 다크초콜릿 85%).
+ * 같은 이름의 실제 상품에는 우유가 들어 있을 수 있으므로 상품처럼 보이게 하지 않고, 바코드도 넣지 않는다.
+ * 실제 상품으로 바꿀 때는 새 ID로 추가한다.
+ */
+export const TYPE_EXAMPLE_BRAND = '제품 유형 예시';
+const TYPE_EXAMPLE = '특정 상품이 아닌 제품 유형의 예시입니다. 같은 종류라도 상품에 따라 우유가 들어 있을 수 있습니다. 포장지를 확인하세요.';
+
 type Seed = Pick<Product, 'id' | 'name' | 'brand' | 'category' | 'rawIngredients' | 'allergyStatement'> &
   Partial<Product>;
 
@@ -43,7 +51,7 @@ export const PRODUCTS: readonly Product[] = [
   product({ id: 'p-coolpis-peach', name: '쿨피스 복숭아', brand: '동원F&B', category: 'beverage', rawIngredients: '정제수, 액상과당, 설탕, 탈지분유, 복숭아농축과즙, 구연산', allergyStatement: '우유, 복숭아 함유', sugarG: 20, cleanAlternativeIds: ['p-trevi'] }),
   product({ id: 'p-ottogi-curry', name: '오뚜기 카레 약간매운맛', brand: '오뚜기', category: 'sauce', rawIngredients: '밀가루, 팜유, 카레분, 옥수수전분, 정제소금, 설탕, 탈지분유', allergyStatement: '밀, 우유, 대두, 쇠고기 함유', sugarG: 3, cleanAlternativeIds: ['p-chicken-sausage', 'p-tofu-noodle'] }),
   product({ id: 'p-vienna', name: '의성마늘 비엔나소시지', brand: '롯데웰푸드', category: 'meat', rawIngredients: '돼지고기, 닭고기, 정제수, 변성전분, 마늘, 설탕, 카제인나트륨', allergyStatement: '돼지고기, 닭고기, 우유, 대두 함유', cleanAlternativeIds: ['p-chicken-sausage', 'p-baked-egg'], sourceNote: '우유 함유 여부를 확인하지 못해 들어 있다고 가정한 정보입니다. 포장지의 알레르기 표시를 확인하세요.' }),
-  product({ id: 'p-consomme-popcorn', name: '콘소메맛 팝콘', brand: '제과 브랜드', category: 'snack', rawIngredients: '옥수수, 팜올레인유, 설탕, 유당, 콘소메시즈닝(탈지분유, 정제소금)', allergyStatement: '우유, 대두, 밀 함유', cleanAlternativeIds: ['p-almond'] }),
+  product({ id: 'p-consomme-popcorn', name: '콘소메맛 팝콘', brand: TYPE_EXAMPLE_BRAND, category: 'snack', rawIngredients: '옥수수, 팜올레인유, 설탕, 유당, 콘소메시즈닝(탈지분유, 정제소금)', allergyStatement: '우유, 대두, 밀 함유', cleanAlternativeIds: ['p-almond'], sourceNote: TYPE_EXAMPLE }),
   product({ id: 'p-banana-milk', name: '바나나맛우유', brand: '빙그레', category: 'dairy', rawIngredients: '원유, 정제수, 설탕, 바나나농축과즙, 카로틴', allergyStatement: '우유 함유', sugarG: 27, cleanAlternativeIds: ['p-almond-breeze', 'p-maeil-soy'] }),
   product({ id: 'p-choco-emong', barcode: '8801069171067', name: '초코에몽', brand: '남양유업', category: 'dairy', rawIngredients: '원유, 정제수, 설탕, 코코아분말, 혼합분유', allergyStatement: '우유 함유', crossContaminationText: '계란, 땅콩, 밀, 메밀, 호두, 복숭아, 잣, 토마토 혼입 가능', sugarG: 23, cleanAlternativeIds: ['p-almond-breeze', 'p-dark-choco'], sourceNote: RETAIL_OFF }),
   product({ id: 'p-honey-butter', barcode: '8801019610905', name: '허니버터칩', brand: '해태제과', category: 'snack', rawIngredients: '감자, 팜올레인유, 허니버터시즈닝(설탕, 발효버터, 탈지분유)', allergyStatement: '우유, 대두, 밀, 조개류(굴) 함유', cleanAlternativeIds: ['p-almond'], sourceNote: RETAIL_OFF }),
@@ -53,15 +61,15 @@ export const PRODUCTS: readonly Product[] = [
   product({ id: 'p-hirice', name: '3분 하이라이스', brand: '오뚜기', category: 'sauce', rawIngredients: '정제수, 밀가루, 쇠고기, 설탕, 팜유, 토마토페이스트, 버터', allergyStatement: '밀, 우유, 대두, 쇠고기, 토마토 함유', sugarG: 7, cleanAlternativeIds: ['p-tofu-noodle', 'p-chicken-sausage'] }),
   // 판매처 표기상 우유가 함유되어 클린 대체품으로 연결하지 않는다.
   product({ id: 'p-cup-noodle', barcode: '8801045571577', name: '컵누들 매콤한맛', brand: '오뚜기', category: 'ramen', rawIngredients: '감자전분, 정제소금, 설탕, 고춧가루, 간장분말', allergyStatement: '밀, 대두, 우유, 쇠고기, 조개류 함유', cleanAlternativeIds: ['p-tofu-noodle'], sourceNote: RETAIL_OFF }),
-  product({ id: 'p-americano', name: '아메리카노 블랙', brand: 'RTD 커피', category: 'coffee', rawIngredients: '정제수, 커피추출액', allergyStatement: '', sugarG: 0, transFatG: 0, carbsG: 1, fiberG: 0 }),
+  product({ id: 'p-americano', name: '아메리카노 블랙', brand: TYPE_EXAMPLE_BRAND, category: 'coffee', rawIngredients: '정제수, 커피추출액', allergyStatement: '', sugarG: 0, transFatG: 0, carbsG: 1, fiberG: 0, sourceNote: TYPE_EXAMPLE }),
   product({ id: 'p-almond-breeze', name: '아몬드브리즈 언스위트', brand: '매일유업', category: 'plant-milk', rawIngredients: '정제수, 아몬드페이스트, 탄산칼슘, 해바라기유, 정제소금', allergyStatement: '', crossContaminationText: '우유, 대두, 땅콩, 밀, 계란, 토마토, 복숭아, 호두를 사용한 제품과 같은 제조시설에서 제조', sugarG: 0, transFatG: 0, sourceNote: '교차오염 안내는 판매처의 같은 계열 제품 표기 기준이며 원재료와 영양 수치는 추정입니다. 포장지를 확인하세요.' }),
   product({ id: 'p-maeil-soy', barcode: '8801121768440', name: '매일두유 99.9 플레인', brand: '매일유업', category: 'plant-milk', rawIngredients: '원액두유(대두고형분 10% 이상), 식염', allergyStatement: '대두 함유', sugarG: 1.8, transFatG: 0, sourceNote: OFF }),
-  product({ id: 'p-baked-egg', name: '구운계란', brand: '식품 브랜드', category: 'protein', rawIngredients: '계란, 정제소금', allergyStatement: '계란 함유', sugarG: 0, transFatG: 0 }),
-  product({ id: 'p-chicken-sausage', name: '닭가슴살 소시지(무유제품)', brand: '식품 브랜드', category: 'protein', rawIngredients: '닭가슴살, 정제수, 정제소금, 마늘분말, 후추', allergyStatement: '닭고기 함유', sugarG: 1, transFatG: 0 }),
+  product({ id: 'p-baked-egg', name: '구운계란', brand: TYPE_EXAMPLE_BRAND, category: 'protein', rawIngredients: '계란, 정제소금', allergyStatement: '계란 함유', sugarG: 0, transFatG: 0, sourceNote: TYPE_EXAMPLE }),
+  product({ id: 'p-chicken-sausage', name: '닭가슴살 소시지(무유제품)', brand: TYPE_EXAMPLE_BRAND, category: 'protein', rawIngredients: '닭가슴살, 정제수, 정제소금, 마늘분말, 후추', allergyStatement: '닭고기 함유', sugarG: 1, transFatG: 0, sourceNote: TYPE_EXAMPLE }),
   product({ id: 'p-tofu-noodle', name: '두부면', brand: '풀무원', category: 'noodle', rawIngredients: '대두, 정제수, 두부응고제', allergyStatement: '대두 함유', sugarG: 0, transFatG: 0, fiberG: 4, sourceNote: RETAIL }),
   product({ id: 'p-trevi', barcode: '8801056055202', name: '트레비 레몬', brand: '롯데칠성음료', category: 'beverage', rawIngredients: '정제수, 이산화탄소, 레몬향', allergyStatement: '', sugarG: 0, transFatG: 0, sourceNote: '바코드는 Open Food Facts 기준, 원재료와 영양 수치는 추정입니다. 포장지를 확인하세요.' }),
-  product({ id: 'p-almond', name: '로스티드 아몬드', brand: '견과 브랜드', category: 'snack', rawIngredients: '아몬드', allergyStatement: '', sugarG: 1, transFatG: 0, fiberG: 3 }),
-  product({ id: 'p-dark-choco', name: '다크초콜릿 85%', brand: '초콜릿 브랜드', category: 'snack', rawIngredients: '카카오매스, 카카오버터, 설탕', allergyStatement: '', sugarG: 4, transFatG: 0, fiberG: 4 }),
+  product({ id: 'p-almond', name: '로스티드 아몬드', brand: TYPE_EXAMPLE_BRAND, category: 'snack', rawIngredients: '아몬드', allergyStatement: '', sugarG: 1, transFatG: 0, fiberG: 3, sourceNote: TYPE_EXAMPLE }),
+  product({ id: 'p-dark-choco', name: '다크초콜릿 85%', brand: TYPE_EXAMPLE_BRAND, category: 'snack', rawIngredients: '카카오매스, 카카오버터, 설탕', allergyStatement: '', sugarG: 4, transFatG: 0, fiberG: 4, sourceNote: TYPE_EXAMPLE }),
 ];
 
 const MENU_SOURCE = '공개된 메뉴 구성을 바탕으로 한 추정치입니다. 알레르기가 있다면 매장에 확인하세요.';
