@@ -16,17 +16,17 @@ export interface KeywordGroup {
 export const DAIRY_GROUPS: readonly KeywordGroup[] = [
   {
     id: 'HIGH_DAIRY', axis: 'dairy', tier: 'HIGH', base: 22,
-    terms: ['우유', '원유', '탈지분유', '전지분유', '혼합분유', '유청분말', '유당', '락토스', '생크림', '유크림', '가공유크림', '연유', '버터밀크', '발효유', '분유', '크림분말', '유청', '탈지유', '전지유', '탈지농축유', '유고형분', '휘핑크림', '사워크림', '요구르트', '요거트', '케피어', '밀크', '산양유', '유제품', '유가공품', '저지방유', '무지방유', '유장', '락토오스', '초유', '요쿠르트', '요구루트', '야쿠르트', '케피르', '유성분', '유음료', '가공유', '살균유', '멸균유', '농축유', '유분말', '유칼슘', '젖당', '양젖', 'curd', 'dairy', 'kefir', 'cream', 'yogurt', 'yoghurt', 'milk', 'whey', 'lactose'],
+    terms: ['우유', '원유', '탈지분유', '전지분유', '혼합분유', '유청분말', '유당', '락토스', '생크림', '유크림', '가공유크림', '연유', '버터밀크', '발효유', '분유', '크림분말', '유청', '탈지유', '전지유', '탈지농축유', '유고형분', '휘핑크림', '사워크림', '요구르트', '요거트', '케피어', '밀크', '산양유', '유제품', '유가공품', '저지방유', '무지방유', '유장', '락토오스', '초유', '요쿠르트', '요구루트', '야쿠르트', '케피르', '유성분', '유음료', '가공유', '살균유', '멸균유', '농축유', '유분말', '유칼슘', '젖당', '양젖', '커드', '조제유', '커스터드', 'curd', 'custard', 'dairy', 'kefir', 'cream', 'yogurt', 'yoghurt', 'milk', 'whey', 'lactose'],
     explanation: '우유 성분은 인슐린과 IGF-1을 높여 피지 분비를 늘릴 수 있습니다.',
   },
   {
     id: 'DAIRY_PROTEIN', axis: 'dairy', tier: 'MEDIUM', base: 18,
-    terms: ['카제인나트륨', '카제인', '산카제인', '유청단백', '농축유청단백', '분리유청단백', 'wpc', 'wpi', '락토알부민', '락토글로불린', '우유단백', '유단백', '카세인', '락토페린', '카제이네이트', '카세이네이트', '락트알부민', '까제인', 'mpc', 'lactalbumin', 'lactoferrin', 'casein'],
+    terms: ['카제인나트륨', '카제인', '산카제인', '유청단백', '농축유청단백', '분리유청단백', 'wpc', 'wpi', '락토알부민', '락토글로불린', '우유단백', '유단백', '카세인', '락토페린', '카제이네이트', '카세이네이트', '락트알부민', '까제인', 'mpc', 'wph', 'lactalbumin', 'lactoferrin', 'lactoglobulin', 'casein'],
     explanation: '우유에서 분리한 단백질로, 우유라는 말이 없어도 유제품입니다.',
   },
   {
     id: 'TRACE_DAIRY', axis: 'dairy', tier: 'LOW', base: 10,
-    terms: ['버터', '무염버터', '가공버터', '버터오일', '기버터', '치즈', '치즈분말', '체다치즈', '체다', '파마산', '모짜렐라', '유지방', '모차렐라', '고다', '리코타', '크림', '마스카포네', '고르곤졸라', '까망베르', '카망베르', '파르메산', '모짤렐라', '페타', '에멘탈', '그라나파다노', '페코리노', '커티지', 'ricotta', 'gouda', 'brie', 'mozzarella', 'parmesan', 'cheddar', 'ghee', 'butter', 'cheese'],
+    terms: ['버터', '무염버터', '가공버터', '버터오일', '기버터', '치즈', '치즈분말', '체다치즈', '체다', '파마산', '모짜렐라', '유지방', '모차렐라', '고다', '리코타', '크림', '마스카포네', '고르곤졸라', '까망베르', '카망베르', '파르메산', '모짤렐라', '페타', '에멘탈', '그라나파다노', '페코리노', '커티지', '할루미', 'feta', 'mascarpone', 'ricotta', 'gouda', 'brie', 'mozzarella', 'parmesan', 'cheddar', 'ghee', 'butter', 'cheese'],
     explanation: '우유 지방을 농축한 원료로, 소량의 유단백이 남아 있을 수 있습니다.',
   },
 ];
@@ -97,7 +97,7 @@ const AFTER_WORD = '(?![가-힣])|(?=(?:을|를|이|가|은|는|와|과|의|및|
 // 유제품은 "저지방우 유"처럼 앞말이 붙을 수 있어 앞 경계를 요구하지 않는다.
 // 줄바꿈은 위험 키워드만 이어 붙인다. "땅콩\n버터"를 땅콩버터로 합치면 버터를 놓친다.
 // "밀, 귀리 우유 함유", "아몬드 버터"는 쉼표가 빠진 별개의 원재료일 수 있어 견과·곡물 단어는 붙이지 않는다.
-const DAIRY_TERMS = new Set(DAIRY_GROUPS.flatMap((g) => g.terms));
+export const DAIRY_TERMS = new Set(DAIRY_GROUPS.flatMap((g) => g.terms));
 const AMBIGUOUS_WHEN_SPACED = /^(?:귀리|오트|아몬드|땅콩|피넛|캐슈|라이스|소이|두유|유지방산)/;
 const SPACED_PATTERNS = HANGUL_TOKENS.filter((token) => RISKY_TERMS.has(token) || !AMBIGUOUS_WHEN_SPACED.test(token)).map((token) => {
   const spaced = [...token].join(RISKY_TERMS.has(token) ? '\\s*' : '[ \\t]*');
@@ -109,7 +109,7 @@ const SPACED_ENGLISH = [...DAIRY_TERMS].filter((t) => /^[a-z]{4,}$/.test(t))
 
 /** 1단계: 공백을 정리하고 OCR이 벌려 놓은 원재료 단어를 붙인다. */
 export function normalizeText(text: string): string {
-  let out = text.normalize('NFKC').replace(/\p{Cf}/gu, '').replace(/-\n\s*/g, '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n\s*/g, '\n').trim().toLowerCase();
+  let out = text.normalize('NFKC').replace(/\r\n?/g, '\n').replace(/\p{Cf}|[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, '').replace(/[-\u2010-\u2015][^\S\n]*\n\s*/g, '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n\s*/g, '\n').trim().toLowerCase();
   for (const { token, pattern } of SPACED_ENGLISH) out = out.replace(pattern, token);
   for (const { token, pattern } of SPACED_PATTERNS) out = out.replace(pattern, token);
   return out;
@@ -150,6 +150,8 @@ export function maskSafeTokens(text: string): string {
     return false;
   };
   const safe = findSpans(text, SAFE_TOKENS)
+    // 영어는 쉼표가 빠지면 "soy milk"가 soy와 milk인지 알 수 없어, 앞뒤가 구분 기호일 때만 안전한 단어로 본다.
+    .filter((s) => !s.term.includes(' ') || (/(?:^|[,;:([{/\n·])\s*$/.test(text.slice(Math.max(0, s.start - 3), s.start)) && /^\s*(?:$|[,;:)\]}/\n·.(\d])/.test(text.slice(s.end, s.end + 3))))
     // "대두유단백"은 두유단백이 아니라 대두 + 유단백일 수 있다.
     .filter((s) => !(s.term.startsWith('두유') && s.term.length > 2 && /[가-힣]/.test(text[s.start - 1] ?? '')))
     .filter((s) => !(DAIRY_LOOKING.test(s.term) && COMPOUND.test(text.slice(s.end, s.end + 20))))

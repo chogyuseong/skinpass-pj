@@ -108,7 +108,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
       {result.grade === 'DAIRY_BLOCKED' && (
         <p className="flex items-center gap-2 bg-high px-4 py-3 font-semibold text-white">
           <ShieldAlert size={20} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
-          {result.axes.dairy > 0 ? '유제품 성분이 확인되었습니다' : '우유를 쓰는 시설에서 제조된 상품입니다'}
+          {result.axes.dairy > 0 ? '유제품 성분이 확인되었습니다' : result.dairySuspected ? '유제품일 수 있는 표기가 있습니다' : '우유를 쓰는 시설에서 제조된 상품입니다'}
         </p>
       )}
       {profile.strictDairyFree && result.grade !== 'DAIRY_BLOCKED' && (

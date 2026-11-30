@@ -51,6 +51,8 @@ export interface SkinLoadResult {
   synergyPenalty: number;
   synergyLabel: string | null;
   hasCrossContaminationDairy: boolean;
+  /** 확인되지는 않았지만 유제품일 수 있는 표기. 차단 모드에서만 쓴다. */
+  dairySuspected: boolean;
   matches: TriggerMatch[];
   mitigationTips: string[];
   personalWarning: string | null;

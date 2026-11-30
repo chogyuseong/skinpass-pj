@@ -1,5 +1,6 @@
 import { FRANCHISE_MENUS, PRODUCTS } from '../../shared/data/seedData.ts';
 import { normalizeBarcode } from '../../shared/engine/barcode.ts';
+import { newerProduct } from '../../shared/engine/productAnalysis.ts';
 import { matchProducts } from '../../shared/engine/search.ts';
 import { z } from 'zod';
 import { extractedFoodSchema, productSchema, type ExtractedFoodPayload, type FranchiseMenu, type Product, type SkinProfile } from '../../shared/types/domain.ts';
@@ -31,12 +32,15 @@ export interface ProductHit { product: Product; alternatives: Product[] }
 
 export const localAlternatives = (product: Product) => PRODUCTS.filter((p) => product.cleanAlternativeIds.includes(p.id));
 
+/** 서버 정보가 앱에 내장된 정보보다 오래됐으면 내장 정보를 쓴다. */
+export const reconcile = (p: Product): Product => newerProduct(p, PRODUCTS.find((x) => x.id === p.id));
+
 const hitSchema = z.object({ product: productSchema, alternatives: z.array(productSchema) });
 
 async function requestHit(path: string): Promise<ProductHit> {
   const parsed = hitSchema.safeParse(await request<unknown>(path, { cache: 'no-store' }));
   if (!parsed.success) throw new ApiError(502, '잠시 후 다시 시도해 주세요.');
-  return parsed.data;
+  return { product: reconcile(parsed.data.product), alternatives: parsed.data.alternatives.map(reconcile) };
 }
 
 /** 서버의 최신 상품 정보. 확인할 수 없으면 null. */
@@ -63,7 +67,8 @@ export const requestProduct = (barcode: string) =>
 
 export async function searchProducts(query: string): Promise<Product[]> {
   try {
-    return (await request<{ products: Product[] }>(`/api/products/search?q=${encodeURIComponent(query)}`)).products;
+    const body = await request<unknown>(`/api/products/search?q=${encodeURIComponent(query)}`);
+    return z.object({ products: z.array(productSchema) }).parse(body).products.map(reconcile);
   } catch {
     return matchProducts(PRODUCTS, query);
   }
@@ -83,5 +88,5 @@ export async function scanLabel(image: { imageBase64: string; mimeType: string }
     { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...image, profile }) },
     12_000,
   );
-  return { extracted: extractedFoodSchema.parse(body.extracted), alternatives: body.alternatives };
+  return { extracted: extractedFoodSchema.parse(body.extracted), alternatives: z.array(productSchema).parse(body.alternatives).map(reconcile) };
 }

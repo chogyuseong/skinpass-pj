@@ -1,6 +1,12 @@
 import { expect, describe, it, test, vi } from 'vitest';
 import { collectCandidate, createClient, isEan } from '../scripts/foodsafety/client.ts';
 import { buildUpdateSql, type ReviewItem } from '../scripts/foodsafety/review.ts';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { appendItem } from '../scripts/foodsafety/pending.ts';
+import { buildSeedSql } from '../scripts/seedSql.ts';
 import { PRODUCTS } from '../src/shared/data/seedData.ts';
 
 const body = (svc: string, row: object[], code = 'INFO-000') => Response.json({ [svc]: { total_count: String(row.length), row, RESULT: { CODE: code, MSG: '' } } });
@@ -58,6 +64,52 @@ describe('수집', () => {
   test.each([['8801037006391', true], ['8801037006392', false], ['96385074', true], ['1/../2', false]])('바코드 %s -> %s', (code, ok) => expect(isEan(code)).toBe(ok));
 });
 
+it('결과가 한 번에 받는 수보다 많으면 일부만 쓰지 않고 멈춘다', async () => {
+  const { api } = client(Response.json({ C005: { total_count: '21', row: [barcodeRow], RESULT: { CODE: 'INFO-000' } } }));
+  await expect(collectCandidate(api, '8801037006391')).rejects.toThrow('많');
+});
+
+describe('저장과 적용 순서', () => {
+  it('수집 중에 사람이 고친 내용을 지우지 않는다', () => {
+    const file = join(mkdtempSync(join(tmpdir(), 'collect-')), 'pending.json');
+    const base = { name: 'a', brand: '', category: '', registeredIngredients: '', registeredChangedOn: '', warnings: [], labelIngredients: '', allergyStatement: '', crossContaminationText: '', sugarG: null, transFatG: null, carbsG: null, fiberG: null, milkOnLabel: null, reviewedOn: null, confirmDairyRemoved: false };
+    expect(appendItem(file, { ...base, barcode: '1' })).toBe(true);
+    writeFileSync(file, JSON.stringify([{ ...base, barcode: '1', allergyStatement: '우유 함유' }]));
+    expect(appendItem(file, { ...base, barcode: '2' })).toBe(true);
+    expect(appendItem(file, { ...base, barcode: '1' })).toBe(false);
+    expect(JSON.parse(readFileSync(file, 'utf8')).map((i: ReviewItem) => i.allergyStatement)).toEqual(['우유 함유', '']);
+  });
+  const db = () => { const d = new DatabaseSync(':memory:'); d.exec(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8')); d.exec(buildSeedSql()); return d; };
+  const allergy = (d: DatabaseSync, code: string) => d.prepare('SELECT allergy_statement a FROM products WHERE barcode = ?').get(code)?.a;
+  const review = (patch: Partial<ReviewItem>): ReviewItem => ({ barcode: '8801121768440', name: '매일두유', brand: '', category: '', registeredIngredients: '', registeredChangedOn: '', warnings: [], labelIngredients: '두유', allergyStatement: '우유 함유', crossContaminationText: '', sugarG: null, transFatG: null, carbsG: null, fiberG: null, milkOnLabel: true, reviewedOn: '2026-12-01', confirmDairyRemoved: false, ...patch });
+  it('시드를 다시 적용해도 검수 결과를 되돌리지 않는다', () => {
+    const d = db();
+    d.exec(buildUpdateSql([review({})], PRODUCTS, '2026-12-31').sql);
+    d.exec(buildSeedSql());
+    expect(allergy(d, '8801121768440')).toBe('우유 함유');
+    const same = db();
+    same.exec("UPDATE products SET allergy_statement='우유 함유' WHERE barcode='8801121768440'");
+    same.exec(buildSeedSql());
+    expect(allergy(same, '8801121768440')).toBe('우유 함유');
+  });
+  it('오래된 검수가 새 검수를 덮지 않는다', () => {
+    const d = db();
+    const make = (patch: Partial<ReviewItem>) => buildUpdateSql([review({ barcode: '8801000000005', ...patch })], PRODUCTS, '2026-12-31').sql;
+    d.exec(make({ reviewedOn: '2026-12-20' }));
+    d.exec(make({ reviewedOn: '2026-12-05', allergyStatement: '', milkOnLabel: false }));
+    expect(allergy(d, '8801000000005')).toBe('우유 함유');
+  });
+  it('같은 날 검수는 유제품이 있는 쪽을 지우지 않는다', () => {
+    const d = db();
+    const make = (patch: Partial<ReviewItem>) => buildUpdateSql([review({ barcode: '8801000000005', ...patch })], PRODUCTS, '2026-12-31').sql;
+    d.exec(make({}));
+    d.exec(make({ allergyStatement: '', milkOnLabel: false }));
+    expect(allergy(d, '8801000000005')).toBe('우유 함유');
+    d.exec(make({ allergyStatement: '', milkOnLabel: false, confirmDairyRemoved: true }));
+    expect(allergy(d, '8801000000005')).toBe('');
+  });
+});
+
 describe('검수 후 SQL', () => {
   const item = (patch: Partial<ReviewItem> = {}): ReviewItem => ({
     barcode: '8801000000005', name: "O'상품", brand: '회사', category: 'snack', registeredIngredients: '감자, 소금', registeredChangedOn: '20260101', warnings: [],
@@ -65,7 +117,7 @@ describe('검수 후 SQL', () => {
     milkOnLabel: false, reviewedOn: '2026-12-01', confirmDairyRemoved: false, ...patch,
   });
   it('검수한 상품만 SQL로 만들고 따옴표를 처리한다', () => {
-    const { sql, errors, skipped } = buildUpdateSql([item(), item({ barcode: '8801037006391', reviewedOn: null })], PRODUCTS);
+    const { sql, errors, skipped } = buildUpdateSql([item(), item({ barcode: '8801037006391', reviewedOn: null })], PRODUCTS, '2026-12-31');
     expect(errors).toEqual([]);
     expect(skipped).toEqual(['8801037006391']);
     expect(sql).toContain("'O''상품'");
@@ -79,24 +131,28 @@ describe('검수 후 SQL', () => {
     ['우유 없음인데 라벨 원재료에 유제품', { labelIngredients: '감자, 탈지분유' }, '유제품'],
     ['우유 없음인데 신고 원재료에 유제품', { registeredIngredients: '감자, 유청' }, '신고'],
     ['우유 없음인데 알레르기 표시에 우유', { allergyStatement: '우유 함유' }, '유제품'],
+    ['미래 날짜', { reviewedOn: '2099-01-01' }, '미래'],
+    ['빈 자리 표시', { labelIngredients: '확인 필요' }, '원재료'],
+    ['제목만', { labelIngredients: '원재료명:' }, '원재료'],
+    ['의심 표기', { labelIngredients: '감자, 우 유맛분말' }, '유제품'],
     ['잘못된 날짜', { reviewedOn: '2026-13-40' }, '날짜'],
     ['잘못된 바코드', { barcode: '8801037006392' }, '바코드'],
     ['음수 영양', { sugarG: -1 }, '영양'],
   ])('%s이면 거절한다', (_, patch, reason) => {
-    const { sql, errors } = buildUpdateSql([item(patch)], PRODUCTS);
+    const { sql, errors } = buildUpdateSql([item(patch)], PRODUCTS, '2026-12-31');
     expect(sql).toBe('');
     expect(errors.join()).toContain(reason);
   });
   it('유제품이던 상품이 유제품 없음으로 바뀌면 별도 확인을 요구한다', () => {
     const change = { barcode: '8801069171067', name: '초코에몽', registeredIngredients: '두유', labelIngredients: '두유, 설탕' };
-    expect(buildUpdateSql([item(change)], PRODUCTS).errors.join()).toContain('confirmDairyRemoved');
-    const ok = buildUpdateSql([item({ ...change, confirmDairyRemoved: true })], PRODUCTS);
+    expect(buildUpdateSql([item(change)], PRODUCTS, '2026-12-31').errors.join()).toContain('confirmDairyRemoved');
+    const ok = buildUpdateSql([item({ ...change, confirmDairyRemoved: true })], PRODUCTS, '2026-12-31');
     expect(ok.errors).toEqual([]);
     expect(ok.sql).toContain("'p-choco-emong'");
   });
   it('하나라도 오류가 있으면 전체를 만들지 않는다', () =>
-    expect(buildUpdateSql([item(), item({ barcode: '8801019610905', milkOnLabel: null })], PRODUCTS).sql).toBe(''));
+    expect(buildUpdateSql([item(), item({ barcode: '8801019610905', milkOnLabel: null })], PRODUCTS, '2026-12-31').sql).toBe(''));
   it('앱에 내장된 날짜보다 오래된 검수일은 거절한다', () =>
-    expect(buildUpdateSql([item({ barcode: '8801069171067', milkOnLabel: true, labelIngredients: '원유', reviewedOn: '2020-01-01' })], PRODUCTS).errors.join()).toContain('오래된'));
-  it('중복 바코드를 거절한다', () => expect(buildUpdateSql([item(), item()], PRODUCTS).errors.join()).toContain('중복'));
+    expect(buildUpdateSql([item({ barcode: '8801069171067', milkOnLabel: true, labelIngredients: '원유', reviewedOn: '2020-01-01' })], PRODUCTS, '2026-12-31').errors.join()).toContain('오래된'));
+  it('중복 바코드를 거절한다', () => expect(buildUpdateSql([item(), item()], PRODUCTS, '2026-12-31').errors.join()).toContain('중복'));
 });

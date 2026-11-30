@@ -13,7 +13,7 @@ let port: number;
 const item = (patch: Partial<ReviewItem> = {}): ReviewItem => ({
   barcode: '8801000000005', name: '상품', brand: '회사', category: 'snack', registeredIngredients: '', registeredChangedOn: '', warnings: [],
   labelIngredients: '감자, 소금', allergyStatement: '', crossContaminationText: '', sugarG: null, transFatG: null, carbsG: null, fiberG: null,
-  milkOnLabel: false, reviewedOn: '2026-12-01', confirmDairyRemoved: false, ...patch,
+  milkOnLabel: false, reviewedOn: '2026-11-30', confirmDairyRemoved: false, ...patch,
 });
 beforeEach(async () => {
   file = join(mkdtempSync(join(tmpdir(), 'review-')), 'pending.json');

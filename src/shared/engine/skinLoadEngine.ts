@@ -3,7 +3,7 @@ import {
   type SkinProfile, type SkinType, type TriggerMatch, type VerdictGrade,
 } from '../types/domain.ts';
 import {
-  CARB_GROUPS, DAIRY_GROUPS, FAT_GROUPS, SUGAR_GROUPS, findTerms, maskSafeTokens, normalizeText, type KeywordGroup,
+  CARB_GROUPS, DAIRY_GROUPS, DAIRY_TERMS, FAT_GROUPS, SUGAR_GROUPS, findTerms, maskSafeTokens, normalizeText, type KeywordGroup,
 } from './dairyTaxonomy.ts';
 
 export const AXIS_LIMITS: AxisScores = { dairy: 35, sugar: 35, carb: 20, fat: 20 };
@@ -48,7 +48,9 @@ const DECLARATION = new RegExp(
 const SUBJECT = '(?:이|본|해당)\\s*(?:제품|상품)은';
 const SUBJECT_PATTERN = new RegExp(SUBJECT);
 const MILK = /우유|유제품|milk/;
-const MILK_NEGATED = /(?:우유|유제품)\s*(?:미함유|불포함|무첨가|없음)|\bmilk[- ]free\b|\bno milk\b/g;
+const MILK_NEGATED = /(?:우유|유제품)[ \t]*(?:미함유|불포함|무첨가|없음)(?=[ \t]*(?:$|[,.)\]]))|^[ \t]*(?:milk[- ]free|no milk)[ \t]*$/gm;
+// 제목만 읽힌 라벨을 판정 근거로 보지 않는다.
+const HEADINGS = /원재료명?(?:\s*및\s*함량)?|알(?:레르기|러지|레르겐)\s*(?:유발)?\s*(?:물질|성분|표시|정보)?|영양\s*(?:성분|정보)|ingredients|allergens?/gi;
 const hasLetters = (text: string) => /[가-힣a-z]/i.test(text);
 
 const lastMatchEnd = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].reduce((_, m) => m.index + m[0].length, 0);
@@ -57,17 +59,22 @@ const lastMatchEnd = (text: string, pattern: RegExp) => [...text.matchAll(patter
  * "우유 및 땅콩을 사용한 제품과" + (같은 제조시설) 형태만 안내문으로 인정한다.
  * 이 문법에 맞지 않는 글은 원재료나 함유 표시일 수 있어 남긴다. 놓치는 것보다 과잉 경고가 안전하다.
  */
-const NOTICE_OBJECT = new RegExp(
-  `${ITEM}(?:\\s*(?:및|또는|와|과|·|/)\\s*${ITEM}){0,20}\\s*(?:[\\d.]+\\s*%)?\\s*(?:등)?(?:을|를|이|가|의|와|과)?` +
-    '\\s*(?:(?:원료로\\s*)?(?:사용|이용|취급|함유|포함|제조|생산)?(?:한|하는|된)?)?' +
-    '\\s*(?:다른\\s*)?(?:제품|식품|상품|원료|품목)?(?:들)?\\s*(?:과|와|을|를)?\\s*(?:함께)?\\s*$',
+const OBJECT_ITEMS = `${ITEM}(?:\\s*(?:및|또는|와|과|·|/)\\s*${ITEM}){0,20}\\s*(?:[\\d.]+\\s*%)?\\s*(?:등)?`;
+const FACILITY_OBJECT = new RegExp(
+  `${OBJECT_ITEMS}(?:\\s*(?:와|과)|(?:을|를|이|가|의)?\\s*(?:(?:원료로\\s*)?(?:사용|이용|취급|함유|포함|제조|생산)?(?:한|하는|된)?)?` +
+    '\\s*(?:다른\\s*)?(?:제품|식품|상품|원료|품목)(?:들)?\\s*(?:과|와))\\s*(?:함께)?\\s*$',
 );
-const ONLY_ALLERGENS = new RegExp(`^\\s*(?:${ALLERGEN}\\s*,\\s*)*$`);
+const MIXED_OBJECT = new RegExp(`${OBJECT_ITEMS}(?:이|가|의)?\\s*$`);
+
+/** 교차오염 안내를 찾는 범위. 원재료 배열을 이어 붙인 글에서는 앞 항목을 안내문으로 삼키지 않는다. */
+type Scope = 'text' | 'joinedArray' | 'crossField';
+const leadingList = (word: string) => new RegExp(`^\\s*(?:${word}\\s*,\\s*)*$`);
+const LEADING_LIST: Record<Scope, RegExp | null> = { text: leadingList(ALLERGEN), joinedArray: null, crossField: leadingList(ITEM) };
 const SUBJECT_THEN_ALLERGENS = new RegExp(`${SUBJECT}\\s*(?:${ALLERGEN}\\s*,\\s*)*$`);
 
 const NOTICE_WINDOW = 200;
 
-function noticeStart(before: string): number {
+function noticeStart(before: string, core: string, scope: Scope): number {
   const floor = Math.max(
     lastMatchEnd(before, /\n|[。;]|\.(?!\d)/g),
     lastMatchEnd(before, new RegExp(`${DECLARED}\\s*,?`, 'g')),
@@ -75,17 +82,17 @@ function noticeStart(before: string): number {
   const segment = before.slice(floor);
   // 안내 구절은 짧다. 끝부분만 보아 긴 원재료 목록에서도 빠르게 끝난다.
   const tailStart = Math.max(0, segment.length - NOTICE_WINDOW);
-  const object = NOTICE_OBJECT.exec(segment.slice(tailStart));
+  const object = (/^혼/.test(core) ? MIXED_OBJECT : FACILITY_OBJECT).exec(segment.slice(tailStart));
   if (!object) return before.length;
   const objectIndex = tailStart + object.index;
   const head = segment.slice(0, objectIndex);
-  if (ONLY_ALLERGENS.test(head)) return floor;
+  if (LEADING_LIST[scope]?.test(head)) return floor;
   const subject = SUBJECT_THEN_ALLERGENS.exec(head);
   return floor + (subject ? subject.index : objectIndex);
 }
 
 /** 2단계: 교차오염 안내만 앞뒤 경계를 정해 잘라내고 나머지 글은 남긴다. */
-export function isolateCrossContamination(text: string): { clean: string; cross: string } {
+export function isolateCrossContamination(text: string, scope: Scope = 'text'): { clean: string; cross: string } {
   // 줄바꿈으로 나뉜 안내문은 "이 제품은"으로 시작했을 때만 이어 붙인다. 아니면 앞줄은 원재료 목록일 수 있다.
   const joined = text
     .replace(/(조개류|알류|난류|아황산류|갑각류)\s*\(([^()\n]{0,60})\)/g, (whole, name: string, inner: string) => (findTerms(inner, DAIRY_GROUPS).length > 0 ? whole : name))
@@ -95,7 +102,7 @@ export function isolateCrossContamination(text: string): { clean: string; cross:
   let cursor = 0;
   for (const m of joined.matchAll(NOTICE)) {
     const before = joined.slice(cursor, m.index);
-    const start = cursor + noticeStart(before);
+    const start = cursor + noticeStart(before, m[0], scope);
     clean += `${joined.slice(cursor, start)}\n`;
     cursor = m.index + m[0].length;
     cross.push(joined.slice(start, cursor));
@@ -104,21 +111,37 @@ export function isolateCrossContamination(text: string): { clean: string; cross:
 }
 
 /** OCR이 안내 문장을 쉼표로 쪼개 배열에 넣은 경우까지 분리한다. */
-function isolateFromIngredients(items: string[]): { kept: string[]; cross: string } {
+function isolateFromIngredients(items: string[]): { kept: string[]; cross: string; texts: string[] } {
   // 앞 항목에서 시작된 안내문이 없으면, 한 항목 안에서 끝나는 안내문은 그 항목만 보고 판단한다.
   const cross: string[] = [];
+  // 항목으로 나누기 전의 글. 줄바꿈에서 쪼개진 단어를 안전망이 볼 수 있게 남긴다.
+  const texts: string[] = [];
   let subjectSeen = false;
-  const rest = items.filter((item) => {
+  const rest = items.flatMap((item) => {
     const alone = isolateCrossContamination(item);
-    if (!subjectSeen && alone.cross && !hasLetters(alone.clean)) {
+    if (!subjectSeen && alone.cross) {
       cross.push(alone.cross);
-      return false;
+      texts.push(alone.clean);
+      return splitIngredients(alone.clean).filter(hasLetters);
     }
     subjectSeen ||= SUBJECT_PATTERN.test(item);
-    return true;
+    return [item];
   });
-  const joined = isolateCrossContamination(rest.join(', '));
-  return { kept: joined.cross ? splitIngredients(joined.clean) : rest, cross: [...cross, joined.cross].join('\n') };
+  const joined = isolateCrossContamination(rest.join(', '), 'joinedArray');
+  return { kept: joined.cross ? splitIngredients(joined.clean) : rest, cross: [...cross, joined.cross].join('\n'), texts: [...texts, joined.clean] };
+}
+
+const compact = (text: string) => text.replace(/[\s\-\u2010-\u2015]+/g, '');
+
+/**
+ * 차단 모드의 이중 안전망. 본 분석과 별개로 글자를 모두 붙여 유제품 표기를 다시 찾는다.
+ * 점수에는 쓰지 않으며, 우연히 이어진 글자를 의심할 수 있지만 이 모드에서는 놓치는 것보다 안전하다.
+ */
+function suspectDairy(texts: readonly string[], items: readonly string[]): boolean {
+  const suspicious = (text: string) => findTerms(compact(maskSafeTokens(text).replace(MILK_NEGATED, '')), DAIRY_GROUPS).length > 0;
+  if (texts.some(suspicious) || items.some(suspicious)) return true;
+  // 배열에서 둘 이상으로 쪼개진 단어. "현미유, 당근"이 유당으로 보이지 않도록 전체가 단어와 같을 때만 본다.
+  return items.some((_, i) => [2, 3, 4].some((n) => i + n <= items.length && DAIRY_TERMS.has(compact(items.slice(i, i + n).join('')))));
 }
 
 /** 괄호 안의 쉼표는 하위 원재료이므로 나누지 않는다. */
@@ -266,8 +289,8 @@ export function analyzeFoodSkinLoad(
   const allergy = isolateCrossContamination(normalizeText(payload.allergyStatement));
 
   // 원재료 문장에 섞인 "밀, 우유 함유"는 원재료가 아니라 알레르기 표시로 다룬다.
-  const crossField = isolateCrossContamination(normalizeText(payload.crossContaminationText));
-  const allergyLists: string[] = [maskSafeTokens(allergy.clean)];
+  const crossField = isolateCrossContamination(normalizeText(payload.crossContaminationText), 'crossField');
+  const allergyLists: string[] = [maskSafeTokens(allergy.clean).replace(MILK_NEGATED, '')];
   const withoutDeclarations = (text: string) =>
     maskSafeTokens(text)
       .replace(MILK_NEGATED, '')
@@ -276,7 +299,7 @@ export function analyzeFoodSkinLoad(
         return '\n';
       });
   // 함유 표시가 교차오염 칸에 잘못 들어온 경우, 안내문을 뺀 나머지를 모두 함유 표시로 본다.
-  if (/함유|포함|원재료|contains/.test(crossField.clean)) allergyLists.push(maskSafeTokens(crossField.clean));
+  if (/함유|포함|원재료|contains/.test(crossField.clean)) allergyLists.push(maskSafeTokens(crossField.clean).replace(MILK_NEGATED, ''));
   const rawText = withoutDeclarations(raw.clean);
   const listedText = listed.kept.map(withoutDeclarations).filter(hasLetters);
   const ingredients = listedText.length > 0 ? listedText : splitIngredients(rawText).filter(hasLetters);
@@ -287,14 +310,15 @@ export function analyzeFoodSkinLoad(
     transFat: readGrams(payload.nutrition.transFatGrams),
     fiber: readGrams(payload.nutrition.fiberGrams),
   };
-  const allergyText = allergyLists.join('\n').replace(MILK_NEGATED, '');
-  const hasIngredientEvidence = ingredients.length > 0 || allergyLists.some(hasLetters);
+  const allergyText = allergyLists.join('\n');
+  const hasIngredientEvidence = [...ingredients, ...allergyLists].some((t) => hasLetters(t.replace(HEADINGS, '')));
   const hasNutritionEvidence = nutrition.sugar !== null || nutrition.transFat !== null;
   // 유제품 차단 모드는 원재료나 알레르기 표시 없이 안전하다고 판단할 수 없다.
   if (!payload.isFoodLabel || (!hasIngredientEvidence && (profile.strictDairyFree || !hasNutritionEvidence))) {
     throw new InsufficientLabelDataError();
   }
 
+  const dairySuspected = suspectDairy([raw.clean, allergy.clean, crossField.clean, ...listed.texts], listed.kept);
   const crossText = [crossField.cross, crossRemainder, raw.cross, listed.cross, allergy.cross].join('\n');
   const crossMasked = maskSafeTokens(crossText.replace(MILK_NEGATED, ''));
   const hasCrossContaminationDairy = findTerms(crossMasked, DAIRY_GROUPS).length > 0;
@@ -309,7 +333,7 @@ export function analyzeFoodSkinLoad(
   const synergyPenalty = synergyFor(axes);
   const totalScore = Math.min(100, axes.dairy + axes.sugar + axes.carb + axes.fat + synergyPenalty);
   const blocked =
-    profile.strictDairyFree && (axes.dairy > 0 || (profile.strictCrossContamination && hasCrossContaminationDairy));
+    profile.strictDairyFree && (axes.dairy > 0 || dairySuspected || (profile.strictCrossContamination && hasCrossContaminationDairy));
 
   return {
     totalScore,
@@ -318,6 +342,7 @@ export function analyzeFoodSkinLoad(
     synergyPenalty,
     synergyLabel: synergyPenalty > 0 ? SYNERGY_LABEL : null,
     hasCrossContaminationDairy,
+    dairySuspected,
     matches: [...dairy.matches, ...sugar.matches, ...carb.matches, ...fat.matches],
     mitigationTips: buildTips(axes, profile.skinType),
     personalWarning: personalTrigger && axes[personalTrigger.axis] >= 10 ? personalTrigger.message : null,

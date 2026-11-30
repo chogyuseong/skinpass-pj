@@ -10,6 +10,7 @@ import { fetchMenus, searchProducts } from '../../lib/api.ts';
 import { menuGrade, needsDairyCheck } from '../../lib/menu.ts';
 import { useSkinPassStore, type TabKey } from '../../store/useSkinPassStore.ts';
 import { ResultPill, ScorePill } from '../ui/ScorePill.tsx';
+import { Toast } from '../ui/Toast.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 
 const TABS = [
@@ -18,30 +19,6 @@ const TABS = [
   { key: 'log', label: '피부 로그', Icon: NotebookPen },
   { key: 'profile', label: '프로필', Icon: User },
 ] as const satisfies readonly { key: TabKey; label: string; Icon: unknown }[];
-
-function Toast() {
-  const toast = useSkinPassStore((s) => s.toast);
-  const dismiss = useSkinPassStore((s) => s.dismissToast);
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(dismiss, 5000);
-    return () => clearTimeout(timer);
-  }, [toast, dismiss]);
-  return (
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 mx-auto max-w-[480px] px-4">
-      {toast && (
-        <div className="pointer-events-auto flex items-center justify-between bg-ink pl-4 text-sm text-white">
-          <span className="py-3">{toast.message}</span>
-          {toast.undo && (
-            <button type="button" className="min-h-11 px-4 font-semibold underline underline-offset-4" onClick={() => { toast.undo?.(); dismiss(); }}>
-              되돌리기
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
 
 function QuickSearch({ onClose, onProduct }: { onClose: () => void; onProduct: (p: Product) => void }) {
   const [query, setQuery] = useState('');

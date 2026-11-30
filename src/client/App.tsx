@@ -53,7 +53,7 @@ export function App() {
       } else if (usable && changed) {
         const { profile, showToast } = useSkinPassStore.getState();
         const blocked = (p: Product) => tryAnalyzeProduct(p, profile)?.grade === 'DAIRY_BLOCKED';
-        if (blocked(usable.product) && !blocked(product)) showToast(`${product.name}: 최신 정보에서 유제품이 확인되었습니다`);
+        if (blocked(usable.product) && !blocked(product)) showToast(`${product.name}: 최신 정보에서 유제품이 확인되었습니다`, undefined, true);
       }
     });
   }, [addRecent, inspect]);

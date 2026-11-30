@@ -5,7 +5,7 @@ import { DEFAULT_PROFILE, skinProfileSchema, type AxisScores, type ConsumptionLo
 import { dayKey } from '../lib/format.ts';
 
 export type TabKey = 'scan' | 'dining' | 'log' | 'profile';
-export interface Toast { id: number; message: string; undo?: () => void }
+export interface Toast { id: number; message: string; undo?: () => void; important?: boolean }
 
 interface State {
   profile: SkinProfile;
@@ -22,7 +22,7 @@ interface State {
   removeLog(id: string): void;
   checkIn(status: SkinStatus): void;
   addRecent(productId: string): void;
-  showToast(message: string, undo?: () => void): void;
+  showToast(message: string, undo?: () => void, important?: boolean): void;
   dismissToast(): void;
   importSaved(merge: (current: Saved) => Saved): void;
   resetAll(): void;
@@ -148,7 +148,7 @@ export const useSkinPassStore = create<State>()(
         set((s) => ({ checkins: [...s.checkins.filter((c) => dayKey(c.checkedAt) !== dayKey(now)), entry] }));
       },
       addRecent: (id) => { pullOtherTab(); set((s) => ({ recentProductIds: [id, ...s.recentProductIds.filter((r) => r !== id)].slice(0, 8) })); },
-      showToast: (message, undo) => set({ toast: { id: counter++, message, ...(undo ? { undo } : {}) } }),
+      showToast: (message, undo, important = false) => set({ toast: { id: counter++, message, important, ...(undo ? { undo } : {}) } }),
       dismissToast: () => set({ toast: null }),
       importSaved: (merge) => {
         pullOtherTab();

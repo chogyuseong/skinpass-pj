@@ -1,0 +1,33 @@
+import { useEffect } from 'react';
+import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
+
+/** 모달 창은 바깥 화면을 가리므로, 중요한 알림은 열린 창 안에서도 보여준다. */
+export function ImportantNotice() {
+  const toast = useSkinPassStore((s) => s.toast);
+  if (!toast?.important) return null;
+  return <p role="alert" className="sticky top-0 z-10 bg-high px-4 py-3 text-sm font-semibold text-white">{toast.message}</p>;
+}
+
+export function Toast() {
+  const toast = useSkinPassStore((s) => s.toast);
+  const dismiss = useSkinPassStore((s) => s.dismissToast);
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(dismiss, toast.important ? 20_000 : 5000);
+    return () => clearTimeout(timer);
+  }, [toast, dismiss]);
+  return (
+    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(72px+env(safe-area-inset-bottom))] z-20 mx-auto max-w-[480px] px-4">
+      {toast && (
+        <div className="pointer-events-auto flex items-center justify-between bg-ink pl-4 text-sm text-white">
+          <span className="py-3">{toast.message}</span>
+          {toast.undo && (
+            <button type="button" className="min-h-11 px-4 font-semibold underline underline-offset-4" onClick={() => { toast.undo?.(); dismiss(); }}>
+              되돌리기
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

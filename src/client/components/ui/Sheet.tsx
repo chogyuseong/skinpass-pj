@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { ImportantNotice } from './Toast.tsx';
 
 /** 네이티브 dialog: ESC 닫기, 포커스 가두기, 배경 비활성화를 브라우저가 처리한다. */
 export function Sheet({ label, top = false, onClose, children }: { label: string; top?: boolean; onClose: () => void; children: ReactNode }) {
@@ -20,6 +21,7 @@ export function Sheet({ label, top = false, onClose, children }: { label: string
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
+      <ImportantNotice />
       {children}
     </dialog>
   );

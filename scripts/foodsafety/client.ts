@@ -6,6 +6,7 @@ import type { ReviewItem } from './review.ts';
 export { isEan };
 
 const BASE = 'https://openapi.foodsafetykorea.go.kr/api';
+const PAGE = 20;
 const barcodeRow = z.object({
   BAR_CD: z.string(), PRDLST_NM: z.string(), BSSH_NM: z.string(), PRDLST_DCNM: z.string(), PRDLST_REPORT_NO: z.string(),
   END_DT: z.string().default(''), CLSBIZ_DT: z.string().default(''),
@@ -19,15 +20,16 @@ export function createClient(apiKey: string, fetcher: typeof fetch = fetch): Cli
   return async (service, filter, row) => {
     let body: unknown;
     try {
-      const response = await fetcher(`${BASE}/${encodeURIComponent(apiKey)}/${service}/json/1/20/${filter}`, { signal: AbortSignal.timeout(20_000) });
+      const response = await fetcher(`${BASE}/${encodeURIComponent(apiKey)}/${service}/json/1/${PAGE}/${filter}`, { signal: AbortSignal.timeout(20_000) });
       if (!response.ok) throw new Error();
       body = await response.json();
     } catch {
       throw new Error(`식품안전나라 ${service} 응답을 읽지 못했습니다.`);
     }
-    const envelope = z.object({ RESULT: z.object({ CODE: z.string() }), row: z.array(row).default([]) });
+    const envelope = z.object({ total_count: z.coerce.number().optional(), RESULT: z.object({ CODE: z.string() }), row: z.array(row).default([]) });
     const parsed = envelope.safeParse((body as Record<string, unknown> | null)?.[service]);
     if (!parsed.success) throw new Error(`식품안전나라 ${service} 응답 형식이 다릅니다.`);
+    if (Number(parsed.data.total_count ?? 0) > PAGE) throw new Error(`식품안전나라 ${service} 결과가 너무 많아 일부만 받을 수 있습니다. 직접 확인해 주세요.`);
     const { CODE } = parsed.data.RESULT;
     if (CODE === 'INFO-200') return [];
     if (CODE !== 'INFO-000') throw new Error(`식품안전나라 ${service} 오류 코드 ${CODE}`);

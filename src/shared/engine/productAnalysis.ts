@@ -1,4 +1,4 @@
-import { AXIS_KEYS, type AxisKey, type AxisScores, type ExtractedFoodPayload, type Product, type SkinLoadResult, type SkinProfile } from '../types/domain.ts';
+import { AXIS_KEYS, DEFAULT_PROFILE, type AxisKey, type AxisScores, type ExtractedFoodPayload, type Product, type SkinLoadResult, type SkinProfile } from '../types/domain.ts';
 import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, splitIngredients, type PersonalTrigger } from './skinLoadEngine.ts';
 
 export const toPayload = (p: Product): ExtractedFoodPayload => ({
@@ -23,6 +23,14 @@ export function tryAnalyzeProduct(p: Product, profile: SkinProfile): SkinLoadRes
     if (error instanceof InsufficientLabelDataError) return null;
     throw error;
   }
+}
+
+/** 같은 상품의 두 정보 중 하나를 고른다. 날짜가 새로운 쪽, 같은 날이면 유제품이 있는 쪽이 이긴다. */
+export function newerProduct(server: Product, bundled: Product | undefined): Product {
+  if (!bundled || server.updatedAt > bundled.updatedAt) return server;
+  if (server.updatedAt < bundled.updatedAt) return bundled;
+  const blocked = (p: Product) => tryAnalyzeProduct(p, { ...DEFAULT_PROFILE, strictDairyFree: true, strictCrossContamination: true })?.grade !== 'CLEAN';
+  return blocked(bundled) && !blocked(server) ? bundled : server;
 }
 
 export function dominantAxis(axes: AxisScores): AxisKey {

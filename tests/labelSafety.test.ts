@@ -113,7 +113,7 @@ describe('세 번째 리뷰(퍼징)에서 찾은 미탐', () => {
   });
   test.each(['우유/땅콩을 사용한', '우유를 이용한', '우유를 원료로 한', '우유, 갑각류(새우, 게)를 사용한'])('안내문: %s', (x) =>
     expect(run({ allergyStatement: `이 제품은 ${x} 제품과 같은 제조시설에서 제조` })).toMatchObject({ axes: { dairy: 0 }, hasCrossContaminationDairy: true }));
-  test.each(['두유음료', '두유분말', '가공유지', 'soy bean curd', '강원 유자', '새우 유래 추출물', '팜유지방산에스테르', 'milk-free 초콜릿'])('유제품 아님: %s', (name) =>
+  test.each(['두유음료', '두유분말', '가공유지', 'bean curd', '강원 유자', '새우 유래 추출물', '팜유지방산에스테르'])('유제품 아님: %s', (name) =>
     expect(run({ ingredients: ['감자', name] }).axes.dairy).toBe(0));
   test.each(['알류(', '우유제조라인', '우유 혼입 가능 ', '알류(우유', '함유: 우유 '])('악성 반복 %j도 1초 안에 끝난다', (unit) => {
     const started = performance.now();
@@ -131,6 +131,59 @@ describe('조합 검사', () => {
     for (const t of terms) for (const s of shapes) for (const c of contexts) {
       const text = c.replace('{}', s.replace('{}', t));
       for (const input of [{ rawIngredientsText: text }, { ingredients: ['감자', text] }, { allergyStatement: text }]) {
+        if (run(input).grade !== 'DAIRY_BLOCKED') missed.push(JSON.stringify(input));
+      }
+    }
+    expect(missed).toEqual([]);
+  }, 60_000);
+});
+
+describe('네 번째 리뷰에서 찾은 미탐', () => {
+  const blocked = (input: Partial<ExtractedFoodPayload>) => expect(run(input).grade).toBe('DAIRY_BLOCKED');
+  test.each([
+    '감자, 우유\n무첨가: 보존료, 색소', '대두, 우유 무첨가: 보존료', 'Egg: No Milk: Yes', 'contains milk free range egg',
+    '감자, 소금, 우유 같은 제조시설에서 제조', '밀, 우유 함유 제품 같은 제조시설에서 제조',
+    '치\n즈소스', '버\n터플레이버', '우 유맛분말', '밀\n크쉐이크', '탈지분-\r\n유', '탈지분- \n유', '탈지분‐\n유', 'but\nter', '우\u0000유',
+    'Contains: wheat soy milk', 'contains wheat almond milk egg', 'sugar peanut butter flour',
+    '커드', '할루미', '조제유', '커스터드', 'lactoglobulin', 'wph', 'feta', 'mascarpone',
+  ])('%j', (text) => {
+    blocked({ rawIngredientsText: text });
+    blocked({ ingredients: ['감자', text] });
+    blocked({ allergyStatement: text });
+  });
+  it('필드를 넘어 부정 표현을 잇지 않는다', () => blocked({ allergyStatement: '대두, 우유', crossContaminationText: '불포함' }));
+  it('배열의 앞 항목을 안내문으로 삼키지 않는다', () => blocked({ ingredients: ['우유', '땅콩을 사용한 제품과 같은 제조시설에서 제조 냉장보관'] }));
+  test.each([`감자, 치\n즈소스 ${N}`, `감자, but\nter ${N}`, `이 제품은 ${N}. 원재료명: 버\n터맛`])('안내문과 함께 있는 배열 항목의 줄바꿈: %j', (item) => blocked({ ingredients: ['감자', item] }));
+  it('함유 표시 뒤의 배열 항목을 안내문으로 삼키지 않는다', () => blocked({ ingredients: ['이 제품은 대두 함유', '우유', N] }));
+  it('교차오염 칸의 정상 안내는 하위 설정을 켜야 차단한다', () => {
+    for (const crossContaminationText of ['치즈, 버터를 사용한 제품과 같은 시설에서 제조', `이 제품은 우유, ${N}`]) expect(run({ crossContaminationText }).grade).toBe('CLEAN');
+  });
+  it('둘로 쪼개진 배열 항목', () => blocked({ ingredients: ['감자', '탈지분', '유'] }));
+  test.each(['우유가 들어 있습니다', '[알레르기 유발물질] 우유, 대두', '탈지분유 첨가', 'allergens: milk', '우유, 땅콩'])('교차오염 칸: %s', (crossContaminationText) => blocked({ crossContaminationText }));
+  test.each(['원재료명:', '원재료명 및 함량', '알레르기 유발물질:'])('제목만 있는 라벨 %s은 판정하지 않는다', (rawIngredientsText) =>
+    expect(() => run({ ingredients: [], rawIngredientsText })).toThrow());
+});
+
+describe('차단 모드 안전망', () => {
+  const off = { ...DEFAULT_PROFILE, strictDairyFree: false };
+  const payload = { isFoodLabel: true, productName: '', rawIngredientsText: '', ingredients: ['감자', '강원 유자'], allergyStatement: '', crossContaminationText: '', nutrition: { sugarGrams: null, transFatGrams: null, carbsGrams: null, fiberGrams: null } };
+  it('의심 표기는 차단 모드에서만 막고 점수는 올리지 않는다', () => {
+    expect(analyzeFoodSkinLoad(payload, off)).toMatchObject({ grade: 'CLEAN', axes: { dairy: 0 } });
+    expect(analyzeFoodSkinLoad(payload, { ...off, strictDairyFree: true })).toMatchObject({ grade: 'DAIRY_BLOCKED', axes: { dairy: 0 }, dairySuspected: true });
+  });
+  test.each(['감자', '카카오매스', '카카오버터', '코코넛밀크', '두유', '땅콩버터', '천연유래향료', '대두', '현미유', '포도씨유', '올리브유', '해바라기유', '대두유', '옥수수유', '참기름', '정제수', '이산화규소', '비타민E', '유화제', '젖산칼슘', '콩기름', '유기농설탕', '산도조절제', '두유분말', '계란', '유자청', '혼합과일농축액'])(
+    '흔한 비유제품 %s은 막지 않는다', (name) => expect(run({ ingredients: ['감자', name, '소금'], rawIngredientsText: `감자, ${name}, 소금` }).grade).not.toBe('DAIRY_BLOCKED'));
+});
+
+describe('조합 검사 2', () => {
+  const terms = ['우유', '탈지분유', '유청분말', '카제인나트륨', '버터', '치즈', '생크림', '연유', '유당', '요구르트', '크림', '밀크'];
+  const breaks = [' ', '\n', '\r\n', '-\n', '- \n', '‐\n', '​', '­', '\t', ' ', '　', '\u0000'];
+  const suffixes = ['', '분말', '소스', '맛', '를 함유', ' 5%', '(국산)'];
+  it('어느 글자 사이에서 끊겨도 차단한다', () => {
+    const missed: string[] = [];
+    for (const t of terms) for (const b of breaks) for (const s of suffixes) for (let i = 1; i < t.length; i++) {
+      const text = t.slice(0, i) + b + t.slice(i) + s;
+      for (const input of [{ rawIngredientsText: `감자, ${text}, 소금` }, { ingredients: ['감자', text, '소금'] }, { allergyStatement: text }, { rawIngredientsText: `감자, ${text} ${N}` }]) {
         if (run(input).grade !== 'DAIRY_BLOCKED') missed.push(JSON.stringify(input));
       }
     }

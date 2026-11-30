@@ -21,13 +21,14 @@ export const requests = new Hono<{ Bindings: Env }>()
     if (!c.env.DB) return unavailable();
     const today = new Date().toISOString().slice(0, 10);
     try {
-      await c.env.DB.prepare(
+      const saved = await c.env.DB.prepare(
         `INSERT INTO product_requests (barcode, request_count, first_requested_on, last_requested_on)
          SELECT ?1, 1, ?2, ?2
          WHERE EXISTS (SELECT 1 FROM product_requests WHERE barcode = ?1)
             OR (SELECT count(*) FROM product_requests) < ${MAX_ROWS}
          ON CONFLICT (barcode) DO UPDATE SET request_count = request_count + 1, last_requested_on = ?2`,
       ).bind(barcode, today).run();
+      if (saved.meta.changes === 0) return unavailable();
     } catch (error) {
       if (error instanceof Error && error.message.includes('no such table')) return unavailable();
       throw error;

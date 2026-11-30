@@ -1,10 +1,10 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import { dirname } from 'node:path';
 import { z } from 'zod';
 import { PRODUCTS } from '../../src/shared/data/seedData.ts';
-import { buildUpdateSql, reviewItemSchema, type ReviewItem } from './review.ts';
+import { writePending } from './pending.ts';
+import { buildUpdateSql, reviewItemSchema } from './review.ts';
 
 const MAX_BODY = 100_000;
 const digest = (text: string) => createHash('sha256').update(text).digest();
@@ -28,11 +28,6 @@ export function createReviewServer(file: string, token: string): Server {
   const load = () => {
     const raw = existsSync(file) ? readFileSync(file, 'utf8') : '[]';
     return { items: z.array(reviewItemSchema).parse(JSON.parse(raw)), revision: digest(raw).toString('hex') };
-  };
-  const store = (items: ReviewItem[]) => {
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(`${file}.tmp`, `${JSON.stringify(items, null, 2)}\n`);
-    renameSync(`${file}.tmp`, file);
   };
   return createServer((req, res) => {
     const reply = (status: number, body: unknown) => {
@@ -66,7 +61,7 @@ export function createReviewServer(file: string, token: string): Server {
       if (parsed.data.revision !== revision) return reply(409, { errors: ['다른 곳에서 목록이 바뀌었습니다. 새로고침한 뒤 다시 저장해 주세요.'] });
       const { errors } = buildUpdateSql([parsed.data.item], PRODUCTS);
       if (errors.length > 0) return reply(422, { errors });
-      store([...items.filter((i) => i.barcode !== parsed.data.item.barcode), parsed.data.item]);
+      writePending(file, [...items.filter((i) => i.barcode !== parsed.data.item.barcode), parsed.data.item]);
       reply(200, load());
     };
     handle().catch(() => reply(500, { errors: ['검수 목록 파일을 읽거나 쓰지 못했습니다. 파일 내용을 확인해 주세요.'] }));

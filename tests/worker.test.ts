@@ -15,7 +15,7 @@ function fakeD1(...scripts: string[]): D1Database {
       bind: (...args: SQLInputValue[]) => ({
         first: async () => db.prepare(query).get(...args) ?? null,
         all: async () => ({ results: db.prepare(query).all(...args) }),
-        run: async () => { db.prepare(query).run(...args); return {}; },
+        run: async () => ({ meta: { changes: Number(db.prepare(query).run(...args).changes) } }),
       }),
     }),
   } as unknown as D1Database;
@@ -212,7 +212,7 @@ describe('POST /api/requests', () => {
   it('상한에 닿으면 새 바코드는 받지 않고 기존 바코드만 센다', async () => {
     const env = { DB: fakeD1(sql('schema'), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000) INSERT INTO product_requests SELECT 'x' || i, 1, '2026-01-01', '2026-01-01' FROM n; UPDATE product_requests SET barcode='${code}' WHERE barcode='x1'`) };
     await post('/api/requests', { barcode: code }, env);
-    await post('/api/requests', { barcode: '8801019610905' }, env);
+    expect((await post('/api/requests', { barcode: '8801019610905' }, env)).status).toBe(503);
     const all = await rows(env);
     expect(all).toHaveLength(20000);
     expect(all.find((r) => r.barcode === code)!.request_count).toBe(2);

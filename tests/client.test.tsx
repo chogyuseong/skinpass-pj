@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
 import { createBarcodeGate } from '../src/client/components/scanner/barcodeGate.ts';
-import { fetchProduct, lookupBarcode, scanLabel } from '../src/client/lib/api.ts';
+import { fetchProduct, lookupBarcode, reconcile, scanLabel, searchProducts } from '../src/client/lib/api.ts';
 import { dayLabel } from '../src/client/lib/format.ts';
 import * as imageCompress from '../src/client/lib/imageCompress.ts';
 import { fitWithin } from '../src/client/lib/imageCompress.ts';
@@ -277,6 +277,68 @@ describe('등록되지 않은 바코드', () => {
 });
 
 describe('최신 정보 일관성', () => {
+  const honey = PRODUCTS.find((p) => p.id === 'p-honey-butter')!;
+  const oldClean = { ...honey, rawIngredients: '감자', allergyStatement: '', updatedAt: '2025-01-01' };
+  const answer = (map: (url: string) => unknown) => vi.stubGlobal('fetch', vi.fn(async (url: string) => { const b = map(url); if (!b) throw new TypeError('offline'); return Response.json(b); }));
+  it('검색 결과의 오래된 서버 정보보다 내장 정보를 쓴다', async () => {
+    store().updateProfile({ strictDairyFree: true });
+    answer((u) => (u.includes('search') ? { products: [oldClean] } : u.includes('/id/') ? { product: oldClean, alternatives: [] } : null));
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '허니버터' } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    const row = screen.getByRole('button', { name: /허니버터칩/ });
+    expect(row.textContent).toContain('유제품 차단');
+    fireEvent.click(row);
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(screen.getByRole('dialog').textContent).toContain('유제품 성분이 확인되었습니다');
+  });
+  it('대체품의 오래된 서버 정보를 믿지 않는다', async () => {
+    store().updateProfile({ strictDairyFree: true });
+    answer((u) => (u.includes('/id/') ? { product: PRODUCTS.find((p) => p.id === 'p-banana-milk'), alternatives: [oldClean] } : null));
+    mount();
+    openSample(/바나나맛우유/);
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(screen.queryByRole('button', { name: /허니버터칩/ })).toBeNull();
+  });
+  it('같은 날짜인데 내용이 다르면 유제품이 있는 쪽을 쓴다', () => {
+    expect(reconcile({ ...oldClean, updatedAt: honey.updatedAt })).toEqual(honey);
+    const milky = { ...PRODUCTS.find((p) => p.id === 'p-dark-choco')!, allergyStatement: '우유 함유' };
+    expect(reconcile(milky)).toEqual(milky);
+    const choco = PRODUCTS.find((p) => p.id === 'p-dark-choco')!;
+    expect(reconcile({ ...choco, allergyStatement: '우유 함유', updatedAt: '2020-01-01' })).toEqual(choco);
+    const newer = { ...oldClean, updatedAt: '2099-01-01' };
+    expect(reconcile(newer)).toEqual(newer);
+  });
+  it('검색 응답 형식이 다르면 내장 정보를 쓴다', async () => {
+    answer((u) => (u.includes('search') ? { products: [{ id: 'x' }] } : null));
+    expect((await searchProducts('허니버터')).map((p) => p.id)).toEqual(['p-honey-butter']);
+  });
+  it('차단 알림은 열려 있는 창 안에 오래 보인다', async () => {
+    store().updateProfile({ strictDairyFree: true });
+    let resolve!: (r: Response) => void;
+    vi.stubGlobal('fetch', vi.fn((u: string) => (u.includes('p-dark-choco') ? new Promise<Response>((r) => { resolve = r; }) : Promise.reject(new TypeError('offline')))));
+    mount();
+    openSample(/다크초콜릿/);
+    click('결과 닫기');
+    openSample(/신라면 블랙/);
+    const choco = PRODUCTS.find((p) => p.id === 'p-dark-choco')!;
+    await act(async () => { resolve(Response.json({ product: { ...choco, allergyStatement: '우유 함유' }, alternatives: [] })); await new Promise((r) => setTimeout(r, 20)); });
+    expect(within(screen.getByRole('dialog')).getByText(/다크초콜릿 85%: 최신 정보에서/)).toBeTruthy();
+    expect(store().toast?.important).toBe(true);
+  });
+  it('의심 표기로 막힌 상품을 확인된 것처럼 말하지 않는다', async () => {
+    store().updateProfile({ strictDairyFree: true });
+    const p = { ...honey, id: 'x', name: '유자청', rawIngredients: '강원 유자, 설탕', allergyStatement: '' };
+    answer((u) => (u.includes('search') ? { products: [p] } : null));
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '유자청' } });
+    fireEvent.click(await screen.findByRole('button', { name: /유자청/ }));
+    expect(screen.getByText('유제품일 수 있는 표기가 있습니다')).toBeTruthy();
+    expect(screen.queryByText('유제품 성분이 확인되었습니다')).toBeNull();
+  });
+
   it('검색의 메뉴 점수도 서버 정보를 쓴다', async () => {
     const menu = { ...FRANCHISE_MENUS.find((m) => m.id === 'm-goobne-original')!, dairyStatus: 'contains', totalScore: 61 };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => { if (url.includes('franchises')) return Response.json({ menus: [menu] }); throw new TypeError('offline'); }));

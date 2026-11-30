@@ -26,23 +26,31 @@ function isDate(text: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(time) && new Date(time).toISOString().startsWith(text);
 }
 
+/** 유제품이 있거나 의심되면 양수. 차단 모드와 같은 기준으로 본다. */
 function dairyOf(ingredients: string, allergyStatement = '', crossContaminationText = ''): number {
   if (!ingredients.trim() && !allergyStatement.trim()) return 0;
-  return analyzeFoodSkinLoad({
+  const result = analyzeFoodSkinLoad({
     isFoodLabel: true, productName: '', rawIngredientsText: ingredients, ingredients: splitIngredients(ingredients), allergyStatement, crossContaminationText,
-    nutrition: { sugarGrams: null, transFatGrams: null, carbsGrams: null, fiberGrams: null },
-  }, DEFAULT_PROFILE).axes.dairy;
+    nutrition: { sugarGrams: 0, transFatGrams: null, carbsGrams: null, fiberGrams: null },
+  }, DEFAULT_PROFILE);
+  return Math.max(result.axes.dairy, result.dairySuspected ? 1 : 0);
 }
 
-function problems(item: ReviewItem, existing: Product | undefined): string[] {
+/** 어느 시간대에서든 오늘일 수 있는 가장 늦은 날짜 */
+const latestDateOnEarth = () => new Date(Date.now() + 14 * 3_600_000).toISOString().slice(0, 10);
+const PLACEHOLDER = /확인\s*(?:필요|중|요망)|모름|미상|추후|미확인|참조|없음|tbd|unknown/i;
+const HEADING = /원재료명?(?:\s*및\s*함량)?|[:\s]/g;
+
+function problems(item: ReviewItem, existing: Product | undefined, today: string): string[] {
   if (!isEan(item.barcode)) return ['바코드 숫자가 올바르지 않습니다.'];
   if (!isDate(item.reviewedOn ?? '')) return ['검수 날짜는 YYYY-MM-DD로 적으세요.'];
   if ([item.sugarG, item.transFatG, item.carbsG, item.fiberG].some((g) => g !== null && !(g >= 0))) return ['영양 수치가 올바르지 않습니다.'];
-  if (!item.labelIngredients.trim()) return ['포장지의 원재료를 적으세요.'];
+  if (item.reviewedOn! > today) return ['미래 날짜로 검수할 수 없습니다.'];
+  if (!item.labelIngredients.replace(HEADING, '') || PLACEHOLDER.test(item.labelIngredients)) return ['포장지의 원재료를 적으세요.'];
   if (item.milkOnLabel === null) return ['포장지의 우유 여부(milkOnLabel)를 적으세요.'];
   const found: string[] = [];
   const dairy = dairyOf(item.labelIngredients, item.allergyStatement, item.crossContaminationText);
-  if (item.milkOnLabel && dairy === 0) found.push('우유가 있다고 적었지만 엔진이 찾지 못했습니다. 알레르기 표시에 "우유 함유"를 적으세요.');
+  if (item.milkOnLabel && dairy <= 1) found.push('우유가 있다고 적었지만 엔진이 찾지 못했습니다. 알레르기 표시에 "우유 함유"를 적으세요.');
   if (!item.milkOnLabel && dairy > 0) found.push('우유가 없다고 적었지만 라벨 내용에 유제품이 있습니다.');
   if (!item.milkOnLabel && dairyOf(item.registeredIngredients) > 0) found.push('우유가 없다고 적었지만 신고 원재료에 유제품이 있습니다.');
   if (existing) {
@@ -55,10 +63,10 @@ function problems(item: ReviewItem, existing: Product | undefined): string[] {
 }
 
 /** 검수가 끝난 항목만 SQL로 만든다. 하나라도 문제가 있으면 아무것도 만들지 않는다. */
-export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly Product[]): { sql: string; errors: string[]; skipped: string[] } {
+export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly Product[], today = latestDateOnEarth()): { sql: string; errors: string[]; skipped: string[] } {
   const skipped = items.filter((i) => i.reviewedOn === null).map((i) => i.barcode);
   const reviewed = items.filter((i) => i.reviewedOn !== null);
-  const errors = reviewed.flatMap((item) => problems(item, existing.find((p) => p.barcode === item.barcode)).map((m) => `${item.barcode} ${item.name}: ${m}`));
+  const errors = reviewed.flatMap((item) => problems(item, existing.find((p) => p.barcode === item.barcode), today).map((m) => `${item.barcode} ${item.name}: ${m}`));
   const codes = reviewed.map((i) => i.barcode);
   for (const code of new Set(codes.filter((c, i) => codes.indexOf(c) !== i))) errors.push(`${code}: 중복된 바코드입니다.`);
   if (errors.length > 0) return { sql: '', errors, skipped };
@@ -74,7 +82,7 @@ export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly 
     };
     const keys = Object.keys(row);
     const updates = keys.filter((k) => k !== 'id').map((k) => `${k} = excluded.${k}`).join(', ');
-    return `INSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates};`;
+    return `INSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates} WHERE excluded.updated_at ${item.milkOnLabel || item.confirmDairyRemoved ? '>=' : '>'} products.updated_at;`;
   });
   return { sql: statements.length > 0 ? `${statements.join('\n')}\n` : '', errors, skipped };
 }
