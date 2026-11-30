@@ -1,7 +1,8 @@
 # 운영 점검을 매일 한 번 돌린다(scripts/ops-report.sh). 확인할 것이 있으면 실패로 끝나고, GitHub가 저장소 주인에게 메일을 보낸다.
 #
 # 켜는 방법: 저장소 Settings > Secrets and variables > Actions에 아래 두 값을 넣는다.
-#   CLOUDFLARE_API_TOKEN  : D1을 읽을 수 있는 토큰(권한은 "D1 읽기"만)
+#   CLOUDFLARE_API_TOKEN  : D1 권한만 있는 토큰. "D1 읽기"로 먼저 해 보고, 점검을 실행하지 못했다고 나오면 "D1 편집"으로 바꾼다
+#                           (조회 명령도 편집 권한을 요구할 수 있다. 실제 토큰으로 확인하지 못했다)
 #   CLOUDFLARE_ACCOUNT_ID : Cloudflare 계정 ID
 # 값을 넣기 전에는 아무 일도 하지 않고 통과한다.
 #
@@ -22,13 +23,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # 점검할 D1과 환경. 운영 환경이 생기면 여기를 바꾸거나 단계를 하나 더 만든다.
       OPS_DATABASE: skinpass-staging
       OPS_ENV: staging
     steps:
+      # 토큰은 필요한 단계에만 준다(npm ci의 설치 스크립트나 다른 액션에 넘어가지 않게).
       - id: ready
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"; else echo "토큰이 설정되지 않아 점검을 건너뜁니다."; fi
       - if: steps.ready.outputs.ok == 'true'
@@ -43,6 +46,9 @@ jobs:
       - if: steps.ready.outputs.ok == 'true'
         run: npm ci
       - if: steps.ready.outputs.ok == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           # 점검 내용은 공개 기록에 남기지 않는다. 종료 코드만 본다: 0 이상 없음, 2 확인할 것이 있음, 그 밖은 점검 실패.
           code=0

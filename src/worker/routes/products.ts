@@ -6,9 +6,24 @@ import { Hono } from 'hono';
 import { PRODUCTS } from '../../shared/data/seedData.ts';
 import { normalizeBarcode } from '../../shared/engine/barcode.ts';
 import { matchByAlias, matchProductsByInitials } from '../../shared/engine/search.ts';
+import type { Product } from '../../shared/types/domain.ts';
 import type { Env } from '../env.ts';
-import { getRepository } from '../repository/index.ts';
+import { getRepository, type Repository } from '../repository/index.ts';
 import { isLimited } from '../security.ts';
+
+/**
+ * 내장 상품들의 '서버에 있는 정보'를 찾는다. ID로 먼저 찾고, 없으면 바코드로 찾는다.
+ * 바코드로도 찾는 이유: 시드에 들어오기 전에 검수된 상품은 D1에 다른 ID(b-바코드)로 남아 있을 수 있다.
+ * ID로만 찾으면 그 행의 '우유 있음'을 놓쳐, 앱이 내장 정보로 '확인되지 않음'을 보여 준다(시드를 적용하면 ID가 맞춰진다).
+ */
+async function resolveBundled(repository: Repository, bundled: readonly Product[]): Promise<Product[]> {
+  // D1은 한 조회에 넣을 수 있는 값의 수에 한도가 있다. 내장 상품이 늘어도 넘지 않게 자른다.
+  const wanted = bundled.slice(0, 50);
+  const byId = await repository.findByIds(wanted.map((p) => p.id));
+  const missing = wanted.filter((p) => p.barcode !== null && !byId.some((row) => row.id === p.id));
+  const byBarcode = await Promise.all(missing.map((p) => repository.findByBarcode(p.barcode!)));
+  return [...byId, ...byBarcode.flatMap((row) => (row ? [row] : []))];
+}
 
 export const products = new Hono<{ Bindings: Env }>()
   // 알레르기 정보가 바뀌면 바로 반영되어야 하므로 중간 캐시에 남기지 않는다.
@@ -20,7 +35,9 @@ export const products = new Hono<{ Bindings: Env }>()
     const id = c.req.param('id');
     if (!/^[\w-]{1,40}$/.test(id)) return c.json({ message: '상품을 다시 선택해 주세요.' }, 400);
     const repository = getRepository(c.env.DB);
-    const [product] = await repository.findByIds([id]);
+    // 내장 상품이면 바코드로도 찾는다(위 resolveBundled 참고). 그 밖의 ID는 ID로만 찾는다.
+    const bundled = PRODUCTS.find((p) => p.id === id);
+    const [product] = bundled ? await resolveBundled(repository, [bundled]) : await repository.findByIds([id]);
     if (!product) return c.json({ message: '상품을 찾을 수 없습니다.' }, 404);
     return c.json({ product, alternatives: await repository.findByIds(product.cleanAlternativeIds) });
   })
@@ -39,8 +56,9 @@ export const products = new Hono<{ Bindings: Env }>()
     const q = (c.req.query('q') ?? '').slice(0, 40);
     const repository = getRepository(c.env.DB);
     const named = await repository.searchProducts(q);
-    // 영문 별칭과 초성은 내장 상품에만 붙어 있다. 그 상품들의 '서버에 있는 최신 정보'를 ID로 찾아 함께 돌려준다.
+    // 영문 별칭과 초성은 내장 상품에만 붙어 있다. 그 상품들의 '서버에 있는 최신 정보'를 찾아 함께 돌려준다.
     // 이렇게 하지 않으면 앱이 내장 정보로 목록을 그려, 서버에 '우유 있음'이 있어도 '확인되지 않음'으로 보인다.
-    const ids = [...matchByAlias(PRODUCTS, q), ...matchProductsByInitials(PRODUCTS, q)].map((p) => p.id).filter((id) => !named.some((p) => p.id === id));
-    return c.json({ products: [...named, ...(await repository.findByIds([...new Set(ids)]))] });
+    const matched = [...new Set([...matchByAlias(PRODUCTS, q), ...matchProductsByInitials(PRODUCTS, q)])];
+    const extra = (await resolveBundled(repository, matched)).filter((row) => !named.some((p) => p.id === row.id));
+    return c.json({ products: [...named, ...extra] });
   });

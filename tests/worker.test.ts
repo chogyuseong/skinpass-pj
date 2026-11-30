@@ -68,6 +68,16 @@ describe.each<[string, Env]>([
     const { products } = await (await get(`/api/products/search?q=${encodeURIComponent(q)}`, env)).json() as { products: { id: string }[] };
     expect(products.map((p) => p.id).sort()).toEqual(ids);
   });
+  it('시드 ID가 아닌 다른 ID로 저장된 우유 있음도 영문 검색과 ID 조회에서 찾는다(독립 리뷰 13-1)', async () => {
+    // 시드에 들어오기 전에 검수된 상품은 D1에 b-바코드로 남아 있을 수 있다. ID로만 찾으면 그 행의 우유 있음을 놓친다.
+    const db = { DB: fakeD1(sql('schema'), sql('seed'), "UPDATE products SET id = 'b-8801056055202', milk_on_label = 1, verified_on = '2026-11-30' WHERE id = 'p-trevi'") };
+    const found = await (await get('/api/products/search?q=trevi', db)).json() as { products: { id: string; milkOnLabel: boolean | null }[] };
+    expect(found.products.map((p) => [p.id, p.milkOnLabel])).toEqual([['b-8801056055202', true]]);
+    const one = await (await get('/api/products/id/p-trevi', db)).json() as { product: { id: string; milkOnLabel: boolean | null } };
+    expect([one.product.id, one.product.milkOnLabel]).toEqual(['b-8801056055202', true]);
+    // 내장 상품이 아닌 ID는 전처럼 ID로만 찾는다.
+    expect((await get('/api/products/id/p-nope', db)).status).toBe(404);
+  });
   it('검색이 몰리면 429로 답한다(QA-16)', async () =>
     expect((await get('/api/products/search?q=a', { ...env, SEARCH_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429));
   test.each([['', 24], ['?category=chicken', 4], ['?trapsOnly=true&category=bakery', 3], ['?q=스타벅스', 4]])('외식 %s -> %i개', async (query, count) => {

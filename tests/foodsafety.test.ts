@@ -320,6 +320,10 @@ describe('두 번 확인', () => {
       expect(d.prepare("SELECT milk_on_label m FROM products WHERE barcode = '8801000000012'").get()).toEqual({ m: null });
       expect(d.prepare(checkSql).all()).toEqual([{ barcode: TREVI }]);
     });
+    it('확인 조회는 우유 있음 검수에만 만든다', () => {
+      expect(buildUpdateSql([item()], PRODUCTS, '2026-12-31').checkSql).toBe('');
+      expect(buildUpdateSql([item(), item({ barcode: '8801000000012', ...milk })], PRODUCTS, '2026-12-31').checkSql).not.toContain('8801000000005');
+    });
     it('확인 조회는 반영되지 않은 바코드를 모두, 그것만 보여 준다(독립 리뷰 12-2)', () => {
       // 다른 상품에 우유 있음이 있다고 해서 통과하지 않고, 첫 번째에서 멈추지도 않는다.
       const d = start();

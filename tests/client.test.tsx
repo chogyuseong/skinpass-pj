@@ -854,15 +854,44 @@ describe('초성 검색(QA-12)', () => {
   });
   it('검색 창에 초성을 넣으면 내장 상품을 바로 보여 주고, 서버의 최신 정보가 오면 그것으로 바꾼다', async () => {
     // 서버에 '우유 있음'이 있는데 목록이 내장 정보로 '확인되지 않음'을 보여 주던 문제(독립 리뷰 12-1).
+    // 내장 정보만으로는 차단되지 않는 상품을 써야, 서버의 답이 반영됐는지 알 수 있다(독립 리뷰 13-2).
     store().updateProfile({ strictDairyFree: true });
-    const shin = PRODUCTS.find((p) => p.id === 'p-shin-black')!;
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes('search') ? { products: [{ ...shin, rawIngredients: '정제수', allergyStatement: '', milkOnLabel: true, verifiedOn: todayInKorea(), updatedAt: todayInKorea() }] } : { menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const breeze = PRODUCTS.find((p) => p.id === 'p-almond-breeze')!;
+    const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes('search') ? { products: [{ ...breeze, milkOnLabel: true, verifiedOn: todayInKorea(), updatedAt: todayInKorea() }] } : { menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ㅇㅁㄷㅂㄹㅈ' } });
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /아몬드브리즈.*확인되지 않음/ })).toBeTruthy();
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: /아몬드브리즈.*유제품 차단/ })).toBeTruthy());
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('search?q='))).toBe(true);
+    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: /아몬드브리즈/ })).toHaveLength(1);
+  });
+  it('서버가 초성 검색에 없다고 답해도 내장 상품은 계속 보여 준다', async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ products: [], menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
     mount();
     click('검색');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ㅅㄹㅁ' } });
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes('search?q='))).toBe(true));
+    await act(() => new Promise<void>((r) => setTimeout(r, 30)));
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: /신라면 블랙/ })).toBeTruthy();
-    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: /신라면 블랙.*유제품 차단/ })).toBeTruthy());
-    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: /신라면 블랙/ })).toHaveLength(1);
+  });
+  it('이름 검색에서는 서버가 없다고 답하면 내장 상품을 덧붙이지 않는다', async () => {
+    // 서버가 답했으면 서버가 기준이다. 내장 정보를 섞으면 서버에서 내려간 상품이 계속 보인다.
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ products: [], menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '신라면' } });
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /신라면 블랙/ })).toBeTruthy();
+    await waitFor(() => expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /신라면 블랙/ })).toBeNull());
+  });
+  it('검색 창을 열면 중요한 알림이 떠 있어도 입력 칸에 포커스가 간다', () => {
+    mount();
+    act(() => { store().showToast('최신 정보에서 유제품이 확인되었습니다', undefined, true); });
+    click('검색');
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'));
   });
 });
 
