@@ -21,13 +21,17 @@ if (!sql) {
   console.log('적용할 항목이 없습니다.');
 } else {
   mkdirSync('db/updates', { recursive: true });
-  const file = `db/updates/${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}.sql`;
+  // 파일 이름은 실행 순서대로 정렬되게 붙인다(1 본문, 2 확인).
+  const stamp = new Date().toISOString().replace(/\D/g, '').slice(0, 14);
+  const file = `db/updates/${stamp}-1.sql`;
   writeFileSync(file, sql);
-  console.log(`${file}을 만들었습니다. 내용을 확인한 뒤 wrangler d1 execute로 적용하세요.`);
-  // '우유 있음' 검수가 실제로 반영됐는지 보는 확인 파일. 본문과 따로 실행해야 한 상품의 실패가 나머지를 되돌리지 않는다.
+  console.log(`${file}을 만들었습니다. 내용을 확인한 뒤 아래 순서로 적용하세요(<DB>와 환경은 맞게 바꿉니다).`);
+  console.log(`  npx wrangler d1 execute <DB> --env staging --remote --file=${file}`);
+  // '우유 있음' 검수가 실제로 반영됐는지 보는 조회. 본문을 적용한 뒤에 실행한다.
   if (checkSql) {
-    const checkFile = file.replace(/\.sql$/, '-check.sql');
+    const checkFile = `db/updates/${stamp}-2-check.sql`;
     writeFileSync(checkFile, checkSql);
-    console.log(`적용한 뒤 ${checkFile}도 실행하세요. 오류(NOT NULL constraint failed)가 나면 반영되지 않은 우유 있음 검수가 있다는 뜻입니다(docs/operations.md).`);
+    console.log(`  npx wrangler d1 execute <DB> --env staging --remote --command "$(cat ${checkFile})"`);
+    console.log('두 번째 명령의 결과에 바코드가 나오면, 그 상품의 우유 있음 검수가 반영되지 않은 것입니다(docs/operations.md). 결과가 비어 있어야 정상입니다.');
   }
 }

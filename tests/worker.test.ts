@@ -64,6 +64,10 @@ describe.each<[string, Env]>([
     const { products } = await (await get(`/api/products/search?q=${encodeURIComponent(q)}`, env)).json() as { products: unknown[] };
     expect(products).toHaveLength(count);
   });
+  test.each([['almond', ['p-almond', 'p-almond-breeze']], ['ㅅㄹㅁ', ['p-shin-black']], ['zzzz', []]])('영문·초성 검색 %s은 내장 상품의 서버 정보를 돌려준다', async (q, ids) => {
+    const { products } = await (await get(`/api/products/search?q=${encodeURIComponent(q)}`, env)).json() as { products: { id: string }[] };
+    expect(products.map((p) => p.id).sort()).toEqual(ids);
+  });
   it('검색이 몰리면 429로 답한다(QA-16)', async () =>
     expect((await get('/api/products/search?q=a', { ...env, SEARCH_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429));
   test.each([['', 24], ['?category=chicken', 4], ['?trapsOnly=true&category=bakery', 3], ['?q=스타벅스', 4]])('외식 %s -> %i개', async (query, count) => {

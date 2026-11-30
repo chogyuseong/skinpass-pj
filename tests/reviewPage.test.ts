@@ -39,6 +39,8 @@ describe('검수 입력 화면', () => {
     expect(view.note).toContain('2026-12-01에 처음 확인');
     expect(view.checked).toBe(false);
   });
+  it('체크한 뒤 임시 저장만 한 검수(첫 확인 전)에도 그 사실을 알려 준다', async () =>
+    expect((await open(item({ confirmDairyRemoved: true }))).note).toContain('체크해 둔'));
   it('체크하지 않은 검수에는 그 안내가 없다', async () =>
     expect((await open(item({ reviewedOn: '2026-12-01', firstCheck: { on: '2026-12-01', ...entry } }))).note).not.toContain('체크해 둔'));
   it('두 번 확인해 끝난 검수에는 그 안내가 없다(체크는 다음 검수로 이어지지 않는다)', async () =>

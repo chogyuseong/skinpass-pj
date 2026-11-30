@@ -35,14 +35,14 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
   const recent = useSkinPassStore((s) => s.recentProductIds);
   const setTab = useSkinPassStore((s) => s.setTab);
   const trimmed = query.trim();
-  // 첫소리만 넣은 검색어("ㅅㄹㅁ")는 기기에 내장된 상품과 메뉴에서만 찾고 서버에는 묻지 않는다(shared/engine/search.ts).
+  // 첫소리만 넣은 검색어("ㅅㄹㅁ")는 내장 상품과 메뉴에서 찾는다. 서버도 같은 규칙으로 찾아 최신 정보를 돌려준다(shared/engine/search.ts).
   const byInitials = isInitials(trimmed);
   const local = useMemo(() => (isInitials(trimmed) ? matchProductsByInitials(PRODUCTS, trimmed) : matchProducts(PRODUCTS, trimmed)), [trimmed]);
   // 숫자만 8자리 이상이면 바코드로 본다. 검증 숫자까지 맞아야 조회한다(잘못 친 숫자로 다른 상품을 열지 않게).
   const digits = /^\d{8,14}$/.test(trimmed);
   const barcode = digits && isEan(normalizeBarcode(trimmed)) ? normalizeBarcode(trimmed) : null;
-  // 서버에 물을 검색어인지(이름 검색). 바코드 숫자와 초성은 서버에 묻지 않는다.
-  const searchable = trimmed.length > 0 && !digits && !byInitials;
+  // 서버에 물을 검색어인지. 바코드 숫자만 빼고 모두 묻는다(초성과 영문도 서버가 내장 상품의 최신 정보를 찾아 준다).
+  const searchable = trimmed.length > 0 && !digits;
   // 글자를 칠 때마다 요청하지 않도록, 입력이 0.2초 멈춘 뒤의 검색어(settled)로 묻는다. 한글은 낱자마다 입력이 바뀌어 요청이 많았다.
   const [settled, setSettled] = useState('');
   useEffect(() => {
@@ -60,10 +60,14 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
   const { data: allMenus = FRANCHISE_MENUS } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus, placeholderData: FRANCHISE_MENUS });
   // 영문 별칭으로 찾은 것을 뒤에 덧붙인다(영문 검색어가 아니면 빈 목록). 이름으로 이미 찾은 것은 다시 넣지 않는다.
   // 별칭은 기기에만 있어서, 서버가 "없다"고 답해도 내장 상품은 보여야 한다.
-  const withAliases = <T extends { id: string }>(found: readonly T[], pool: readonly T[]): T[] =>
-    [...found, ...matchByAlias(pool, trimmed).filter((extra) => !found.some((item) => item.id === extra.id))];
+  // 같은 상품인지는 ID나 바코드로 본다(서버의 행이 다른 ID를 가진 경우에도 한 번만 보이게).
+  const same = (a: { id: string; barcode?: string | null }, b: { id: string; barcode?: string | null }) => a.id === b.id || (!!a.barcode && a.barcode === b.barcode);
+  const merge = <T extends { id: string; barcode?: string | null }>(found: readonly T[], extras: readonly T[]): T[] =>
+    [...found, ...extras.filter((extra) => !found.some((item) => same(item, extra)))];
+  const withAliases = <T extends { id: string; barcode?: string | null }>(found: readonly T[], pool: readonly T[]): T[] => merge(found, matchByAlias(pool, trimmed));
   const products = trimmed
-    ? (byInitials ? local : withAliases(remote ?? local, PRODUCTS))
+    // 서버의 답이 있으면 그것을 앞에 두고, 내장 정보에서 찾은 것 중 서버 답에 없는 것만 덧붙인다(서버에 닿지 못했을 때를 위해서다).
+    ? withAliases(remote ? merge(remote, byInitials ? local : []) : local, PRODUCTS)
     : recent.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []);
   const menus = !trimmed ? [] : byInitials ? matchMenusByInitials(allMenus, trimmed) : withAliases(matchMenus(allMenus, { q: trimmed, category: null, trapsOnly: false }), allMenus);
   const row = 'flex min-h-14 w-full items-center justify-between gap-3 border-b border-hairline px-4 py-2 text-left hover:bg-canvas';
@@ -71,7 +75,7 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
     <Sheet label="상품과 메뉴 검색" top onClose={onClose}>
       <div className="sticky top-0 flex items-center gap-2 border-b border-hairline bg-surface px-4">
         <Search size={20} strokeWidth={1.5} className="text-ink-muted" aria-hidden="true" />
-        <input autoFocus type="text" role="searchbox" enterKeyHint="search" autoComplete="off" maxLength={40} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="상품·메뉴 이름 또는 바코드 숫자" aria-label="상품·메뉴 이름 또는 바코드 숫자"
+        <input autoFocus type="text" data-autofocus role="searchbox" enterKeyHint="search" autoComplete="off" maxLength={40} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="상품·메뉴 이름 또는 바코드 숫자" aria-label="상품·메뉴 이름 또는 바코드 숫자"
           className="h-14 min-w-0 flex-1 bg-transparent outline-none" />
         <button type="button" onClick={onClose} aria-label="검색 닫기" className="-mr-3 grid size-11 place-items-center"><X size={20} strokeWidth={1.5} /></button>
       </div>

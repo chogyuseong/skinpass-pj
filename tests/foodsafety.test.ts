@@ -199,7 +199,7 @@ describe('두 번 확인', () => {
   describe('적용된 검수를 되돌리거나 덮는 경우', () => {
     const start = () => { const d = new DatabaseSync(':memory:'); d.exec(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8')); return d; };
     // 실제 적용 순서대로 본문을 실행한 뒤 확인 파일을 실행한다.
-    const apply = (d: DatabaseSync, i: ReviewItem) => { const { sql, checkSql, errors } = buildUpdateSql([i], PRODUCTS, '2026-12-31'); expect(errors).toEqual([]); if (sql) d.exec(sql); if (checkSql) d.exec(checkSql); };
+    const apply = (d: DatabaseSync, i: ReviewItem) => { const { sql, checkSql, errors } = buildUpdateSql([i], PRODUCTS, '2026-12-31'); expect(errors).toEqual([]); if (sql) d.exec(sql); if (checkSql) d.prepare(checkSql).all(); };
     const state = (d: DatabaseSync) => d.prepare('SELECT milk_on_label m, verified_on v FROM products').get();
     const milk = { milkOnLabel: true, allergyStatement: '우유 함유', firstCheck: null };
     it('임시 저장으로 되돌린 검수는 다음 적용 때 확인되지 않음이 된다', () => {
@@ -305,7 +305,7 @@ describe('두 번 확인', () => {
       d.exec(idRow('2027-06-01', null, '8801000000005'));
       const { sql, checkSql } = buildUpdateSql([item({ barcode: TREVI, ...milk, labelIngredients: '정제수, 이산화탄소, 레몬향', reviewedOn: '2026-12-20' })], PRODUCTS, '2026-12-31');
       d.exec(sql);
-      expect(() => d.exec(checkSql)).toThrow(/NOT NULL/);
+      expect(d.prepare(checkSql).all()).toEqual([{ barcode: TREVI }]);
     });
     it('반영되지 않은 검수 하나가 같은 파일의 다른 검수와 철회를 막지 않는다(독립 리뷰 11-1)', () => {
       // 원격 D1은 파일 안에서 오류가 나면 파일 전체를 되돌린다. 그래서 일부러 내는 오류는 따로 실행하는 확인 파일에만 둔다.
@@ -318,8 +318,24 @@ describe('두 번 확인', () => {
       expect(errors).toEqual([]);
       d.exec(sql);
       expect(d.prepare("SELECT milk_on_label m FROM products WHERE barcode = '8801000000012'").get()).toEqual({ m: null });
-      expect(() => d.exec(checkSql)).toThrow(/NOT NULL/);
-      expect(sql).not.toContain('unapplied-review');
+      expect(d.prepare(checkSql).all()).toEqual([{ barcode: TREVI }]);
+    });
+    it('확인 조회는 반영되지 않은 바코드를 모두, 그것만 보여 준다(독립 리뷰 12-2)', () => {
+      // 다른 상품에 우유 있음이 있다고 해서 통과하지 않고, 첫 번째에서 멈추지도 않는다.
+      const d = start();
+      d.exec(idRow('2027-06-01', null, '8801000000005'));
+      d.exec("INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, source_note, milk_on_label, verified_on, updated_at) VALUES ('b-8801000000012', '8801000000012', 'y', '', '', '감자', '', 0, '2027-01-01', '2027-01-01')");
+      const reviews = [
+        item({ barcode: TREVI, ...milk, labelIngredients: '정제수, 이산화탄소, 레몬향', reviewedOn: '2026-12-20' }),
+        item({ barcode: '8801000000012', ...milk, reviewedOn: '2026-12-20' }),
+        item({ barcode: '8801000000029', ...milk, reviewedOn: '2026-12-20' }),
+      ];
+      const { sql, checkSql, errors } = buildUpdateSql(reviews, PRODUCTS, '2026-12-31');
+      expect(errors).toEqual([]);
+      d.exec(sql);
+      expect(d.prepare(checkSql).all()).toEqual([{ barcode: TREVI }, { barcode: '8801000000012' }]);
+      // 조회일 뿐이라 여러 번 실행해도, 본문보다 먼저 실행해도 아무것도 바꾸지 않는다.
+      expect(d.prepare("SELECT count(*) n FROM products WHERE id = 'unapplied-review'").get()).toEqual({ n: 0 });
     });
     it('우유 있음 검수가 반영됐거나 이미 우유 있음이면 멈추지 않는다', () => {
       const d = start();

@@ -852,16 +852,17 @@ describe('초성 검색(QA-12)', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ㅎㅎㅎㅎ' } });
     expect(document.body.textContent).toContain('초성으로는');
   });
-  it('검색 창에 초성을 넣으면 서버에 묻지 않고 기기에서 찾는다', async () => {
-    const fetchMock = vi.fn(async (_url: string) => { throw new TypeError('offline'); });
-    vi.stubGlobal('fetch', fetchMock);
+  it('검색 창에 초성을 넣으면 내장 상품을 바로 보여 주고, 서버의 최신 정보가 오면 그것으로 바꾼다', async () => {
+    // 서버에 '우유 있음'이 있는데 목록이 내장 정보로 '확인되지 않음'을 보여 주던 문제(독립 리뷰 12-1).
+    store().updateProfile({ strictDairyFree: true });
+    const shin = PRODUCTS.find((p) => p.id === 'p-shin-black')!;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes('search') ? { products: [{ ...shin, rawIngredients: '정제수', allergyStatement: '', milkOnLabel: true, verifiedOn: todayInKorea(), updatedAt: todayInKorea() }] } : { menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } })));
     mount();
     click('검색');
-    fetchMock.mockClear();
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ㅅㄹㅁ' } });
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: /신라면 블랙/ })).toBeTruthy();
-    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('search'))).toEqual([]);
-    expect(document.body.textContent).not.toContain('서버에서 확인하지 못');
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: /신라면 블랙.*유제품 차단/ })).toBeTruthy());
+    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: /신라면 블랙/ })).toHaveLength(1);
   });
 });
 
@@ -878,13 +879,19 @@ describe('손상된 저장 값의 보관(QA-07, 실제 연결)', () => {
 });
 
 describe('뒤로 가기 처리의 시작과 느린 이동(독립 리뷰 10-4, 10-10)', () => {
-  it('창 칸 위에서 새로고침했으면 시작할 때 남은 칸을 뺀다', async () => {
+  it('창 칸 위에서 새로고침했거나 탭이 복원됐으면, 이동하지 않고 지금 칸의 숫자만 고친다', async () => {
+    // 뒤에 칸이 없는 복원된 탭에서 이동을 시도하면 아무 일도 일어나지 않고 '이동 중'으로 남아, 이후에 연 창이 칸을 얻지 못했다(독립 리뷰 12-9).
     vi.resetModules();
     history.replaceState({ sheetDepth: 1 }, '');
     const go = vi.spyOn(history, 'go').mockImplementation(() => undefined);
-    await import('../src/client/lib/sheetHistory.ts');
+    const { trackSheet } = await import('../src/client/lib/sheetHistory.ts');
     await act(() => new Promise<void>((r) => setTimeout(r, 20)));
-    expect(go).toHaveBeenCalledWith(-1);
+    expect(go).not.toHaveBeenCalled();
+    expect(history.state).toBeNull();
+    // 그 뒤에 연 창은 칸을 얻는다.
+    const push = vi.spyOn(history, 'pushState');
+    trackSheet(() => undefined);
+    expect(push).toHaveBeenCalledTimes(1);
     history.replaceState(null, '');
   });
   it('느린 이동 중 0.5초가 되기 전에 연 창도 늦은 신호에 닫히지 않는다(독립 리뷰 11-4)', async () => {
@@ -928,7 +935,7 @@ describe('뒤로 가기 처리의 시작과 느린 이동(독립 리뷰 10-4, 10
 
 describe('영문 검색', () => {
   it('영문만으로 된 두 글자 이상의 검색어만 영문 검색으로 본다', () =>
-    expect([isLatin('almond'), isLatin('Almond Milk'), isLatin('a'), isLatin('아몬드 a'), isLatin('12'), isLatin('  ')]).toEqual([true, true, false, false, false, false]));
+    expect([isLatin('almond'), isLatin('Almond Milk'), isLatin('a'), isLatin('아몬드 a'), isLatin('12'), isLatin('  '), isLatin('아몬드 al'), isLatin('al 아몬드')]).toEqual([true, true, false, false, false, false, false, false]));
   it('별칭으로 상품과 메뉴를 찾는다. 띄어쓰기와 대소문자는 무시한다', () => {
     expect(matchByAlias(PRODUCTS, 'almond').map((p) => p.id).sort()).toEqual(['p-almond', 'p-almond-breeze']);
     expect(matchByAlias(PRODUCTS, 'Banana  MILK').map((p) => p.id)).toEqual(['p-banana-milk']);
@@ -941,15 +948,54 @@ describe('영문 검색', () => {
     expect(Object.keys(SEARCH_ALIASES).sort()).toEqual(ids);
     for (const words of Object.values(SEARCH_ALIASES)) for (const word of words) expect(word).toMatch(/^[a-z0-9 ]+$/);
   });
-  it('검색 창에 영문을 넣으면 서버에서 찾지 못해도 내장 상품을 보여 준다', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ products: [], menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } })));
+  it('검색 창에 영문을 넣으면 서버가 없다고 답한 뒤에도 내장 상품을 보여 준다', async () => {
+    const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ products: [], menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
     mount();
     click('검색');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'almond' } });
-    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /아몬드브리즈/ })).toBeTruthy();
-    await act(() => new Promise<void>((r) => setTimeout(r, 400)));
-    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /아몬드브리즈/ })).toBeTruthy();
+    // 서버의 답이 화면에 반영될 때까지 기다린다('찾는 중'이 아닌 상태). 답이 오기 전의 화면만 보고 통과하지 않게 한다.
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes('search?q=almond'))).toBe(true));
+    await act(() => new Promise<void>((r) => setTimeout(r, 30)));
     expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: /아몬드브리즈/ })).toHaveLength(1);
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /로스티드 아몬드/ })).toBeTruthy();
+  });
+  it('서버가 같은 상품의 최신 정보를 주면 그것 하나만, 서버의 판정으로 보여 준다', async () => {
+    store().updateProfile({ strictDairyFree: true });
+    const breeze = PRODUCTS.find((p) => p.id === 'p-almond-breeze')!;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes('search') ? { products: [{ ...breeze, milkOnLabel: true, verifiedOn: todayInKorea(), updatedAt: todayInKorea() }] } : { menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'almond' } });
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: /아몬드브리즈.*유제품 차단/ })).toBeTruthy());
+    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: /아몬드브리즈/ })).toHaveLength(1);
+  });
+  it('서버의 행이 다른 ID여도 바코드가 같으면 한 번만 보여 준다', async () => {
+    const soy = PRODUCTS.find((p) => p.id === 'p-maeil-soy')!;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes('search') ? { products: [{ ...soy, id: `b-${soy.barcode}`, name: 'Maeil Soy 99.9' }] } : { menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'soy' } });
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: /Maeil Soy/ })).toBeTruthy());
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /매일두유/ })).toBeNull();
+  });
+  it('검색 창에서 영문으로 메뉴도 찾는다', () => {
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'bubble tea' } });
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /블랙밀크티/ })).toBeTruthy();
+  });
+  it('카페·외식 화면의 영문 검색은 분류와 함정 필터를 따르고, 같은 메뉴를 두 번 보여 주지 않는다', () => {
+    mount();
+    click('카페·외식');
+    const box = screen.getByPlaceholderText('브랜드나 메뉴 이름');
+    fireEvent.change(box, { target: { value: 'americano' } });
+    expect(screen.getAllByRole('button', { name: /아메리카노/ })).toHaveLength(2);
+    click('치킨');
+    expect(screen.queryAllByRole('button', { name: /아메리카노/ })).toHaveLength(0);
+    click('전체');
+    fireEvent.change(box, { target: { value: 'bbq' } });
+    expect(screen.getAllByRole('button', { name: /황금올리브치킨/ })).toHaveLength(1);
   });
 });
 
