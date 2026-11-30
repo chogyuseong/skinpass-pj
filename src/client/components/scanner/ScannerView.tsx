@@ -7,8 +7,10 @@ import { ApiError, lookupBarcode, scanLabel, type BarcodeResult } from '../../li
 import { compressImage } from '../../lib/imageCompress.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
+import { features } from '../../features.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import type { Inspection } from '../result/ResultDrawer.tsx';
+import { UnknownProductSheet } from './UnknownProductSheet.tsx';
 import { useCamera } from './useCamera.ts';
 
 const SAMPLE_IDS = ['p-shin-black', 'p-banana-milk', 'p-dark-choco', 'p-maxim-mocha', 'p-honey-butter', 'p-maeil-soy'];
@@ -34,11 +36,12 @@ export function LoadStrip() {
 
 const CORNERS = ['left-0 top-0 border-l-2 border-t-2', 'right-0 top-0 border-r-2 border-t-2', 'bottom-0 left-0 border-b-2 border-l-2', 'bottom-0 right-0 border-b-2 border-r-2'];
 
-export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect }: {
+export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, onSearch }: {
   paused: boolean;
   onProduct: (p: Product) => void;
   onBarcode: (found: BarcodeResult) => void;
   onInspect: (i: Inspection) => void;
+  onSearch: () => void;
 }) {
   const profile = useSkinPassStore((s) => s.profile);
   const [busy, setBusy] = useState<'barcode' | 'label' | null>(null);
@@ -48,7 +51,8 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect }
   const galleryInput = useRef<HTMLInputElement>(null);
   const runId = useRef(0);
   const working = useRef(false);
-  const suspended = paused || samples;
+  const [unknown, setUnknown] = useState<string | null>(null);
+  const suspended = paused || samples || unknown !== null;
   useEffect(() => {
     // 다른 화면이 열리면 진행 중이던 판독 결과를 버려 사용자가 보는 상품이 바뀌지 않게 한다.
     const cancel = () => { runId.current++; working.current = false; };
@@ -81,8 +85,13 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect }
     }
   }
   const onBarcode = (code: string) => void run('barcode', async () => {
-    const found = await lookupBarcode(code);
-    return () => onFound(found);
+    try {
+      const found = await lookupBarcode(code);
+      return () => onFound(found);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) return () => setUnknown(code);
+      throw error;
+    }
   });
   const { videoRef, state, retry } = useCamera(suspended, onBarcode);
   const analyzeImage = (source: Blob | HTMLVideoElement) => void run('label', async () => {
@@ -123,7 +132,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect }
             ) : state === 'denied' || state === 'unavailable' ? (
               <>
                 <p className="font-semibold">{state === 'denied' ? '카메라 권한이 꺼져 있습니다' : '카메라를 사용할 수 없습니다'}</p>
-                <p className="mt-1 text-sm text-ink-secondary">{state === 'denied' ? '브라우저 설정에서 허용하거나 사진을 올려 주세요.' : '라벨 사진을 올리거나 예시 상품을 골라 보세요.'}</p>
+                <p className="mt-1 text-sm text-ink-secondary">{state === 'denied' ? '브라우저 설정에서 허용하거나 이름으로 찾아 보세요.' : '이름으로 찾거나 예시 상품을 골라 보세요.'}</p>
                 <button type="button" onClick={retry} className="mt-1 min-h-11 px-3 text-sm font-semibold underline underline-offset-4">카메라 다시 켜기</button>
               </>
             ) : null}
@@ -131,7 +140,8 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect }
         </div>
       </section>
       <div className="shrink-0 bg-surface px-4 pb-4 pt-3">
-        <p className="text-center text-sm text-ink-secondary">바코드는 비추기만, 원재료명은 촬영하세요</p>
+        <p className="text-center text-sm text-ink-secondary">{features.photoScan ? '바코드는 비추기만, 원재료명은 촬영하세요' : '상품 바코드를 네모 안에 비춰 주세요'}</p>
+        {features.photoScan && <>
         <p className="text-center text-xs text-ink-muted">촬영한 사진은 판독을 위해 Google Gemini로 전송됩니다</p>
         <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center">
           <button type="button" disabled={busy !== null} onClick={() => galleryInput.current?.click()} className="flex min-h-11 items-center gap-2 justify-self-start text-sm disabled:opacity-50">
@@ -141,12 +151,17 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect }
             <span className="grid size-12 place-items-center rounded-full bg-ink text-white"><Camera size={20} strokeWidth={1.5} aria-hidden="true" /></span>
           </button>
         </div>
+        </>}
+        {!features.photoScan && (
+          <button type="button" onClick={onSearch} className="mt-3 h-11 w-full bg-ink text-sm font-semibold text-white">이름으로 찾기</button>
+        )}
         <button type="button" onClick={() => setSamples(true)} className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-ink text-sm font-semibold">
           <ListChecks size={20} strokeWidth={1.5} aria-hidden="true" />예시 상품으로 바로 체험
         </button>
       </div>
-      {fileInput(captureInput, '카메라로 촬영', true)}
-      {fileInput(galleryInput, '사진 선택', false)}
+      {features.photoScan && fileInput(captureInput, '카메라로 촬영', true)}
+      {features.photoScan && fileInput(galleryInput, '사진 선택', false)}
+      {unknown && <UnknownProductSheet barcode={unknown} onClose={() => setUnknown(null)} onSearch={() => { setUnknown(null); onSearch(); }} />}
       {samples && (
         <Sheet label="예시 상품" onClose={() => setSamples(false)}>
           <div className="flex items-center justify-between border-b border-hairline py-1 pl-4 pr-1">

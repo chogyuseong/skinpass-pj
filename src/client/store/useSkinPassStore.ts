@@ -17,7 +17,8 @@ interface State {
   toast: Toast | null;
   setTab(tab: TabKey, focusMenuId?: string | null): void;
   updateProfile(patch: Partial<SkinProfile>): void;
-  addLog(entry: { name: string; axes: AxisScores; totalScore: number }): void;
+  addLog(entry: { name: string; axes: AxisScores; totalScore: number }): string;
+  updateLog(id: string, patch: { axes: AxisScores; totalScore: number }): void;
   removeLog(id: string): void;
   checkIn(status: SkinStatus): void;
   addRecent(productId: string): void;
@@ -121,6 +122,11 @@ export const useSkinPassStore = create<State>()(
         const log: ConsumptionLog = { ...entry, id: newId(), consumedAt: new Date().toISOString() };
         set((s) => ({ logs: [...s.logs, log].slice(-2000) }));
         get().showToast('오늘 식단에 기록했습니다', () => { pullOtherTab(); set((s) => ({ logs: s.logs.filter((l) => l.id !== log.id) })); });
+        return log.id;
+      },
+      updateLog: (id, patch) => {
+        pullOtherTab();
+        set((s) => ({ logs: s.logs.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
       },
       removeLog: (id) => {
         pullOtherTab();

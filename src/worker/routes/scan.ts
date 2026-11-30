@@ -6,10 +6,13 @@ import { InsufficientLabelDataError, analyzeFoodSkinLoad } from '../../shared/en
 import { skinProfileSchema, type ExtractedFoodPayload, type SkinProfile } from '../../shared/types/domain.ts';
 import type { Env } from '../env.ts';
 import { getRepository, type Repository } from '../repository/index.ts';
+import { isForeignOrigin, isLimited } from '../security.ts';
 import { VisionError, extractLabel } from '../services/geminiVision.ts';
 
 // 1.5MB 이미지를 base64로 옮기면 약 2MB다.
 const MAX_BODY = 2_200_000;
+
+const OFF_MESSAGE = '지금은 사진 판독을 사용할 수 없습니다. 바코드나 상품 검색을 이용해 주세요.';
 
 const visionSchema = z.object({
   imageBase64: z.string().min(1).regex(/^[A-Za-z0-9+/]+={0,2}$/),
@@ -27,18 +30,17 @@ async function analyze(extracted: ExtractedFoodPayload, profile: SkinProfile, re
 export const scan = new Hono<{ Bindings: Env }>()
   .use(bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.json({ message: '사진 용량이 큽니다. 다시 촬영해 주세요.' }, 413) }))
   .post('/vision', async (c) => {
-    const origin = c.req.header('origin');
-    if (origin && origin !== new URL(c.req.url).origin && origin !== c.env.DEV_ORIGIN) {
+    if (c.env.PHOTO_SCAN !== 'on') return c.json({ message: OFF_MESSAGE }, 503);
+    if (isForeignOrigin(c)) {
       return c.json({ message: '허용되지 않은 요청입니다.' }, 403);
     }
     const body = visionSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ message: '사진을 읽을 수 없습니다. 다시 촬영해 주세요.' }, 400);
-    const key = c.req.header('cf-connecting-ip') ?? 'unknown';
-    if (c.env.SCAN_LIMITER && !(await c.env.SCAN_LIMITER.limit({ key })).success) {
+    if (await isLimited(c, c.env.SCAN_LIMITER)) {
       return c.json({ message: '촬영이 많았습니다. 1분 뒤에 다시 시도해 주세요.' }, 429);
     }
     const apiKey = c.env.GEMINI_API_KEY;
-    if (!apiKey) return c.json({ message: '지금은 사진 판독을 사용할 수 없습니다. 바코드나 상품 검색을 이용해 주세요.' }, 503);
+    if (!apiKey) return c.json({ message: OFF_MESSAGE }, 503);
     const { profile, ...image } = body.data;
     try {
       const extracted = await extractLabel(image, { apiKey, model: c.env.GEMINI_MODEL });

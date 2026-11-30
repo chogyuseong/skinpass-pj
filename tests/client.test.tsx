@@ -12,17 +12,24 @@ import { buildPreview } from '../src/client/lib/previewData.ts';
 import { restore, todayLoad, useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
 import { analyzeCorrelation } from '../src/shared/engine/correlationEngine.ts';
 import { cleanOnly, toPayload } from '../src/shared/engine/productAnalysis.ts';
-import { PRODUCTS } from '../src/shared/data/seedData.ts';
+import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
 import { DEFAULT_PROFILE, type SkinStatus } from '../src/shared/types/domain.ts';
 
 vi.mock('../src/client/lib/imageCompress.ts', async (original) => ({ ...(await original<typeof imageCompress>()), compressImage: vi.fn() }));
+const scanned = vi.hoisted(() => ({ current: null as ((code: string) => void) | null }));
+vi.mock('../src/client/components/scanner/useCamera.ts', async (original) => {
+  const real = await original<typeof import('../src/client/components/scanner/useCamera.ts')>();
+  return { useCamera: (paused: boolean, onBarcode: (code: string) => void) => { scanned.current = onBarcode; return real.useCamera(paused, onBarcode); } };
+});
 const compress = vi.mocked(imageCompress.compressImage);
+import { features } from '../src/client/features.ts';
 const store = () => useSkinPassStore.getState();
 const AXES = { dairy: 29, sugar: 0, carb: 0, fat: 0 };
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+  features.photoScan = false;
   localStorage.clear();
   store().resetAll();
   store().setTab('scan');
@@ -213,6 +220,97 @@ describe('서버의 최신 정보 반영', () => {
   });
 });
 
+describe('사진 판독을 끈 상태', () => {
+  it('촬영·사진 올리기·Gemini 안내가 어디에도 없다', () => {
+    mount();
+    for (const name of ['원재료명 촬영', '사진 올리기']) expect(screen.queryByRole('button', { name })).toBeNull();
+    expect(screen.queryByLabelText('사진 선택')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Gemini|촬영|사진/);
+    click('프로필');
+    expect(document.body.textContent).not.toMatch(/Gemini|촬영|사진/);
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '없는상품' } });
+    expect(document.body.textContent).not.toMatch(/Gemini|촬영|사진/);
+  });
+});
+
+describe('등록되지 않은 바코드', () => {
+  const answer = (requestStatus = 200) => vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url.endsWith('/api/requests') ? Response.json(requestStatus === 200 ? { ok: true } : { message: '등록 요청을 보내지 못했습니다.' }, { status: requestStatus }) : Response.json({ message: '등록되지 않은 상품입니다.' }, { status: 404 })));
+  const scanUnknown = async () => {
+    mount();
+    await act(async () => { scanned.current!('8800000000001'); await new Promise((r) => setTimeout(r, 20)); });
+    return screen.getByRole('dialog', { name: '등록되지 않은 상품' });
+  };
+  it('안전하다고 오해하지 않게 하고 다음 행동을 준다', async () => {
+    answer();
+    const dialog = await scanUnknown();
+    expect(dialog.textContent).toContain('8800000000001');
+    expect(dialog.textContent).toContain('알레르기 표시에서 우유를 확인');
+    expect(dialog.textContent).not.toMatch(/클린|안전/);
+    fireEvent.click(within(dialog).getByRole('button', { name: '이름으로 찾기' }));
+    expect(screen.getByRole('searchbox')).toBeTruthy();
+  });
+  it('사용자가 누를 때만 바코드 숫자만 보낸다', async () => {
+    answer();
+    const dialog = await scanUnknown();
+    const calls = () => vi.mocked(fetch).mock.calls.filter(([u]) => String(u).endsWith('/api/requests'));
+    expect(calls()).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: '등록 요청하기' }));
+    expect(await within(dialog).findByText('등록 요청을 보냈습니다')).toBeTruthy();
+    expect(calls()).toHaveLength(1);
+    expect(JSON.parse(String(calls()[0]![1]!.body))).toEqual({ barcode: '8800000000001' });
+  });
+  it('요청이 실패하면 다시 누를 수 있다', async () => {
+    answer(503);
+    const dialog = await scanUnknown();
+    fireEvent.click(within(dialog).getByRole('button', { name: '등록 요청하기' }));
+    expect(await within(dialog).findByText('등록 요청을 보내지 못했습니다.')).toBeTruthy();
+    expect((within(dialog).getByRole('button', { name: '등록 요청하기' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+  it('연결이 끊긴 것을 미등록으로 말하지 않는다', async () => {
+    mount();
+    await act(async () => { scanned.current!('8800000000001'); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(/연결 상태를 확인/)).toBeTruthy();
+  });
+});
+
+describe('최신 정보 일관성', () => {
+  it('검색의 메뉴 점수도 서버 정보를 쓴다', async () => {
+    const menu = { ...FRANCHISE_MENUS.find((m) => m.id === 'm-goobne-original')!, dairyStatus: 'contains', totalScore: 61 };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => { if (url.includes('franchises')) return Response.json({ menus: [menu] }); throw new TypeError('offline'); }));
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '굽네' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).toContain('61'));
+  });
+  it('최신 정보가 오기 전에 기록했다면 기록의 점수도 고친다', async () => {
+    let resolve!: (r: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { resolve = r; })));
+    mount();
+    openSample(/다크초콜릿/);
+    click(/오늘 식단에 기록/);
+    const before = store().logs[0]!;
+    const choco = PRODUCTS.find((p) => p.id === 'p-dark-choco')!;
+    await act(async () => { resolve(Response.json({ product: { ...choco, rawIngredients: '전지분유, 설탕', allergyStatement: '우유 함유' }, alternatives: [] })); await new Promise((r) => setTimeout(r, 20)); });
+    expect(store().logs).toHaveLength(1);
+    expect(store().logs[0]).toMatchObject({ id: before.id, consumedAt: before.consumedAt, axes: { dairy: 29 } });
+    expect(store().logs[0]!.totalScore).toBeGreaterThan(before.totalScore);
+  });
+  it('되돌린 기록을 최신 정보가 되살리지 않는다', async () => {
+    let resolve!: (r: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { resolve = r; })));
+    mount();
+    openSample(/다크초콜릿/);
+    click(/오늘 식단에 기록/);
+    click('되돌리기');
+    const choco = PRODUCTS.find((p) => p.id === 'p-dark-choco')!;
+    await act(async () => { resolve(Response.json({ product: { ...choco, rawIngredients: '전지분유' }, alternatives: [] })); await new Promise((r) => setTimeout(r, 20)); });
+    expect(store().logs).toEqual([]);
+  });
+});
+
 describe('화면', () => {
   it('예시 상품을 확인하고 기록한다', () => {
     mount();
@@ -320,10 +418,12 @@ describe('화면', () => {
     expect(gate.accept('b', 20500)).toBe(false);
   });
   it('촬영 화면에서 사진 전송을 알린다', () => {
+    features.photoScan = true;
     mount();
     expect(screen.getByText(/Google Gemini로 전송/)).toBeTruthy();
   });
   it('판독을 기다리는 동안 연 상품을 늦은 결과가 바꾸지 않는다', async () => {
+    features.photoScan = true;
     let reply!: (r: Response) => void;
     vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('vision') ? new Promise<Response>((r) => { reply = r; }) : Promise.reject(new TypeError('offline'))));
     compress.mockResolvedValueOnce({ imageBase64: 'AAAA', mimeType: 'image/jpeg' });
@@ -338,6 +438,7 @@ describe('화면', () => {
     expect(screen.getByRole('dialog', { name: /바나나맛우유/ })).toBeTruthy();
   });
   it('다른 화면이 열린 뒤 고른 사진은 판독하지 않는다', async () => {
+    features.photoScan = true;
     compress.mockClear();
     mount();
     const input = screen.getByLabelText('사진 선택');

@@ -1,0 +1,21 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { z } from 'zod';
+import { PRODUCTS } from '../../src/shared/data/seedData.ts';
+import { buildUpdateSql, reviewItemSchema } from './review.ts';
+
+// 사용법: npm run data:apply  (SQL 파일만 만들고 D1에는 적용하지 않는다)
+const items = z.array(reviewItemSchema).parse(JSON.parse(readFileSync('data/review/pending.json', 'utf8')));
+const { sql, errors, skipped } = buildUpdateSql(items, PRODUCTS);
+if (errors.length > 0) {
+  console.error(errors.join('\n'));
+  process.exit(1);
+}
+if (skipped.length > 0) console.log(`검수 전이라 제외: ${skipped.length}개`);
+if (!sql) {
+  console.log('적용할 항목이 없습니다.');
+} else {
+  mkdirSync('db/updates', { recursive: true });
+  const file = `db/updates/${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}.sql`;
+  writeFileSync(file, sql);
+  console.log(`${file}을 만들었습니다. 내용을 확인한 뒤 wrangler d1 execute로 적용하세요.`);
+}

@@ -6,3 +6,4 @@ dist
 *.local
 .DS_Store
 .claude/fable-handoff.md
+data/review/

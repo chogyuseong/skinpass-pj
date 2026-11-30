@@ -25,6 +25,8 @@ export function App() {
   }, [logs, checkins]);
   // 열려 있는 결과의 번호. 닫거나 다른 결과를 열면 바뀌어 늦게 온 응답이 화면을 바꾸지 못한다.
   const viewId = useRef(0);
+  // 최신 정보를 기다리는 동안 남긴 기록. 정보가 바뀌면 기록의 점수도 고친다.
+  const logged = useRef(new Map<number, string>());
   const inspect = useCallback((next: Inspection | null) => {
     viewId.current++;
     setInspection(next);
@@ -40,6 +42,12 @@ export function App() {
     void refresh().then((latest) => {
       const usable = latest && latest.product.updatedAt >= product.updatedAt ? latest : null;
       const changed = usable !== null && JSON.stringify(toPayload(usable.product)) !== JSON.stringify(toPayload(product));
+      const loggedId = logged.current.get(id);
+      logged.current.delete(id);
+      if (usable && changed && loggedId) {
+        const result = tryAnalyzeProduct(usable.product, useSkinPassStore.getState().profile);
+        if (result) useSkinPassStore.getState().updateLog(loggedId, { axes: result.axes, totalScore: result.totalScore });
+      }
       if (id === viewId.current) {
         setInspection(usable ? view(usable, changed ? 'updated' : 'same') : view(hit, 'saved'));
       } else if (usable && changed) {
@@ -56,13 +64,14 @@ export function App() {
   return (
     <>
       <AppShell searching={searching} setSearching={setSearching} onProduct={showProduct}>
-        {tab === 'scan' && <ScannerView paused={inspection !== null || searching} onProduct={showProduct} onBarcode={(found) => show(found.hit, found.refresh)} onInspect={inspect} />}
+        {tab === 'scan' && <ScannerView paused={inspection !== null || searching} onProduct={showProduct} onBarcode={(found) => show(found.hit, found.refresh)} onInspect={inspect} onSearch={() => setSearching(true)} />}
         {tab === 'dining' && <DiningExplorer />}
         {tab === 'log' && <SkinLogView />}
         {tab === 'profile' && <ProfileView />}
       </AppShell>
       {inspection && (
-        <ResultDrawer key={inspection.key} inspection={inspection} trigger={trigger} onClose={() => inspect(null)} onProduct={showProduct} />
+        <ResultDrawer key={inspection.key} inspection={inspection} trigger={trigger} onClose={() => inspect(null)}
+          onLogged={(logId) => logged.current.set(viewId.current, logId)} onProduct={showProduct} />
       )}
     </>
   );

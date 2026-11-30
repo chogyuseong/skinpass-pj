@@ -1,6 +1,6 @@
 import {
   AXIS_KEYS, type AxisKey, type AxisScores, type ExtractedFoodPayload, type SkinLoadResult,
-  type SkinProfile, type TriggerMatch, type VerdictGrade,
+  type SkinProfile, type SkinType, type TriggerMatch, type VerdictGrade,
 } from '../types/domain.ts';
 import {
   CARB_GROUPS, DAIRY_GROUPS, FAT_GROUPS, SUGAR_GROUPS, findTerms, maskSafeTokens, normalizeText, type KeywordGroup,
@@ -234,18 +234,26 @@ function scoreFat(ingredients: string[], transFatGrams: number | null) {
 }
 
 const TIPS: Record<AxisKey, string> = {
-  dairy: '오늘 남은 식사에서는 우유·치즈·크림이 든 메뉴를 빼고 물을 한 컵 더 드세요.',
+  dairy: '오늘 남은 식사에서는 우유·치즈·크림이 든 메뉴를 줄이고 물을 한 컵 더 드세요.',
   sugar: '식후 30분 안에 10~15분 걸으면 혈당이 급하게 오르는 것을 줄일 수 있습니다.',
-  carb: '채소나 단백질을 먼저 먹고 면·빵·밥은 나중에, 절반만 드세요.',
-  fat: '튀김이나 가공 지방이 든 간식은 오늘 하루 더하지 마세요.',
+  carb: '채소나 단백질을 먼저 먹고 면·빵·밥은 나중에 천천히 드세요.',
+  fat: '다음 간식은 튀김 대신 과일이나 견과류로 골라 보세요.',
 };
 const GENERAL_TIPS = ['물을 충분히 마시고 채소를 한 접시 곁들이세요.', '먹은 뒤 오늘 식단에 기록해 피부 변화를 확인하세요.'];
 
-function buildTips(axes: AxisScores): string[] {
+/** 피부 타입은 안내만 바꾼다. 점수와 판정에는 쓰지 않는다. */
+const SKIN_TYPE_TIPS: Record<SkinType, string> = {
+  OILY_ACNE: '유분이 많은 편이라면 저녁에 순한 세안제로 한 번만 부드럽게 씻어 주세요.',
+  COMBINATION: 'T존은 가볍게, 볼은 촉촉하게 나누어 보습해 주세요.',
+  DRY_SENSITIVE: '건조하고 예민한 편이라면 향이 없는 보습제를 평소보다 한 번 더 발라 주세요.',
+  NORMAL: '지금의 세안과 보습 습관을 그대로 이어가 주세요.',
+};
+
+function buildTips(axes: AxisScores, skinType: SkinType): string[] {
   const ranked = AXIS_KEYS.filter((a) => axes[a] > 0)
     .sort((a, b) => axes[b] / AXIS_LIMITS[b] - axes[a] / AXIS_LIMITS[a])
     .map((a) => TIPS[a]);
-  return [...ranked.slice(0, 3), ...GENERAL_TIPS].slice(0, Math.max(2, Math.min(3, ranked.length)));
+  return [...ranked, ...GENERAL_TIPS].slice(0, Math.max(1, Math.min(2, ranked.length))).concat(SKIN_TYPE_TIPS[skinType]);
 }
 
 export function analyzeFoodSkinLoad(
@@ -311,7 +319,7 @@ export function analyzeFoodSkinLoad(
     synergyLabel: synergyPenalty > 0 ? SYNERGY_LABEL : null,
     hasCrossContaminationDairy,
     matches: [...dairy.matches, ...sugar.matches, ...carb.matches, ...fat.matches],
-    mitigationTips: buildTips(axes),
+    mitigationTips: buildTips(axes, profile.skinType),
     personalWarning: personalTrigger && axes[personalTrigger.axis] >= 10 ? personalTrigger.message : null,
   };
 }

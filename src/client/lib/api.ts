@@ -1,4 +1,5 @@
 import { FRANCHISE_MENUS, PRODUCTS } from '../../shared/data/seedData.ts';
+import { normalizeBarcode } from '../../shared/engine/barcode.ts';
 import { matchProducts } from '../../shared/engine/search.ts';
 import { z } from 'zod';
 import { extractedFoodSchema, productSchema, type ExtractedFoodPayload, type FranchiseMenu, type Product, type SkinProfile } from '../../shared/types/domain.ts';
@@ -50,12 +51,15 @@ export interface BarcodeResult {
 
 /** 기기에 있는 상품은 서버를 기다리지 않고 보여준 뒤 최신 정보로 갱신한다. */
 export async function lookupBarcode(code: string): Promise<BarcodeResult> {
-  const normalized = code.length === 12 ? `0${code}` : code;
+  const normalized = normalizeBarcode(code);
   const load = () => requestHit(`/api/products/barcode/${encodeURIComponent(normalized)}`);
   const local = PRODUCTS.find((p) => p.barcode === normalized);
   if (local) return { hit: { product: local, alternatives: localAlternatives(local) }, refresh: () => load().catch(() => null) };
   return { hit: await load(), refresh: null };
 }
+
+export const requestProduct = (barcode: string) =>
+  request<{ ok: true }>('/api/requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ barcode }) });
 
 export async function searchProducts(query: string): Promise<Product[]> {
   try {

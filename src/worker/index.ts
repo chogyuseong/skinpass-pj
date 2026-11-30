@@ -3,6 +3,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import type { Env } from './env.ts';
 import { franchises } from './routes/franchises.ts';
 import { products } from './routes/products.ts';
+import { requests } from './routes/requests.ts';
 import { scan } from './routes/scan.ts';
 
 export type { Env } from './env.ts';
@@ -14,6 +15,7 @@ app.get('/api/health', (c) => c.json({ ok: true }));
 app.route('/api/products', products);
 app.route('/api/franchises', franchises);
 app.route('/api/scan', scan);
+app.route('/api/requests', requests);
 app.notFound((c) => c.json({ message: '요청한 정보를 찾을 수 없습니다.' }, 404));
 app.onError((error, c) => {
   console.error(error);

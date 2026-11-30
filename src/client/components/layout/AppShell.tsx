@@ -6,7 +6,7 @@ import { FRANCHISE_MENUS, PRODUCTS } from '../../../shared/data/seedData.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import { matchMenus, matchProducts } from '../../../shared/engine/search.ts';
 import type { Product } from '../../../shared/types/domain.ts';
-import { searchProducts } from '../../lib/api.ts';
+import { fetchMenus, searchProducts } from '../../lib/api.ts';
 import { menuGrade, needsDairyCheck } from '../../lib/menu.ts';
 import { useSkinPassStore, type TabKey } from '../../store/useSkinPassStore.ts';
 import { ResultPill, ScorePill } from '../ui/ScorePill.tsx';
@@ -51,10 +51,11 @@ function QuickSearch({ onClose, onProduct }: { onClose: () => void; onProduct: (
   const trimmed = query.trim();
   const local = useMemo(() => matchProducts(PRODUCTS, trimmed), [trimmed]);
   const { data: remote } = useQuery({ queryKey: ['products', trimmed], queryFn: () => searchProducts(trimmed), enabled: trimmed.length > 0 });
+  const { data: allMenus = FRANCHISE_MENUS } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus, placeholderData: FRANCHISE_MENUS });
   const products = trimmed
     ? (remote ?? local)
     : recent.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []);
-  const menus = trimmed ? matchMenus(FRANCHISE_MENUS, { q: trimmed, category: null, trapsOnly: false }) : [];
+  const menus = trimmed ? matchMenus(allMenus, { q: trimmed, category: null, trapsOnly: false }) : [];
   const row = 'flex min-h-14 w-full items-center justify-between gap-3 border-b border-hairline px-4 py-2 text-left hover:bg-canvas';
   return (
     <Sheet label="상품과 메뉴 검색" top onClose={onClose}>
@@ -81,7 +82,7 @@ function QuickSearch({ onClose, onProduct }: { onClose: () => void; onProduct: (
         </button>
       ))}
       {products.length + menus.length === 0 && (
-        <p className="px-4 py-8 text-ink-secondary">{trimmed ? '찾는 상품이 없습니다. 스캔 화면에서 원재료명을 촬영해 보세요.' : '이름 일부만 입력해도 찾을 수 있습니다.'}</p>
+        <p className="px-4 py-8 text-ink-secondary">{trimmed ? '찾는 상품이 없습니다. 검색어를 줄이거나 바코드를 비춰 보세요.' : '이름 일부만 입력해도 찾을 수 있습니다.'}</p>
       )}
     </Sheet>
   );

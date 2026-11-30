@@ -204,6 +204,18 @@ describe('결과 부가 정보', () => {
     expect(analyzeFoodSkinLoad(food({ ingredients: ['우유'] }), DEFAULT_PROFILE, trigger).personalWarning).toBe('주의');
     expect(analyzeFoodSkinLoad(food({ ingredients: ['감자'] }), DEFAULT_PROFILE, trigger).personalWarning).toBeNull();
   });
+  it('피부 타입은 팁만 바꾸고 점수와 판정은 바꾸지 않는다', () => {
+    const types = ['OILY_ACNE', 'COMBINATION', 'DRY_SENSITIVE', 'NORMAL'] as const;
+    for (const ingredients of [['감자'], ['우유'], ['우유', '설탕', '밀가루', '쇼트닝']]) {
+      const results = types.map((skinType) => run({ ingredients }, { skinType }));
+      for (const { mitigationTips, ...rest } of results) {
+        const { mitigationTips: _, ...first } = results[0]!;
+        expect(rest).toEqual(first);
+        expect([2, 3]).toContain(mitigationTips.length);
+      }
+      expect(new Set(results.map((r) => r.mitigationTips.join())).size).toBe(4);
+    }
+  });
   it('괄호 안 쉼표는 나누지 않는다', () => expect(splitIngredients('초콜릿(설탕, 분유), 소금')).toEqual(['초콜릿(설탕, 분유)', '소금']));
   it('같은 입력은 항상 같은 결과다', () => expect(list('우유', '설탕')).toEqual(list('우유', '설탕')));
 });

@@ -11,6 +11,16 @@
 ## 검증
     npm run typecheck && npm test && npm run build
 
+## 사진 판독
+기본으로 꺼져 있습니다. Gemini API 약관이 18세 미만이 이용할 가능성이 큰 서비스를 제한합니다. 켜려면 빌드할 때 `VITE_PHOTO_SCAN=on`, Worker에 `PHOTO_SCAN=on`을 모두 설정합니다.
+
+## 상품 데이터 채우기
+1. `FOODSAFETY_API_KEY=... npm run data:collect -- 바코드목록.txt` 로 식품안전나라 정보를 `data/review/pending.json`에 모읍니다.
+2. **포장지를 보고** 원재료, 알레르기 표시, `milkOnLabel`, `reviewedOn`을 채웁니다. 식품안전나라 정보에는 알레르기 표시가 없어 우유 없음을 판단할 수 없습니다.
+3. `npm run data:apply` 로 SQL을 만들고, 확인한 뒤 `wrangler d1 execute`로 적용합니다.
+
+요청이 많은 상품은 D1의 `product_requests`에서 볼 수 있습니다.
+
 ## 배포
 `wrangler.toml`의 배포 순서를 따릅니다. `npm run seed:generate`로 `db/seed.sql`을 갱신합니다.
 

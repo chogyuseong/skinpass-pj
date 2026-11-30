@@ -15,6 +15,7 @@ function fakeD1(...scripts: string[]): D1Database {
       bind: (...args: SQLInputValue[]) => ({
         first: async () => db.prepare(query).get(...args) ?? null,
         all: async () => ({ results: db.prepare(query).all(...args) }),
+        run: async () => { db.prepare(query).run(...args); return {}; },
       }),
     }),
   } as unknown as D1Database;
@@ -25,7 +26,7 @@ const get = (path: string, env: Env = {}) => app.request(BASE + path, {}, env);
 const post = (path: string, body: unknown, env: Env = {}, headers: Record<string, string> = {}) =>
   app.request(BASE + path, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } }, env);
 const image = { imageBase64: '/9j/4AAQSkZJRg==', mimeType: 'image/jpeg', profile: DEFAULT_PROFILE };
-const KEY: Env = { GEMINI_API_KEY: 'secret-key' };
+const KEY: Env = { GEMINI_API_KEY: 'secret-key', PHOTO_SCAN: 'on' };
 const extracted = {
   isFoodLabel: true, productName: '초코 과자', rawIngredientsText: '밀가루, 설탕, 탈지분유', ingredients: ['밀가루', '설탕', '탈지분유'],
   allergyStatement: '밀, 우유 함유', crossContaminationText: '',
@@ -136,7 +137,7 @@ describe('POST /api/scan/vision', () => {
   });
   it('키가 없으면 503이고 외부 호출이 없다', async () => {
     const mock = gemini(extracted);
-    expect((await post('/api/scan/vision', image)).status).toBe(503);
+    expect((await post('/api/scan/vision', image, { PHOTO_SCAN: 'on' })).status).toBe(503);
     expect(mock).not.toHaveBeenCalled();
   });
   test.each([['형식', { ...image, mimeType: 'image/svg+xml' }], ['base64', { ...image, imageBase64: '<script>' }], ['프로필', { ...image, profile: {} }], ['빈 본문', {}]])(
@@ -150,7 +151,7 @@ describe('POST /api/scan/vision', () => {
     expect((await post('/api/scan/vision', image, KEY, { origin: 'http://localhost:5173' })).status).toBe(403);
   });
   it('키가 없어도 호출 한도를 먼저 검사한다', async () =>
-    expect((await post('/api/scan/vision', image, { SCAN_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429));
+    expect((await post('/api/scan/vision', image, { PHOTO_SCAN: 'on', SCAN_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429));
   it('호출 한도를 넘으면 429', async () => {
     const mock = gemini(extracted);
     expect((await post('/api/scan/vision', image, { ...KEY, SCAN_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429);
@@ -178,6 +179,51 @@ describe('POST /api/scan/sample', () => {
     expect(await res.json()).toMatchObject({ result: { axes: { dairy: 0 }, grade: 'CLEAN' } });
   });
   it('없는 예시는 404', async () => expect((await post('/api/scan/sample', { sampleId: 'x', profile: DEFAULT_PROFILE })).status).toBe(404));
+});
+
+test.each([[{}], [{ PHOTO_SCAN: 'off' }], [{ PHOTO_SCAN: 'true' }]])('사진 판독이 꺼져 있으면(%j) 키가 있어도 외부로 보내지 않는다', async (flag) => {
+  const mock = gemini(extracted);
+  expect((await post('/api/scan/vision', image, { GEMINI_API_KEY: 'k', ...flag })).status).toBe(503);
+  expect(mock).not.toHaveBeenCalled();
+});
+
+describe('POST /api/requests', () => {
+  const code = '8801037006391';
+  const fresh = () => ({ DB: fakeD1(sql('schema')) });
+  const rows = async (env: Env) => (await env.DB!.prepare('SELECT * FROM product_requests').bind().all()).results as Record<string, unknown>[];
+  it('바코드와 횟수만 저장한다', async () => {
+    const env = fresh();
+    for (let i = 0; i < 2; i++) expect((await post('/api/requests', { barcode: code, name: '개인 메모' }, env)).status).toBe(200);
+    const [row] = await rows(env);
+    expect(Object.keys(row!).sort()).toEqual(['barcode', 'first_requested_on', 'last_requested_on', 'request_count']);
+    expect(row).toMatchObject({ barcode: code, request_count: 2 });
+    expect(row!.last_requested_on).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+  test.each(['8801037006392', '123', 'abc', "1'; DROP TABLE products;--", ''])('잘못된 바코드 %j는 400', async (barcode) => {
+    const env = fresh();
+    expect((await post('/api/requests', { barcode }, env)).status).toBe(400);
+    expect(await rows(env)).toEqual([]);
+  });
+  it('UPC-A는 EAN-13으로 맞춘다', async () => {
+    const env = fresh();
+    await post('/api/requests', { barcode: '036000291452' }, env);
+    expect((await rows(env))[0]!.barcode).toBe('0036000291452');
+  });
+  it('상한에 닿으면 새 바코드는 받지 않고 기존 바코드만 센다', async () => {
+    const env = { DB: fakeD1(sql('schema'), `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000) INSERT INTO product_requests SELECT 'x' || i, 1, '2026-01-01', '2026-01-01' FROM n; UPDATE product_requests SET barcode='${code}' WHERE barcode='x1'`) };
+    await post('/api/requests', { barcode: code }, env);
+    await post('/api/requests', { barcode: '8801019610905' }, env);
+    const all = await rows(env);
+    expect(all).toHaveLength(20000);
+    expect(all.find((r) => r.barcode === code)!.request_count).toBe(2);
+  });
+  it('다른 출처, 호출 한도, 저장소 없음을 거절한다', async () => {
+    expect((await post('/api/requests', { barcode: code }, fresh(), { origin: 'https://evil.example' })).status).toBe(403);
+    expect((await post('/api/requests', { barcode: code }, { ...fresh(), REQUEST_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429);
+    expect((await post('/api/requests', { barcode: code })).status).toBe(503);
+    expect((await post('/api/requests', { barcode: code }, { DB: fakeD1() })).status).toBe(503);
+  });
+  it('큰 본문은 413', async () => expect((await post('/api/requests', { barcode: code, pad: 'a'.repeat(5000) }, fresh())).status).toBe(413));
 });
 
 it('보안 헤더를 붙인다', async () => {

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { BRAND } from '../../../shared/config/brand.ts';
 import type { SkinType } from '../../../shared/types/domain.ts';
 import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { features } from '../../features.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 
 const SKIN_TYPES: readonly [SkinType, string][] = [['OILY_ACNE', '지성·여드름'], ['COMBINATION', '복합성'], ['DRY_SENSITIVE', '건성·민감'], ['NORMAL', '중성']];
@@ -55,7 +56,7 @@ export function ProfileView() {
       <Choices label="하루 피부 부하 한도" options={BUDGETS.map((b) => [b, `${b}pt`] as const)} value={dailyLoadBudget} onChange={(v) => update({ dailyLoadBudget: v })} columns="grid-cols-3" />
       <section className="px-4 py-5">
         <h2 className="font-semibold">내 데이터</h2>
-        <p className="mt-1 text-sm text-ink-secondary">설정과 기록은 이 기기에만 저장됩니다. 라벨을 촬영하면 사진이 판독을 위해 Google Gemini로 전송됩니다.</p>
+        <p className="mt-1 text-sm text-ink-secondary">설정과 기록은 이 기기에만 저장됩니다.{features.photoScan && ' 라벨을 촬영하면 사진이 판독을 위해 Google Gemini로 전송됩니다.'}</p>
         <button type="button" onClick={() => setConfirming(true)} className="mt-3 h-11 border border-hairline px-4 text-sm font-semibold text-high">모든 기록 지우기</button>
       </section>
       <p className="px-4 py-5 text-xs text-ink-muted">{BRAND.disclaimer}</p>

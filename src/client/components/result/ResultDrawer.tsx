@@ -55,10 +55,11 @@ function AxisRow({ axis, result }: { axis: AxisKey; result: SkinLoadResult }) {
   );
 }
 
-export function ResultDrawer({ inspection, trigger, onClose, onProduct }: {
+export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct }: {
   inspection: Inspection;
   trigger: PersonalTrigger | null;
   onClose: () => void;
+  onLogged: (logId: string) => void;
   onProduct: (p: Product) => void;
 }) {
   const profile = useSkinPassStore((s) => s.profile);
@@ -93,7 +94,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onProduct }: {
       <div className={`border-t-4 px-4 pb-4 pt-4 ${g.tint} ${g.text} border-current`}>
         <div className="flex items-start justify-between gap-4 text-ink">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold">{payload.productName || '촬영한 상품'}</h2>
+            <h2 className="text-lg font-semibold">{payload.productName || '이름 없는 상품'}</h2>
             {payload.brand && <p className="text-sm text-ink-secondary">{payload.brand}</p>}
           </div>
           {close}
@@ -148,7 +149,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onProduct }: {
         </section>
       )}
       <section className="border-t border-hairline px-4 py-4">
-        <h3 className="font-semibold">피부 타격 완화 팁</h3>
+        <h3 className="font-semibold">피부를 위한 작은 습관</h3>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-ink-secondary">{result.mitigationTips.map((tip) => <li key={tip}>{tip}</li>)}</ul>
       </section>
       <p className="space-y-1 border-t border-hairline px-4 py-4 text-xs text-ink-muted">
@@ -157,7 +158,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onProduct }: {
       </p>
       <div className="sticky bottom-0 border-t border-hairline bg-surface p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
         <button type="button" className="h-12 w-full bg-ink font-semibold text-white"
-          onClick={() => { addLog({ name: payload.productName || '촬영한 상품', axes: result.axes, totalScore: result.totalScore }); onClose(); }}>
+          onClick={() => { onLogged(addLog({ name: payload.productName || '이름 없는 상품', axes: result.axes, totalScore: result.totalScore })); onClose(); }}>
           오늘 식단에 기록 (+{result.totalScore}pt)
         </button>
       </div>

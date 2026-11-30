@@ -36,3 +36,11 @@ CREATE TABLE IF NOT EXISTS franchise_menus (
   official_source_note TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_menus_category ON franchise_menus (category);
+
+-- 사용자가 요청한 미등록 바코드. 개인을 알아볼 수 있는 정보는 저장하지 않는다.
+CREATE TABLE IF NOT EXISTS product_requests (
+  barcode TEXT PRIMARY KEY,
+  request_count INTEGER NOT NULL,
+  first_requested_on TEXT NOT NULL,
+  last_requested_on TEXT NOT NULL
+);

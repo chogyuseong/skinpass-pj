@@ -1,6 +1,6 @@
 import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
 
-const literal = (value: unknown): string => {
+export const literal = (value: unknown): string => {
   if (value === null) return 'NULL';
   if (typeof value === 'number') return String(value);
   const text = Array.isArray(value) ? JSON.stringify(value) : String(value);
