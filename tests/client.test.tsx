@@ -14,7 +14,8 @@ import { analyzeCorrelation } from '../src/shared/engine/correlationEngine.ts';
 import { todayInKorea } from '../src/shared/engine/dairyVerdict.ts';
 import { analyzeProduct, cleanOnly, toPayload } from '../src/shared/engine/productAnalysis.ts';
 import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
-import { initials, isInitials, matchMenusByInitials, matchProductsByInitials } from '../src/shared/engine/search.ts';
+import { SEARCH_ALIASES } from '../src/shared/data/searchAliases.ts';
+import { initials, isInitials, isLatin, matchByAlias, matchMenusByInitials, matchProductsByInitials } from '../src/shared/engine/search.ts';
 import { DEFAULT_PROFILE, type SkinStatus } from '../src/shared/types/domain.ts';
 
 vi.mock('../src/client/lib/imageCompress.ts', async (original) => ({ ...(await original<typeof imageCompress>()), compressImage: vi.fn() }));
@@ -901,5 +902,32 @@ describe('뒤로 가기 처리의 시작과 느린 이동(독립 리뷰 10-4, 10
     window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
     expect(closed).toBe(false);
     history.replaceState(null, '');
+  });
+});
+
+describe('영문 검색', () => {
+  it('영문만으로 된 두 글자 이상의 검색어만 영문 검색으로 본다', () =>
+    expect([isLatin('almond'), isLatin('Almond Milk'), isLatin('a'), isLatin('아몬드 a'), isLatin('12'), isLatin('  ')]).toEqual([true, true, false, false, false, false]));
+  it('별칭으로 상품과 메뉴를 찾는다. 띄어쓰기와 대소문자는 무시한다', () => {
+    expect(matchByAlias(PRODUCTS, 'almond').map((p) => p.id).sort()).toEqual(['p-almond', 'p-almond-breeze']);
+    expect(matchByAlias(PRODUCTS, 'Banana  MILK').map((p) => p.id)).toEqual(['p-banana-milk']);
+    expect(matchByAlias(FRANCHISE_MENUS, 'starbucks').length).toBe(4);
+    expect(matchByAlias(PRODUCTS, 'zzzz')).toEqual([]);
+    expect(matchByAlias(PRODUCTS, '아몬드')).toEqual([]);
+  });
+  it('별칭의 ID는 모두 실제 상품이나 메뉴이고, 모든 상품과 메뉴에 별칭이 있다', () => {
+    const ids = [...PRODUCTS.map((p) => p.id), ...FRANCHISE_MENUS.map((m) => m.id)].sort();
+    expect(Object.keys(SEARCH_ALIASES).sort()).toEqual(ids);
+    for (const words of Object.values(SEARCH_ALIASES)) for (const word of words) expect(word).toMatch(/^[a-z0-9 ]+$/);
+  });
+  it('검색 창에 영문을 넣으면 서버에서 찾지 못해도 내장 상품을 보여 준다', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ products: [], menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } })));
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'almond' } });
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /아몬드브리즈/ })).toBeTruthy();
+    await act(() => new Promise<void>((r) => setTimeout(r, 400)));
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /아몬드브리즈/ })).toBeTruthy();
+    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: /아몬드브리즈/ })).toHaveLength(1);
   });
 });

@@ -5,6 +5,7 @@
  * tests/worker.test.ts가 두 구현의 결과를 같은 기대값으로 검사한다.
  */
 
+import { SEARCH_ALIASES } from '../data/searchAliases.ts';
 import type { FranchiseCategory, FranchiseMenu, Product } from '../types/domain.ts';
 
 export const compact = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
@@ -44,6 +45,19 @@ export const matchProductsByInitials = (products: readonly Product[], query: str
 
 export const matchMenusByInitials = (menus: readonly FranchiseMenu[], query: string): FranchiseMenu[] =>
   isInitials(query) ? menus.filter((m) => initials(m.brandName + m.menuName).includes(bare(query))) : [];
+
+// ── 영문 검색 ──
+// "almond"처럼 영문으로 쳐도 찾게 한다. 별칭은 shared/data/searchAliases.ts에 있고, 기기에 내장된 상품과 메뉴에만 붙어 있다.
+
+/** 영문(과 숫자, 띄어쓰기)만으로 된 검색어인지. 영문자가 두 글자 이상 있어야 한다. */
+export const isLatin = (query: string) => /^[a-z0-9\s]+$/i.test(query) && (query.match(/[a-z]/gi) ?? []).length >= 2;
+
+/** 별칭에 검색어가 들어 있는 항목을 찾는다. 상품과 메뉴에 함께 쓴다(둘 다 id가 있다). */
+export function matchByAlias<T extends { id: string }>(items: readonly T[], query: string): T[] {
+  if (!isLatin(query)) return [];
+  const q = compact(query);
+  return items.filter((item) => (SEARCH_ALIASES[item.id] ?? []).some((alias) => compact(alias).includes(q)));
+}
 
 export interface FranchiseFilter {
   q: string;

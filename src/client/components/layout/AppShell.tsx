@@ -9,7 +9,7 @@ import { BRAND } from '../../../shared/config/brand.ts';
 import { FRANCHISE_MENUS, PRODUCTS } from '../../../shared/data/seedData.ts';
 import { isEan, normalizeBarcode } from '../../../shared/engine/barcode.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
-import { isInitials, matchMenus, matchMenusByInitials, matchProducts, matchProductsByInitials } from '../../../shared/engine/search.ts';
+import { isInitials, matchByAlias, matchMenus, matchMenusByInitials, matchProducts, matchProductsByInitials } from '../../../shared/engine/search.ts';
 import type { Product } from '../../../shared/types/domain.ts';
 import { fetchMenus, searchProducts } from '../../lib/api.ts';
 import { menuGrade, needsDairyCheck } from '../../lib/menu.ts';
@@ -58,10 +58,14 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
   // 서버 답을 아직 받지 못한 상태. 이때 "없습니다"라고 하면 답이 오기 전에 틀린 말을 하게 된다.
   const waiting = searchable && found === undefined;
   const { data: allMenus = FRANCHISE_MENUS } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus, placeholderData: FRANCHISE_MENUS });
+  // 영문 별칭으로 찾은 것을 뒤에 덧붙인다(영문 검색어가 아니면 빈 목록). 이름으로 이미 찾은 것은 다시 넣지 않는다.
+  // 별칭은 기기에만 있어서, 서버가 "없다"고 답해도 내장 상품은 보여야 한다.
+  const withAliases = <T extends { id: string }>(found: readonly T[], pool: readonly T[]): T[] =>
+    [...found, ...matchByAlias(pool, trimmed).filter((extra) => !found.some((item) => item.id === extra.id))];
   const products = trimmed
-    ? (byInitials ? local : remote ?? local)
+    ? (byInitials ? local : withAliases(remote ?? local, PRODUCTS))
     : recent.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []);
-  const menus = !trimmed ? [] : byInitials ? matchMenusByInitials(allMenus, trimmed) : matchMenus(allMenus, { q: trimmed, category: null, trapsOnly: false });
+  const menus = !trimmed ? [] : byInitials ? matchMenusByInitials(allMenus, trimmed) : withAliases(matchMenus(allMenus, { q: trimmed, category: null, trapsOnly: false }), allMenus);
   const row = 'flex min-h-14 w-full items-center justify-between gap-3 border-b border-hairline px-4 py-2 text-left hover:bg-canvas';
   return (
     <Sheet label="상품과 메뉴 검색" top onClose={onClose}>

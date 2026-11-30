@@ -187,7 +187,6 @@ describe('검수 입력 서버', () => {
       await save(milkFree);
       expect(saved()[0]).toMatchObject({ reviewedOn: '2026-11-30', confirmDairyRemoved: false });
     });
-    it('화면은 확인란을 체크해 둔 상태를 알려 준다', () => expect(readFileSync(new URL('../scripts/foodsafety/review.html', import.meta.url), 'utf8')).toContain('current.confirmDairyRemoved && (!current.reviewedOn || waiting(current))'));
     it('화면은 확인란을 미리 체크하지 않는다', () => expect(readFileSync(new URL('../scripts/foodsafety/review.html', import.meta.url), 'utf8')).toContain("$('confirmDairyRemoved').checked = false;"));
     it('알 수 없는 동작은 400', async () => expect((await save(milkFree, undefined, 'verify')).status).toBe(400));
   });

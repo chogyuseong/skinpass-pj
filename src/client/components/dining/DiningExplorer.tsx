@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Search, TriangleAlert } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { FRANCHISE_MENUS } from '../../../shared/data/seedData.ts';
-import { isDairyTrap, matchMenus } from '../../../shared/engine/search.ts';
+import { isDairyTrap, matchByAlias, matchMenus } from '../../../shared/engine/search.ts';
 import type { FranchiseCategory, FranchiseMenu } from '../../../shared/types/domain.ts';
 import { fetchMenus } from '../../lib/api.ts';
 import { menuAxes, menuGrade, needsDairyCheck } from '../../lib/menu.ts';
@@ -69,7 +69,9 @@ export function DiningExplorer() {
     setOpen(focusId);
   }, [focusId]);
   const { data: menus = FRANCHISE_MENUS } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus, placeholderData: FRANCHISE_MENUS });
-  const visible = matchMenus(menus, { q, category, trapsOnly });
+  // 이름으로 찾고, 영문 검색어면 별칭으로 찾은 메뉴도 덧붙인다(분류와 함정 필터는 똑같이 적용한다).
+  const named = matchMenus(menus, { q, category, trapsOnly });
+  const visible = [...named, ...matchByAlias(matchMenus(menus, { q: '', category, trapsOnly }), q).filter((extra) => !named.some((m) => m.id === extra.id))];
   return (
     <div>
       <h2 className="sr-only">카페·외식 메뉴</h2>
