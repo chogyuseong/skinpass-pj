@@ -14,6 +14,11 @@
 ## 요청이 많은 상품
     npx wrangler d1 execute <DB> --remote --command "SELECT * FROM product_requests ORDER BY request_count DESC LIMIT 20"
 
+## 검수 유지
+- `scripts/ops-report.sh`가 "포장지와 다르다는 신고"와 "다시 검수할 상품"(유효기간 30일 전)을 보여줍니다.
+- 다시 검수할 때도 다른 날 두 번 확인합니다. 첫 번째만 마치고 적용하면 "확인되지 않음"이 되므로 두 번째까지 마친 뒤 적용합니다.
+- 신고된 상품은 포장지를 다시 확인하고 **신고 다음 날 이후 날짜로** 검수해야 "우유 표시 없음"으로 돌아옵니다.
+
 ## 백업
     scripts/backup.sh <DB> [환경]
 

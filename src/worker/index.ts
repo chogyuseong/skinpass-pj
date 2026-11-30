@@ -11,6 +11,7 @@ import type { Env } from './env.ts';
 import { errors } from './routes/errors.ts';
 import { franchises } from './routes/franchises.ts';
 import { products } from './routes/products.ts';
+import { reports } from './routes/reports.ts';
 import { requests } from './routes/requests.ts';
 import { scan } from './routes/scan.ts';
 
@@ -24,6 +25,7 @@ app.route('/api/products', products);
 app.route('/api/franchises', franchises);
 app.route('/api/scan', scan);
 app.route('/api/requests', requests);
+app.route('/api/reports', reports);
 app.route('/api/errors', errors);
 app.notFound((c) => c.json({ message: '요청한 정보를 찾을 수 없습니다.' }, 404));
 app.onError((error, c) => {

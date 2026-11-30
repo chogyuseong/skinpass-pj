@@ -6,6 +6,7 @@
  */
 
 import { AXIS_KEYS, DEFAULT_PROFILE, type AxisKey, type AxisScores, type ExtractedFoodPayload, type Product, type SkinLoadResult, type SkinProfile } from '../types/domain.ts';
+import { isVerifiedMilkFree, todayInKorea } from './dairyVerdict.ts';
 import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, splitIngredients, type PersonalTrigger } from './skinLoadEngine.ts';
 
 export const toPayload = (p: Product): ExtractedFoodPayload => ({
@@ -19,8 +20,11 @@ export const toPayload = (p: Product): ExtractedFoodPayload => ({
   nutrition: { sugarGrams: p.sugarG, transFatGrams: p.transFatG, carbsGrams: p.carbsG, fiberGrams: p.fiberG },
 });
 
-export const analyzeProduct = (p: Product, profile: SkinProfile, trigger: PersonalTrigger | null = null) =>
-  analyzeFoodSkinLoad(toPayload(p), profile, trigger);
+export function analyzeProduct(p: Product, profile: SkinProfile, trigger: PersonalTrigger | null = null): SkinLoadResult {
+  const result = analyzeFoodSkinLoad(toPayload(p), profile, trigger);
+  // 포장지에서 우유를 확인했다면 엔진이 찾지 못해도 차단한다.
+  return profile.strictDairyFree && p.milkOnLabel === true ? { ...result, grade: 'DAIRY_BLOCKED' } : result;
+}
 
 /** 판정 근거가 없는 상품이 섞여 있어도 목록 화면이 멈추지 않도록 null을 돌려준다. */
 export function tryAnalyzeProduct(p: Product, profile: SkinProfile): SkinLoadResult | null {
@@ -48,9 +52,12 @@ export function dominantAxis(axes: AxisScores): AxisKey {
   return AXIS_KEYS.reduce((best, axis) => (axes[axis] / AXIS_LIMITS[axis] > axes[best] / AXIS_LIMITS[best] ? axis : best));
 }
 
-/** 대체품도 사용자의 설정으로 다시 채점해 CLEAN인 것만 추천한다. */
-export const cleanOnly = (products: readonly Product[], profile: SkinProfile) =>
-  products.filter((p) => tryAnalyzeProduct(p, profile)?.grade === 'CLEAN');
+/**
+ * 대체품도 사용자의 설정으로 다시 채점해 CLEAN인 것만 추천한다.
+ * 차단 모드에서는 포장지로 우유 없음을 확인한 상품만 추천한다. 검수한 상품이 적으면 추천이 비어 있을 수 있다.
+ */
+export const cleanOnly = (products: readonly Product[], profile: SkinProfile, today = todayInKorea()) =>
+  products.filter((p) => tryAnalyzeProduct(p, profile)?.grade === 'CLEAN' && (!profile.strictDairyFree || isVerifiedMilkFree(p, today)));
 
 // 상품 이름으로 고르는 대체품 후보. 위에서부터 처음 맞는 줄만 쓴다.
 const KEYWORD_ALTERNATIVES: readonly [RegExp, readonly string[]][] = [

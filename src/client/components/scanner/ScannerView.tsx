@@ -107,7 +107,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
   const { videoRef, state, retry } = useCamera(suspended, onBarcode);
   const analyzeImage = (source: Blob | HTMLVideoElement) => void run('label', async () => {
     const { extracted, alternatives } = await scanLabel(await compressImage(source), profile);
-    return () => onInspect({ key: `scan-${Date.now()}`, payload: extracted, alternatives, freshness: null, sourceNote: '촬영한 사진에서 읽은 정보입니다. 빠지거나 잘못 읽은 글자가 있을 수 있습니다.' });
+    return () => onInspect({ key: `scan-${Date.now()}`, payload: extracted, alternatives, freshness: null, product: null, byBarcode: false, sourceNote: '촬영한 사진에서 읽은 정보입니다. 빠지거나 잘못 읽은 글자가 있을 수 있습니다.' });
   });
   const shoot = () => {
     const video = videoRef.current;
@@ -186,7 +186,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
                 <li key={p.id}>
                   <button type="button" onClick={() => { setSamples(false); onProduct(p); }} className="flex min-h-16 w-full items-center justify-between gap-3 px-4 text-left hover:bg-canvas">
                     <span><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
-                    <ResultPill result={r} />
+                    <ResultPill result={r} profile={profile} />
                   </button>
                 </li>
               );

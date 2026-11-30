@@ -75,6 +75,6 @@ export async function collectCandidate(api: Client, barcode: string): Promise<Re
     registeredIngredients, registeredChangedOn: materials.map((r) => r.CHNG_DT).sort().at(-1) ?? '', warnings,
     labelIngredients: '', allergyStatement: '', crossContaminationText: '',
     sugarG: null, transFatG: null, carbsG: null, fiberG: null,
-    milkOnLabel: null, reviewedOn: null, confirmDairyRemoved: false,
+    milkOnLabel: null, reviewedOn: null, confirmDairyRemoved: false, firstCheck: null,
   };
 }

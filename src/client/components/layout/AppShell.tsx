@@ -52,7 +52,7 @@ function QuickSearch({ onClose, onProduct }: { onClose: () => void; onProduct: (
         return (
           <button key={p.id} type="button" className={row} onClick={() => { onClose(); onProduct(p); }}>
             <span><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
-            <ResultPill result={r} />
+            <ResultPill result={r} profile={profile} />
           </button>
         );
       })}

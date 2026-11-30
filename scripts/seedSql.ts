@@ -6,6 +6,7 @@ import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
 
 export const literal = (value: unknown): string => {
   if (value === null) return 'NULL';
+  if (typeof value === 'boolean') return value ? '1' : '0';
   if (typeof value === 'number') return String(value);
   const text = Array.isArray(value) ? JSON.stringify(value) : String(value);
   return `'${text.replaceAll("'", "''")}'`;

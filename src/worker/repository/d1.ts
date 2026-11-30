@@ -16,27 +16,52 @@ function camelRow(row: Row): Row {
 }
 const toProduct = (row: Row): Product => {
   const product = camelRow(row);
-  return { ...product, cleanAlternativeIds: JSON.parse(String(product.cleanAlternativeIds)) } as Product;
+  return {
+    ...product,
+    cleanAlternativeIds: JSON.parse(String(product.cleanAlternativeIds)),
+    // SQLite에는 참·거짓이 없어 0과 1로 저장한다. 열을 추가하기 전의 D1에서는 값이 없으므로 null이 된다.
+    milkOnLabel: product.milkOnLabel === 1 ? true : product.milkOnLabel === 0 ? false : null,
+    verifiedOn: typeof product.verifiedOn === 'string' ? product.verifiedOn : null,
+  } as Product;
 };
 const toMenu = (row: Row) => camelRow(row) as unknown as FranchiseMenu;
 
 export function createD1Repository(db: D1Database): Repository {
   const all = async (sql: string, ...args: (string | number)[]) => (await db.prepare(sql).bind(...args).all<Row>()).results;
+  /**
+   * 신고된 상품의 검수 날짜를 거둔다. 상품을 돌려주는 조회는 모두 이 함수를 거쳐야 한다.
+   * 신고 기록을 읽지 못하면 신고가 없다고 보지 않고, 검수를 인정하지 않는다.
+   */
+  const withReports = async (products: Product[]): Promise<Product[]> => {
+    const codes = products.flatMap((p) => (p.verifiedOn && p.barcode ? [p.barcode] : []));
+    if (codes.length === 0) return products;
+    let rows: Row[] | null = null;
+    try {
+      rows = await all(`SELECT barcode, last_reported_on FROM label_reports WHERE barcode IN (${codes.map(() => '?').join(', ')})`, ...codes);
+    } catch (error) {
+      console.error('label_reports', error);
+    }
+    const reported = new Map((rows ?? []).map((row) => [String(row.barcode), String(row.last_reported_on)]));
+    return products.map((p) => {
+      const last = p.barcode ? reported.get(p.barcode) : undefined;
+      return rows === null || (last !== undefined && p.verifiedOn !== null && last >= p.verifiedOn) ? { ...p, verifiedOn: null } : p;
+    });
+  };
   return {
     async findByBarcode(code) {
       const row = await db.prepare('SELECT * FROM products WHERE barcode = ?').bind(code).first<Row>();
-      return row ? toProduct(row) : null;
+      return row ? ((await withReports([toProduct(row)]))[0] ?? null) : null;
     },
     async findByIds(ids) {
       if (ids.length === 0) return [];
-      return (await all(`SELECT * FROM products WHERE id IN (${ids.map(() => '?').join(', ')})`, ...ids)).map(toProduct);
+      return withReports((await all(`SELECT * FROM products WHERE id IN (${ids.map(() => '?').join(', ')})`, ...ids)).map(toProduct));
     },
     async searchProducts(query) {
       if (!compact(query)) return [];
-      return (await all(
+      return withReports((await all(
         `SELECT * FROM products WHERE instr(lower(replace(brand || name, ' ', '')), ?) > 0 ORDER BY name LIMIT ?`,
         compact(query), SEARCH_LIMIT,
-      )).map(toProduct);
+      )).map(toProduct));
     },
     async listMenus({ q, category, trapsOnly }) {
       return (await all(

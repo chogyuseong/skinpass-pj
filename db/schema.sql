@@ -18,6 +18,8 @@ CREATE TABLE IF NOT EXISTS products (
   fiber_g REAL,
   clean_alternative_ids TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(clean_alternative_ids)),
   affiliate_url TEXT,
+  milk_on_label INTEGER CHECK (milk_on_label IN (0, 1)),
+  verified_on TEXT,
   source_note TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -58,4 +60,12 @@ CREATE TABLE IF NOT EXISTS error_events (
   source TEXT NOT NULL,
   event_count INTEGER NOT NULL,
   PRIMARY KEY (day, name, source)
+);
+
+-- "포장지와 달라요" 신고. 검수 날짜와 같거나 나중이면 '우유 표시 없음'을 거둔다.
+CREATE TABLE IF NOT EXISTS label_reports (
+  barcode TEXT PRIMARY KEY,
+  report_count INTEGER NOT NULL,
+  first_reported_on TEXT NOT NULL,
+  last_reported_on TEXT NOT NULL
 );

@@ -7,10 +7,12 @@
 import { AlertTriangle, ChevronRight, ShieldAlert, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { BRAND } from '../../../shared/config/brand.ts';
+import { dairyVerdict, type Verification } from '../../../shared/engine/dairyVerdict.ts';
 import { tryAnalyzeProduct, cleanOnly } from '../../../shared/engine/productAnalysis.ts';
 import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, type PersonalTrigger } from '../../../shared/engine/skinLoadEngine.ts';
 import { AXIS_KEYS, type AxisKey, type ExtractedFoodPayload, type Product, type SkinLoadResult } from '../../../shared/types/domain.ts';
 import { AXIS_LABEL, GRADE } from '../../lib/format.ts';
+import { ApiError, reportLabel } from '../../lib/api.ts';
 import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -21,6 +23,10 @@ export interface Inspection {
   alternatives: Product[];
   sourceNote: string | null;
   freshness: Freshness | null;
+  /** 등록된 상품의 검수 정보. 사진에서 읽은 것이면 null */
+  product: Verification | null;
+  /** 이 상품의 바코드를 비춰서 열었는지 */
+  byBarcode: boolean;
 }
 
 /** 내장 정보를 먼저 보여준 뒤 서버와 대조한 상태 */
@@ -80,21 +86,38 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
       throw error;
     }
   }, [payload, profile, trigger]);
-  const grade = result?.grade;
+  const [reported, setReported] = useState(false);
+  const [reportMessage, setReportMessage] = useState('');
+  // 신고하면 전송 결과와 상관없이 이 화면에서는 검수를 인정하지 않는다.
+  const verification = inspection.product && reported ? { ...inspection.product, verifiedOn: null } : inspection.product;
+  const verdict = result && profile.strictDairyFree ? dairyVerdict(result, verification, { profile, byBarcode: inspection.byBarcode }) : null;
+  const grade = verdict?.status === 'present' ? 'DAIRY_BLOCKED' : result?.grade;
+  async function report(barcode: string) {
+    setReported(true);
+    try {
+      await reportLabel(barcode);
+      setReportMessage('알려 주셔서 고맙습니다. 다시 확인할 때까지 확인되지 않음으로 표시합니다.');
+    } catch (error) {
+      setReportMessage(error instanceof ApiError ? error.message : '신고를 보내지 못했습니다.');
+    }
+  }
   useEffect(() => { navigator.vibrate?.(25); }, [inspection.key, grade]);
   const freshness = inspection.freshness ? FRESHNESS_TEXT[inspection.freshness] : '';
 
   const close = (
     <button type="button" onClick={onClose} aria-label="결과 닫기" className="-mr-3 -mt-2 grid size-11 shrink-0 place-items-center"><X size={20} strokeWidth={1.5} /></button>
   );
-  if (!result) {
+  if (!result || !grade) {
     return (
       <Sheet label="판독 결과" onClose={onClose}>
         <div className="flex justify-between gap-4 p-4 pb-8"><p>{new InsufficientLabelDataError().message}</p>{close}</div>
       </Sheet>
     );
   }
-  const g = GRADE[result.grade];
+  // 차단 모드에서 막히지 않은 상품은 등급 대신 우유 판정을 앞에 보여준다. 초록색은 포장지로 확인한 상품에만 쓴다.
+  const g = verdict?.status === 'absent' ? { ...GRADE.CLEAN, label: '우유 표시 없음', summary: '먹기 전에 포장지를 확인하세요' }
+    : verdict?.status === 'unverified' ? { label: '확인되지 않음', summary: '포장지를 먼저 확인하세요', text: 'text-ink', tint: 'bg-canvas' }
+    : GRADE[grade];
   // 대체품은 현재 설정으로 다시 채점해 CLEAN만 보여준다.
   const swaps = cleanOnly(inspection.alternatives, profile);
   return (
@@ -108,19 +131,29 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
           {close}
         </div>
         <div className="mt-3 flex items-end justify-between gap-4">
-          <p className="leading-none"><span className={`text-6xl font-bold tracking-tight ${g.text}`}>{result.totalScore}</span><span className="ml-1 text-lg text-ink-secondary">/ 100</span></p>
+          {/* 점수는 피부 부하이며 우유 여부와 다르다. 차단 모드에서 헷갈리지 않도록 이름을 붙인다. */}
+          <p className="leading-none">{verdict && <span className="mb-1 block text-sm text-ink-secondary">피부 부하</span>}<span className={`text-6xl font-bold tracking-tight ${g.text}`}>{result.totalScore}</span><span className="ml-1 text-lg text-ink-secondary">/ 100</span></p>
           <p className="text-right text-ink"><span className="block text-xl font-bold">{g.label}</span><span className="text-sm">{g.summary}</span></p>
         </div>
       </div>
       <p role="status" aria-label="정보 상태" className={freshness ? `border-b border-hairline px-4 py-2 text-sm ${inspection.freshness === 'updated' ? 'font-semibold' : 'text-ink-secondary'}` : 'sr-only'}>{freshness}</p>
-      {result.grade === 'DAIRY_BLOCKED' && (
+      {verdict?.status === 'present' && (
         <p className="flex items-center gap-2 bg-high px-4 py-3 font-semibold text-white">
-          <ShieldAlert size={20} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
-          {result.axes.dairy > 0 ? '유제품 성분이 확인되었습니다' : result.dairySuspected ? '유제품일 수 있는 표기가 있습니다' : '우유를 쓰는 시설에서 제조된 상품입니다'}
+          <ShieldAlert size={20} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />{verdict.reason}
         </p>
       )}
-      {profile.strictDairyFree && result.grade !== 'DAIRY_BLOCKED' && (
-        <p className="border-b border-hairline px-4 py-3 text-sm">표기에서 유제품을 찾지 못했습니다. 먹기 전에 포장지의 알레르기 표시를 확인하세요.</p>
+      {verdict && verdict.status !== 'present' && (
+        <div className="border-b border-hairline px-4 py-3 text-sm">
+          <p className="font-semibold">{verdict.status === 'absent' ? '확인한 포장지에 우유 표시가 없습니다' : '우유 여부가 확인되지 않았습니다'}</p>
+          <p className="mt-1 text-ink-secondary">{verdict.reason}. {verdict.status === 'absent' ? '제조 시기와 공장에 따라 다를 수 있으니 먹기 전에 포장지를 확인하세요.' : '포장지의 알레르기 표시에서 우유를 확인하세요.'}</p>
+        </div>
+      )}
+      {inspection.product?.barcode && profile.strictDairyFree && (
+        <div className="border-b border-hairline px-4 py-1 text-sm" aria-live="polite">
+          {reported
+            ? <p className="py-2">{reportMessage || '보내고 있습니다'}</p>
+            : <button type="button" onClick={() => void report(inspection.product!.barcode!)} className="min-h-11 font-semibold underline underline-offset-4">포장지와 달라요</button>}
+        </div>
       )}
       {result.synergyLabel && (
         <p className="flex items-center gap-2 border-b border-hairline px-4 py-3 text-sm">
@@ -131,7 +164,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
       {result.personalWarning && (
         <p className="border-b border-hairline bg-caution-tint px-4 py-3 text-sm"><b className="font-semibold">내 기록에서</b> {result.personalWarning}</p>
       )}
-      {result.hasCrossContaminationDairy && result.grade !== 'DAIRY_BLOCKED' && (
+      {result.hasCrossContaminationDairy && verdict?.status !== 'present' && (
         <p className="border-b border-hairline px-4 py-3 text-sm">우유를 사용한 제품과 같은 시설에서 제조됩니다. 점수에는 포함하지 않았습니다.</p>
       )}
       <ul className="divide-y divide-hairline px-4 py-2" aria-label="항목별 부하">
@@ -140,7 +173,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
       {swaps.length > 0 && (
         <section className="border-t border-hairline pt-4">
           <h3 className="px-4 font-semibold">대신 먹을 클린 대체품</h3>
-          {profile.strictDairyFree && <p className="px-4 pt-1 text-sm text-ink-secondary">대체품도 포장지의 알레르기 표시를 확인하고 고르세요.</p>}
+          {profile.strictDairyFree && <p className="px-4 pt-1 text-sm text-ink-secondary">포장지로 확인한 상품입니다. 고를 때 바코드를 비추고 포장지를 다시 확인하세요.</p>}
           <ul className="mt-2 divide-y divide-hairline">
             {swaps.map((p) => {
               const r = tryAnalyzeProduct(p, profile);
@@ -148,7 +181,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
                 <li key={p.id}>
                   <button type="button" onClick={() => onProduct(p)} className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2 text-left hover:bg-canvas">
                     <span><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
-                    <span className="flex items-center gap-2"><ResultPill result={r} /><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></span>
+                    <span className="flex items-center gap-2"><ResultPill result={r} profile={profile} /><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></span>
                   </button>
                 </li>
               );

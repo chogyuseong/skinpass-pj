@@ -11,6 +11,7 @@ import { fitWithin } from '../src/client/lib/imageCompress.ts';
 import { buildPreview } from '../src/client/lib/previewData.ts';
 import { restore, todayLoad, useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
 import { analyzeCorrelation } from '../src/shared/engine/correlationEngine.ts';
+import { todayInKorea } from '../src/shared/engine/dairyVerdict.ts';
 import { analyzeProduct, cleanOnly, toPayload } from '../src/shared/engine/productAnalysis.ts';
 import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
 import { DEFAULT_PROFILE, type SkinStatus } from '../src/shared/types/domain.ts';
@@ -417,6 +418,89 @@ describe('최신 정보 일관성', () => {
   });
 });
 
+describe('검수 기반 판정 화면', () => {
+  const soy = PRODUCTS.find((p) => p.id === 'p-maeil-soy')!;
+  const verified = { ...soy, milkOnLabel: false, verifiedOn: todayInKorea(new Date(Date.now() - 86_400_000)) };
+  const server = (product: object, reportStatus = 200) => vi.stubGlobal('fetch', vi.fn(async (u: string) => (u.endsWith('/api/reports')
+    ? Response.json(reportStatus === 200 ? { ok: true } : { message: '신고를 보내지 못했습니다.' }, { status: reportStatus }) : Response.json({ product, alternatives: [] }))));
+  const scanSoy = async () => {
+    mount();
+    await act(async () => { scanned.current!(soy.barcode!); await new Promise((r) => setTimeout(r, 30)); });
+    return screen.getByRole('dialog');
+  };
+  beforeEach(() => store().updateProfile({ strictDairyFree: true }));
+  it('바코드로 찾은 검수 상품만 우유 표시 없음과 확인 날짜를 보여준다', async () => {
+    server(verified);
+    const dialog = await scanSoy();
+    expect(dialog.textContent).toContain('우유 표시 없음');
+    expect(dialog.textContent).toContain('포장지를 확인');
+    expect(dialog.textContent).toContain('피부 부하0');
+    expect(dialog.textContent).not.toContain('안전');
+  });
+  it('서버 확인이 끝나기 전과 실패한 뒤에는 확인되지 않음이다', async () => {
+    let reply!: (r: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { reply = r; })));
+    const dialog = await scanSoy();
+    expect(dialog.textContent).toContain('확인되지 않음');
+    expect(dialog.textContent).not.toMatch(/우유 표시 없음|클린/);
+    await act(async () => { reply(Response.json({}, { status: 500 })); await new Promise((r) => setTimeout(r, 20)); });
+    expect(dialog.textContent).toContain('확인되지 않음');
+  });
+  it('예시로 열면 검수 상품도 확인되지 않음이고 바코드를 안내한다', async () => {
+    server(verified);
+    mount();
+    openSample(/매일두유/);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByRole('dialog').textContent).toContain('바코드를 비추면');
+    expect(screen.getByRole('dialog').textContent).not.toContain('우유 표시 없음');
+  });
+  it('검수값이 우유 있음이면 엔진이 못 찾아도 차단한다', async () => {
+    server({ ...verified, milkOnLabel: true });
+    const dialog = await scanSoy();
+    expect(dialog.textContent).toContain('유제품 차단');
+    expect(dialog.textContent).toContain('포장지에서 우유 표시를 확인한 상품입니다');
+  });
+  it('목록에서 확인되지 않은 상품을 클린으로 보여주지 않는다', () => {
+    mount();
+    click('예시 상품으로 바로 체험');
+    for (const b of within(screen.getByRole('dialog')).getAllByRole('button').slice(1)) expect(b.textContent).toMatch(/유제품 차단|확인되지 않음/);
+  });
+  it('신고하면 바로 확인되지 않음이 되고 바코드만 보낸다', async () => {
+    server(verified);
+    const dialog = await scanSoy();
+    fireEvent.click(within(dialog).getByRole('button', { name: '포장지와 달라요' }));
+    await waitFor(() => expect(dialog.textContent).toContain('확인되지 않음'));
+    expect(dialog.textContent).not.toContain('우유 표시 없음');
+    const [, init] = vi.mocked(fetch).mock.calls.find(([u]) => String(u).endsWith('/api/reports'))!;
+    expect(JSON.parse(String(init!.body))).toEqual({ barcode: soy.barcode });
+  });
+  it('신고 전송이 실패해도 이 화면에서는 되돌리지 않는다', async () => {
+    server(verified, 503);
+    const dialog = await scanSoy();
+    fireEvent.click(within(dialog).getByRole('button', { name: '포장지와 달라요' }));
+    expect(await within(dialog).findByText('신고를 보내지 못했습니다.')).toBeTruthy();
+    expect(dialog.textContent).not.toContain('우유 표시 없음');
+  });
+  it('닫은 뒤 검수값이 우유 있음으로 바뀌면 알린다', async () => {
+    let reply!: (r: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { reply = r; })));
+    await scanSoy();
+    click('결과 닫기');
+    await act(async () => { reply(Response.json({ product: { ...soy, milkOnLabel: true, verifiedOn: todayInKorea() }, alternatives: [] })); await new Promise((r) => setTimeout(r, 20)); });
+    expect(store().notice).toContain('매일두유');
+  });
+  it('피부 관리 모드에는 판정 표시가 나오지 않는다', async () => {
+    store().updateProfile({ strictDairyFree: false });
+    server(verified);
+    expect((await scanSoy()).textContent).not.toMatch(/우유 표시 없음|확인되지 않음/);
+  });
+  it('외식 메뉴는 없음으로 적혀 있어도 확인되지 않음이다', () => {
+    store().setTab('dining');
+    mount();
+    for (const b of screen.getAllByRole('button', { name: /아메리카노/ })) expect(b.textContent).toContain('확인되지 않음');
+  });
+});
+
 describe('화면', () => {
   it('예시 상품을 확인하고 기록한다', () => {
     mount();
@@ -480,7 +564,7 @@ describe('화면', () => {
     store().updateProfile({ strictDairyFree: true });
     store().setTab('dining');
     mount();
-    expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).toContain('미확인');
+    expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).toContain('확인되지 않음');
     expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).not.toContain('클린');
     expect(screen.getByRole('button', { name: /돌체라떼/ }).textContent).toContain('유제품 차단');
   });
@@ -501,7 +585,7 @@ describe('화면', () => {
     click('검색');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '굽네' } });
     const row = await screen.findByRole('button', { name: /굽네치킨/ });
-    expect(row.textContent).toContain('미확인');
+    expect(row.textContent).toContain('확인되지 않음');
     expect(row.textContent).not.toContain('클린');
   });
   it('검색창은 브라우저의 ESC 지우기 동작을 쓰지 않는다', () => {
@@ -513,7 +597,7 @@ describe('화면', () => {
     store().updateProfile({ strictDairyFree: true });
     mount();
     openSample(/다크초콜릿/);
-    expect(screen.getByText(/표기에서 유제품을 찾지 못했습니다/)).toBeTruthy();
+    expect(screen.getByText('우유 여부가 확인되지 않았습니다')).toBeTruthy();
   });
   it('같은 바코드는 화면에서 벗어나야 다시 인식한다', () => {
     const gate = createBarcodeGate();

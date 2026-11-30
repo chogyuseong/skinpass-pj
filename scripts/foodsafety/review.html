@@ -14,7 +14,7 @@
   :focus-visible { outline: 2px solid #111827; outline-offset: 2px; }
 </style>
 <h1>상품 검수</h1>
-<p>포장지를 보고 적습니다. 잘 보이지 않으면 추측하지 말고 임시 저장하세요.</p>
+<p>포장지를 보고 적습니다. 잘 보이지 않으면 추측하지 말고 임시 저장하세요. <b>우유 없음은 다른 날 한 번 더 확인해야 합니다.</b> 두 번째에는 처음 적은 내용을 보여주지 않습니다.</p>
 <label for="pick">상품</label><select id="pick"></select>
 <form id="form" autocomplete="off">
   <fieldset id="all" style="border:0;margin:0;padding:0">
@@ -34,7 +34,7 @@
     <label><input type="radio" name="milk" value="true">있음</label><label><input type="radio" name="milk" value="false">없음</label><label><input type="radio" name="milk" value="">아직 모름</label></fieldset>
   <label class="inline"><input type="checkbox" id="confirmDairyRemoved">유제품이던 상품에서 유제품이 빠진 것을 다시 확인했습니다</label><br>
   <!-- Enter를 누르면 첫 번째 버튼이 눌리므로, 실수로 완료되지 않게 임시 저장을 앞에 둔다. -->
-  <button type="submit" value="draft" class="sub">임시 저장</button><button type="submit" value="done">검수 완료</button>
+  <button type="submit" value="draft" class="sub">임시 저장</button><button type="submit" value="complete">검수 완료</button><button type="submit" value="restart" class="sub" id="restart" hidden>처음부터 다시 확인</button>
   </fieldset>
 </form>
 <div id="status" role="status"></div>
@@ -48,7 +48,7 @@
   const $ = (id) => document.getElementById(id);
   const TEXT = ['barcode', 'name', 'brand', 'category', 'registeredIngredients', 'labelIngredients', 'allergyStatement', 'crossContaminationText'];
   const GRAMS = ['sugarG', 'transFatG', 'carbsG', 'fiberG'];
-  const EMPTY = { registeredChangedOn: '', warnings: [], milkOnLabel: null, reviewedOn: null, confirmDairyRemoved: false };
+  const EMPTY = { registeredChangedOn: '', warnings: [], milkOnLabel: null, reviewedOn: null, confirmDairyRemoved: false, firstCheck: null };
   // state: 서버의 목록, current: 편집 중인 항목, dirty: 저장하지 않은 변경이 있는지
   let state = { items: [], revision: '' }, current = EMPTY, dirty = false;
   async function api(method, body) {
@@ -57,8 +57,10 @@
     if (!res.ok) throw Object.assign(new Error(json.errors.join('\n')), { status: res.status });
     return json;
   }
+  // 서버의 awaitsSecondCheck와 같은 조건이다.
+  const waiting = (i) => i.firstCheck && (!i.reviewedOn || i.reviewedOn === i.firstCheck.on);
   function list(selected) {
-    const options = [['', '새 상품'], ...state.items.map((i) => [i.barcode, `${i.reviewedOn ? '완료' : '대기'} ${i.name} ${i.barcode}`])].map(([value, text]) => Object.assign(document.createElement('option'), { value, textContent: text }));
+    const options = [['', '새 상품'], ...state.items.map((i) => [i.barcode, `${waiting(i) ? '두 번째 확인 필요' : i.reviewedOn ? '완료' : '대기'} ${i.name} ${i.barcode}`])].map(([value, text]) => Object.assign(document.createElement('option'), { value, textContent: text }));
     $('pick').replaceChildren(...options);
     $('pick').value = selected;
   }
@@ -69,8 +71,10 @@
     $('barcode').readOnly = current !== EMPTY;
     $('confirmDairyRemoved').checked = current.confirmDairyRemoved;
     document.querySelector(`[name=milk][value="${current.milkOnLabel ?? ''}"]`).checked = true;
-    $('warn').hidden = current.warnings.length === 0;
-    $('warn').textContent = current.warnings.join('\n');
+    const notes = waiting(current) ? [`${current.firstCheck.on}에 처음 확인했습니다. 다른 날 포장지를 다시 보고 처음부터 적어 주세요.`, ...current.warnings] : current.warnings;
+    $('warn').hidden = notes.length === 0;
+    $('warn').textContent = notes.join('\n');
+    $('restart').hidden = !waiting(current);
     dirty = false;
   }
   $('form').addEventListener('input', () => { dirty = true; });
@@ -82,22 +86,22 @@
   });
   $('form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const done = e.submitter?.value === 'done';
-    if (!done && current.reviewedOn && !confirm('검수를 마친 상품입니다. 임시 저장하면 반영 대상에서 빠집니다. 계속할까요?')) return;
+    const action = e.submitter?.value ?? 'draft';
+    const done = action === 'complete';
+    if (action === 'restart' && !confirm('첫 번째 확인을 지우고 처음부터 다시 할까요?')) return;
+    if (action === 'draft' && current.reviewedOn && !waiting(current) && !confirm('검수를 마친 상품입니다. 임시 저장하면 반영 대상에서 빠집니다. 계속할까요?')) return;
     const milk = document.querySelector('[name=milk]:checked').value;
-    const now = new Date();
-    const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-    const item = { ...EMPTY, ...current, confirmDairyRemoved: $('confirmDairyRemoved').checked, milkOnLabel: milk === '' ? null : milk === 'true', reviewedOn: done ? today : null };
+    const item = { ...EMPTY, ...current, confirmDairyRemoved: $('confirmDairyRemoved').checked, milkOnLabel: milk === '' ? null : milk === 'true' };
     for (const k of TEXT) item[k] = $(k).value.trim();
     for (const k of GRAMS) item[k] = $(k).value === '' ? null : Number($(k).value);
     // 저장하는 동안 입력과 이동을 막아, 그사이 적은 내용이 사라지지 않게 한다.
     $('all').disabled = $('pick').disabled = true;
     try {
       if (current === EMPTY && state.items.some((i) => i.barcode === item.barcode)) throw new Error('이미 목록에 있는 바코드입니다.');
-      state = await api('POST', { item, revision: state.revision });
+      state = await api('POST', { item, action, revision: state.revision });
       list(item.barcode);
       show(item.barcode);
-      $('status').textContent = done ? '검수를 저장했습니다.' : '임시 저장했습니다.';
+      $('status').textContent = done ? (waiting(current) ? '첫 번째 확인을 저장했습니다. 다른 날 한 번 더 확인해 주세요.' : '검수를 저장했습니다.') : '임시 저장했습니다.';
     } catch (error) {
       $('status').textContent = error.message;
       // 다른 곳에서 목록이 바뀌었으면 최신 목록을 받아 온다. 적던 내용은 그대로 두어 확인한 뒤 다시 저장할 수 있다.

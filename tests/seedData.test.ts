@@ -53,8 +53,10 @@ it('치즈가 기본인 메뉴는 유제품 포함으로 표시한다', () =>
 it('아몬드브리즈는 교차오염 차단을 켜면 추천하지 않는다', () => {
   const p = PRODUCTS.find((x) => x.id === 'p-almond-breeze')!;
   const strict = { ...DEFAULT_PROFILE, strictDairyFree: true };
-  expect(cleanOnly([p], strict)).toEqual([p]);
-  expect(cleanOnly([p], { ...strict, strictCrossContamination: true })).toEqual([]);
+  expect(cleanOnly([p], strict)).toEqual([]);
+  const verified = { ...p, barcode: '8801000000005', milkOnLabel: false, verifiedOn: '2026-12-01' };
+  expect(cleanOnly([verified], strict, '2026-12-10')).toEqual([verified]);
+  expect(cleanOnly([verified], { ...strict, strictCrossContamination: true }, '2026-12-10')).toEqual([]);
 });
 it('특정 상품이 아닌 항목은 유형 예시임을 드러낸다', () => {
   const examples = PRODUCTS.filter((p) => p.brand === TYPE_EXAMPLE_BRAND);

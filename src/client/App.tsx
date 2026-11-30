@@ -44,10 +44,10 @@ export function App() {
     setInspection(next);
   }, []);
   // 상품 하나를 열고, refresh가 있으면 최신 정보로 갱신한다.
-  const show = useCallback((hit: ProductHit, refresh: (() => Promise<ProductHit | null>) | null) => {
+  const show = useCallback((hit: ProductHit, refresh: (() => Promise<ProductHit | null>) | null, scannedCode: string | null = null) => {
     const { product } = hit;
     const view = ({ product: p, alternatives }: ProductHit, freshness: Inspection['freshness']): Inspection =>
-      ({ key: product.id, payload: toPayload(p), alternatives, sourceNote: p.sourceNote, freshness });
+      ({ key: product.id, payload: toPayload(p), alternatives, sourceNote: p.sourceNote, freshness, product: p, byBarcode: scannedCode !== null && p.barcode === scannedCode });
     addRecent(product.id);
     inspect(view(hit, refresh && 'checking'));
     if (!refresh) return;
@@ -55,8 +55,9 @@ export function App() {
     void refresh().then((latest) => {
       // 지금 보여준 정보보다 오래된 응답은 쓰지 않는다.
       const usable = latest && latest.product.updatedAt >= product.updatedAt ? latest : null;
-      // 점수에 영향을 주는 내용(toPayload)이 달라졌을 때만 바뀌었다고 알린다.
-      const changed = usable !== null && JSON.stringify(toPayload(usable.product)) !== JSON.stringify(toPayload(product));
+      // 점수나 우유 판정에 영향을 주는 내용이 달라졌을 때만 바뀌었다고 알린다.
+      const facts = (p: Product) => JSON.stringify([toPayload(p), p.milkOnLabel, p.verifiedOn]);
+      const changed = usable !== null && facts(usable.product) !== facts(product);
       const loggedId = logged.current.get(id);
       logged.current.delete(id);
       if (usable && changed && loggedId) {
@@ -81,7 +82,7 @@ export function App() {
   return (
     <>
       <AppShell searching={searching} setSearching={setSearching} onProduct={showProduct}>
-        {tab === 'scan' && <ScannerView paused={inspection !== null || searching} onProduct={showProduct} onBarcode={(found) => show(found.hit, found.refresh)} onInspect={inspect} onSearch={() => setSearching(true)} />}
+        {tab === 'scan' && <ScannerView paused={inspection !== null || searching} onProduct={showProduct} onBarcode={(found) => show(found.hit, found.refresh, found.code)} onInspect={inspect} onSearch={() => setSearching(true)} />}
         {tab === 'dining' && <DiningExplorer />}
         {tab === 'log' && <SkinLogView />}
         {tab === 'profile' && <ProfileView />}

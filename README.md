@@ -22,6 +22,8 @@
 2. `npm run data:review`를 열고 **포장지를 보고** 원재료, 알레르기 표시, `milkOnLabel`, `reviewedOn`을 채웁니다. 식품안전나라 정보에는 알레르기 표시가 없어 우유 없음을 판단할 수 없습니다.
 3. `npm run data:apply` 로 SQL을 만들고, 확인한 뒤 `wrangler d1 execute`로 적용합니다.
 
+우유 없음은 **다른 날 두 번** 확인해야 앱에 "우유 표시 없음"으로 나옵니다. 두 번째에는 처음 적은 내용이 보이지 않습니다.
+
 요청이 많은 상품은 D1의 `product_requests`에서 볼 수 있습니다.
 
 ## 운영

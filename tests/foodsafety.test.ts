@@ -1,6 +1,6 @@
 import { expect, describe, it, test, vi } from 'vitest';
 import { collectCandidate, createClient, isEan } from '../scripts/foodsafety/client.ts';
-import { buildUpdateSql, type ReviewItem } from '../scripts/foodsafety/review.ts';
+import { buildUpdateSql, reviewItemSchema, type ReviewItem } from '../scripts/foodsafety/review.ts';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
@@ -72,7 +72,7 @@ it('결과가 한 번에 받는 수보다 많으면 일부만 쓰지 않고 멈�
 describe('저장과 적용 순서', () => {
   it('수집 중에 사람이 고친 내용을 지우지 않는다', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'collect-')), 'pending.json');
-    const base = { name: 'a', brand: '', category: '', registeredIngredients: '', registeredChangedOn: '', warnings: [], labelIngredients: '', allergyStatement: '', crossContaminationText: '', sugarG: null, transFatG: null, carbsG: null, fiberG: null, milkOnLabel: null, reviewedOn: null, confirmDairyRemoved: false };
+    const base = { name: 'a', brand: '', category: '', registeredIngredients: '', registeredChangedOn: '', warnings: [], labelIngredients: '', allergyStatement: '', crossContaminationText: '', sugarG: null, transFatG: null, carbsG: null, fiberG: null, milkOnLabel: null, reviewedOn: null, confirmDairyRemoved: false, firstCheck: null };
     expect(appendItem(file, { ...base, barcode: '1' })).toBe(true);
     writeFileSync(file, JSON.stringify([{ ...base, barcode: '1', allergyStatement: '우유 함유' }]));
     expect(appendItem(file, { ...base, barcode: '2' })).toBe(true);
@@ -81,7 +81,7 @@ describe('저장과 적용 순서', () => {
   });
   const db = () => { const d = new DatabaseSync(':memory:'); d.exec(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8')); d.exec(buildSeedSql()); return d; };
   const allergy = (d: DatabaseSync, code: string) => d.prepare('SELECT allergy_statement a FROM products WHERE barcode = ?').get(code)?.a;
-  const review = (patch: Partial<ReviewItem>): ReviewItem => ({ barcode: '8801121768440', name: '매일두유', brand: '', category: '', registeredIngredients: '', registeredChangedOn: '', warnings: [], labelIngredients: '두유', allergyStatement: '우유 함유', crossContaminationText: '', sugarG: null, transFatG: null, carbsG: null, fiberG: null, milkOnLabel: true, reviewedOn: '2026-12-01', confirmDairyRemoved: false, ...patch });
+  const review = (patch: Partial<ReviewItem>): ReviewItem => ({ barcode: '8801121768440', name: '매일두유', brand: '', category: '', registeredIngredients: '', registeredChangedOn: '', warnings: [], labelIngredients: '두유', allergyStatement: '우유 함유', crossContaminationText: '', sugarG: null, transFatG: null, carbsG: null, fiberG: null, milkOnLabel: true, reviewedOn: '2026-12-01', confirmDairyRemoved: false, firstCheck: null, ...patch });
   it('시드를 다시 적용해도 검수 결과를 되돌리지 않는다', () => {
     const d = db();
     d.exec(buildUpdateSql([review({})], PRODUCTS, '2026-12-31').sql);
@@ -125,7 +125,7 @@ describe('검수 후 SQL', () => {
   const item = (patch: Partial<ReviewItem> = {}): ReviewItem => ({
     barcode: '8801000000005', name: "O'상품", brand: '회사', category: 'snack', registeredIngredients: '감자, 소금', registeredChangedOn: '20260101', warnings: [],
     labelIngredients: '감자, 소금', allergyStatement: '', crossContaminationText: '', sugarG: null, transFatG: null, carbsG: null, fiberG: null,
-    milkOnLabel: false, reviewedOn: '2026-12-01', confirmDairyRemoved: false, ...patch,
+    milkOnLabel: false, reviewedOn: '2026-12-01', confirmDairyRemoved: false, firstCheck: null, ...patch,
   });
   it('검수한 상품만 SQL로 만들고 따옴표를 처리한다', () => {
     const { sql, errors, skipped } = buildUpdateSql([item(), item({ barcode: '8801037006391', reviewedOn: null })], PRODUCTS, '2026-12-31');
@@ -166,4 +166,40 @@ describe('검수 후 SQL', () => {
   it('앱에 내장된 날짜보다 오래된 검수일은 거절한다', () =>
     expect(buildUpdateSql([item({ barcode: '8801069171067', milkOnLabel: true, labelIngredients: '원유', reviewedOn: '2020-01-01' })], PRODUCTS, '2026-12-31').errors.join()).toContain('오래된'));
   it('중복 바코드를 거절한다', () => expect(buildUpdateSql([item(), item()], PRODUCTS, '2026-12-31').errors.join()).toContain('중복'));
+});
+
+describe('두 번 확인', () => {
+  const entry = { labelIngredients: '감자, 소금', allergyStatement: '', crossContaminationText: '', milkOnLabel: false };
+  const item = (patch: Partial<ReviewItem> = {}): ReviewItem => ({
+    barcode: '8801000000005', name: '상품', brand: '', category: '', registeredIngredients: '', registeredChangedOn: '', warnings: [], sugarG: null, transFatG: null, carbsG: null, fiberG: null,
+    ...entry, reviewedOn: '2026-12-02', confirmDairyRemoved: false, firstCheck: { on: '2026-12-01', ...entry }, ...patch });
+  const row = (i: ReviewItem) => {
+    const d = new DatabaseSync(':memory:');
+    d.exec(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8'));
+    const { sql, errors } = buildUpdateSql([i], PRODUCTS, '2026-12-31');
+    if (errors.length > 0) return errors.join();
+    d.exec(sql);
+    return d.prepare('SELECT milk_on_label m, verified_on v FROM products').get();
+  };
+  it('다른 날 두 번 일치해야 우유 없음이 된다', () => expect(row(item())).toEqual({ m: 0, v: '2026-12-02' }));
+  it('한 번만 확인하면 우유 여부를 비워 둔다', () => expect(row(item({ firstCheck: null }))).toEqual({ m: null, v: null }));
+  it('첫 번째 확인만 마친 상태도 비워 둔다', () => expect(row(item({ reviewedOn: '2026-12-01' }))).toEqual({ m: null, v: null }));
+  it('우유 있음은 한 번이면 충분하다', () => expect(row(item({ milkOnLabel: true, allergyStatement: '우유 함유', firstCheck: null }))).toEqual({ m: 1, v: '2026-12-02' }));
+  test.each<[string, Partial<ReviewItem>]>([
+    ['원재료가 다름', { labelIngredients: '감자, 설탕' }], ['알레르기 표시가 다름', { allergyStatement: '대두 함유' }], ['교차오염 안내가 다름', { crossContaminationText: '우유 혼입 가능' }],
+    ['첫 확인이 우유 있음', { firstCheck: { on: '2026-12-01', ...entry, milkOnLabel: true } }], ['첫 확인 날짜가 잘못됨', { firstCheck: { on: '2026-13-01', ...entry } }], ['첫 확인이 더 늦음', { firstCheck: { on: '2026-12-03', ...entry } }],
+  ])('파일을 직접 고쳐 %s이면 거절한다', (_, patch) => expect(String(row(item(patch)))).toContain('두 번의 확인'));
+  it('띄어쓰기와 전각 차이는 같은 것으로 본다', () => expect(row(item({ labelIngredients: '감 자，소금' }))).toEqual({ m: 0, v: '2026-12-02' }));
+  it('숫자와 괄호가 다르면 다른 것으로 본다', () => expect(String(row(item({ labelIngredients: '감자 10%, 소금', firstCheck: { on: '2026-12-01', ...entry, labelIngredients: '감자 1%, 소금' } })))).toContain('두 번의 확인'));
+  it('예전 형식의 파일은 확인되지 않음으로 읽는다', () => {
+    const { firstCheck: _, ...old } = item();
+    expect(row(reviewItemSchema.parse(old))).toEqual({ m: null, v: null });
+  });
+  it('시드를 다시 적용해도 검수값을 지우지 않는다', () => {
+    const d = new DatabaseSync(':memory:');
+    d.exec(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8') + buildSeedSql());
+    d.exec("UPDATE products SET milk_on_label = 0, verified_on = '2026-12-02' WHERE id = 'p-almond'");
+    d.exec(buildSeedSql());
+    expect(d.prepare("SELECT milk_on_label m, verified_on v FROM products WHERE id = 'p-almond'").get()).toEqual({ m: 0, v: '2026-12-02' });
+  });
 });

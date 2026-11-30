@@ -57,6 +57,8 @@ export const fetchProduct = (id: string): Promise<ProductHit | null> =>
 
 export interface BarcodeResult {
   hit: ProductHit;
+  /** 실제로 비춘 바코드. 돌려받은 상품의 바코드와 같을 때만 검수를 인정한다. */
+  code: string;
   /** 내장 정보를 먼저 보여준 경우, 서버의 최신 정보를 가져오는 함수 */
   refresh: (() => Promise<ProductHit | null>) | null;
 }
@@ -66,9 +68,12 @@ export async function lookupBarcode(code: string): Promise<BarcodeResult> {
   const normalized = normalizeBarcode(code);
   const load = () => requestHit(`/api/products/barcode/${encodeURIComponent(normalized)}`);
   const local = PRODUCTS.find((p) => p.barcode === normalized);
-  if (local) return { hit: { product: local, alternatives: localAlternatives(local) }, refresh: () => load().catch(() => null) };
-  return { hit: await load(), refresh: null };
+  if (local) return { code: normalized, hit: { product: local, alternatives: localAlternatives(local) }, refresh: () => load().catch(() => null) };
+  return { code: normalized, hit: await load(), refresh: null };
 }
+
+export const reportLabel = (barcode: string) =>
+  request<{ ok: true }>('/api/reports', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ barcode }) });
 
 export const requestProduct = (barcode: string) =>
   request<{ ok: true }>('/api/requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ barcode }) });

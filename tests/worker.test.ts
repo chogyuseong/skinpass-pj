@@ -160,7 +160,7 @@ describe('POST /api/scan/vision', () => {
 });
 
 describe('판독 결과의 대체품은 D1을 따른다', () => {
-  const changed = () => ({ DB: fakeD1(sql('schema'), sql('seed'), "UPDATE products SET allergy_statement='우유 함유' WHERE id='p-dark-choco'; UPDATE products SET name='바뀐 아몬드' WHERE id='p-almond'") });
+  const changed = () => ({ DB: fakeD1(sql('schema'), sql('seed'), "UPDATE products SET allergy_statement='우유 함유' WHERE id='p-dark-choco'; UPDATE products SET name='바뀐 아몬드' WHERE id='p-almond'; UPDATE products SET barcode='8801000000005' WHERE id='p-almond'; UPDATE products SET milk_on_label=0, verified_on=date('now','-1 day')") });
   it('촬영 판독', async () => {
     gemini(extracted);
     const { alternatives } = await (await post('/api/scan/vision', { ...image, profile: { ...DEFAULT_PROFILE, strictDairyFree: true } }, { ...KEY, ...changed() })).json() as { alternatives: { id: string; name: string }[] };

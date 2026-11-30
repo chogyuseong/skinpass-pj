@@ -99,6 +99,10 @@ export interface Product {
   affiliateUrl: string | null;
   /** 원재료·영양 정보의 근거 수준. 사용자에게 그대로 노출한다. */
   sourceNote: string;
+  /** 사람이 포장지로 확인한 우유 여부. 확인하지 않았으면 null. 판정은 engine/dairyVerdict.ts가 한다. */
+  milkOnLabel: boolean | null;
+  /** 확인을 마친 날짜(YYYY-MM-DD, 한국). 우유 없음은 다른 날 두 번 확인해야 값이 생긴다. */
+  verifiedOn: string | null;
   updatedAt: string;
 }
 
@@ -157,6 +161,8 @@ export const productSchema = z.object({
   rawIngredients: z.string(), allergyStatement: z.string(), crossContaminationText: z.string(),
   sugarG: grams, transFatG: grams, carbsG: grams, fiberG: grams,
   cleanAlternativeIds: z.array(z.string()), affiliateUrl: nullableText, sourceNote: z.string(), updatedAt: z.string(),
+  // 검수 기능이 없던 서버의 응답에는 값이 없다. 확인되지 않은 것으로 읽는다.
+  milkOnLabel: z.boolean().nullable().default(null), verifiedOn: nullableText.default(null),
 }) satisfies z.ZodType<Product>;
 
 export const menuSchema = z.object({

@@ -39,6 +39,9 @@ const product = (seed: Seed): Product => ({
   cleanAlternativeIds: [],
   affiliateUrl: null,
   sourceNote: ESTIMATED,
+  // 내장 시드는 포장지로 확인한 것이 아니므로 항상 비워 둔다.
+  milkOnLabel: null,
+  verifiedOn: null,
   updatedAt: UPDATED,
   ...seed,
 });

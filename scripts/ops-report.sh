@@ -25,6 +25,15 @@ broken=$(query "SELECT id FROM products WHERE (trim(raw_ingredients) = '' AND tr
 echo "확인이 필요한 상품: $broken"
 [ "$broken" = '[]' ] || status=2
 
+# 포장지와 다르다는 신고가 검수 뒤에 들어온 상품. 다시 검수하기 전까지 앱에서 '확인되지 않음'이다.
+reported=$(query "SELECT r.barcode, p.name, r.report_count, r.last_reported_on FROM label_reports r JOIN products p ON p.barcode = r.barcode WHERE p.verified_on IS NULL OR r.last_reported_on >= p.verified_on")
+echo "포장지와 다르다는 신고: $reported"
+[ "$reported" = '[]' ] || status=2
+
+# 유효기간(183일, src/shared/engine/dairyVerdict.ts의 VALID_DAYS)이 30일 안에 끝나거나 이미 끝난 검수
+expiring=$(query "SELECT barcode, name, verified_on FROM products WHERE milk_on_label = 0 AND verified_on < date('now', '-153 days') ORDER BY verified_on LIMIT 50")
+echo "다시 검수할 상품: $expiring"
+
 counts=$(query "SELECT (SELECT count(*) FROM products) AS products, (SELECT count(*) FROM franchise_menus) AS menus")
 echo "전체: $counts"
 printf '%s' "$counts" | jq -e '.[0].products > 0 and .[0].menus > 0' >/dev/null || status=2
