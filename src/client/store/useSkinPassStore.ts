@@ -24,6 +24,7 @@ interface State {
   addRecent(productId: string): void;
   showToast(message: string, undo?: () => void): void;
   dismissToast(): void;
+  importSaved(merge: (current: Saved) => Saved): void;
   resetAll(): void;
 }
 
@@ -108,6 +109,8 @@ function pullOtherTab(): void {
   }
 }
 
+export type Saved = Pick<State, 'profile' | 'logs' | 'checkins' | 'recentProductIds'>;
+
 export const useSkinPassStore = create<State>()(
   persist(
     (set, get) => ({
@@ -147,6 +150,10 @@ export const useSkinPassStore = create<State>()(
       addRecent: (id) => { pullOtherTab(); set((s) => ({ recentProductIds: [id, ...s.recentProductIds.filter((r) => r !== id)].slice(0, 8) })); },
       showToast: (message, undo) => set({ toast: { id: counter++, message, ...(undo ? { undo } : {}) } }),
       dismissToast: () => set({ toast: null }),
+      importSaved: (merge) => {
+        pullOtherTab();
+        set((s) => merge(s));
+      },
       resetAll: () => { lastOwn = null; set({ ...EMPTY, toast: null }); },
     }),
     {

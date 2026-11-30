@@ -19,6 +19,13 @@ run_worker_first = ["/api/*"]
 # database_name = "skinpass"
 # database_id = ""
 
+# 요청 주소와 IP가 담긴 호출 기록은 남기지 않고 오류 로그만 남긴다.
+[observability]
+enabled = true
+
+[observability.logs]
+invocation_logs = false
+
 [vars]
 GEMINI_MODEL = "gemini-2.5-flash"
 

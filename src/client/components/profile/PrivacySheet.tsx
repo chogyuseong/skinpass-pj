@@ -1,0 +1,28 @@
+import { X } from 'lucide-react';
+import { features } from '../../features.ts';
+import { Sheet } from '../ui/Sheet.tsx';
+
+const SECTIONS: readonly [string, string][] = [
+  ['이 기기에만 저장하는 것', '피부 타입과 차단 설정, 식단 기록, 피부 체크인, 최근 확인한 상품은 이 기기에만 저장합니다. 서버로 보내지 않습니다.'],
+  ['서버로 보내는 것', '상품을 찾을 때 바코드 숫자, 상품 번호 또는 검색어를 보냅니다. 등록 요청을 누르면 바코드 숫자를 보내 요청 횟수와 날짜만 남깁니다. 화면에 오류가 나면 오류의 종류와 코드 위치를 보내 날짜별 횟수만 남깁니다. 이 정보에는 이름이나 기록이 들어 있지 않습니다.'],
+  ['거치는 서비스', '앱과 서버는 Cloudflare에서 운영하고 글꼴은 jsDelivr에서 받습니다. 연결하는 과정에서 두 회사가 IP 주소 같은 접속 정보를 처리할 수 있습니다. IP 주소는 짧은 시간에 요청이 몰리는 것을 막는 데도 쓰며 앱의 저장소에는 남기지 않습니다.'],
+  ['카메라', '카메라 영상은 바코드를 읽는 데만 쓰고 이 기기 밖으로 보내지 않습니다.'],
+  ['기록 지우기', '프로필의 모든 기록 지우기를 누르면 이 기기의 기록이 지워집니다. 브라우저의 사이트 데이터를 지워도 함께 지워지니 필요하면 먼저 내보내세요.'],
+  ['상품 정보의 출처', '일부 상품 정보는 Open Food Facts(ODbL)에서 가져왔습니다. 나머지 근거는 상품마다 표시합니다.'],
+];
+const PHOTO: [string, string] = ['라벨 사진', '라벨을 촬영하면 사진이 판독을 위해 Google Gemini로 전송됩니다.'];
+
+export function PrivacySheet({ onClose }: { onClose: () => void }) {
+  const sections = features.photoScan ? [...SECTIONS.slice(0, 3), PHOTO, ...SECTIONS.slice(4)] : SECTIONS;
+  return (
+    <Sheet label="개인정보 안내" onClose={onClose}>
+      <div className="sticky top-0 flex items-center justify-between border-b border-hairline bg-surface py-1 pl-4 pr-1">
+        <h2 className="font-semibold">개인정보 안내</h2>
+        <button type="button" onClick={onClose} aria-label="개인정보 안내 닫기" className="grid size-11 place-items-center"><X size={20} strokeWidth={1.5} /></button>
+      </div>
+      <article className="space-y-4 p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
+        {sections.map(([title, body]) => <section key={title}><h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm text-ink-secondary">{body}</p></section>)}
+      </article>
+    </Sheet>
+  );
+}

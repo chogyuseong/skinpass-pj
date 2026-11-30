@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { BRAND } from '../../../shared/config/brand.ts';
 import type { SkinType } from '../../../shared/types/domain.ts';
 import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { features } from '../../features.ts';
+import { MAX_BACKUP_BYTES, buildBackup, mergeBackup, parseBackup } from '../../lib/backup.ts';
+import { PrivacySheet } from './PrivacySheet.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 
 const SKIN_TYPES: readonly [SkinType, string][] = [['OILY_ACNE', '지성·여드름'], ['COMBINATION', '복합성'], ['DRY_SENSITIVE', '건성·민감'], ['NORMAL', '중성']];
@@ -39,6 +41,19 @@ export function ProfileView() {
   const update = useSkinPassStore((s) => s.updateProfile);
   const reset = useSkinPassStore((s) => s.resetAll);
   const showToast = useSkinPassStore((s) => s.showToast);
+  const [privacy, setPrivacy] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  function exportFile() {
+    const url = URL.createObjectURL(new Blob([buildBackup(useSkinPassStore.getState())], { type: 'application/json' }));
+    Object.assign(document.createElement('a'), { href: url, download: 'skinpass-records.json' }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+  async function importFile(file: File) {
+    const incoming = file.size > MAX_BACKUP_BYTES ? null : parseBackup(await file.text().catch(() => ''));
+    if (!incoming) return showToast('스킨패스 기록 파일이 아닙니다');
+    useSkinPassStore.getState().importSaved((current) => mergeBackup(current, incoming));
+    showToast('기록을 가져왔습니다');
+  }
   const [confirming, setConfirming] = useState(false);
   return (
     <div className="divide-y divide-hairline">
@@ -57,9 +72,21 @@ export function ProfileView() {
       <section className="px-4 py-5">
         <h2 className="font-semibold">내 데이터</h2>
         <p className="mt-1 text-sm text-ink-secondary">설정과 기록은 이 기기에만 저장됩니다.{features.photoScan && ' 라벨을 촬영하면 사진이 판독을 위해 Google Gemini로 전송됩니다.'}</p>
-        <button type="button" onClick={() => setConfirming(true)} className="mt-3 h-11 border border-hairline px-4 text-sm font-semibold text-high">모든 기록 지우기</button>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" onClick={exportFile} className="min-h-11 border border-hairline text-sm font-semibold">기록 내보내기</button>
+          <button type="button" onClick={() => fileInput.current?.click()} className="min-h-11 border border-hairline text-sm font-semibold">기록 가져오기</button>
+        </div>
+        <input ref={fileInput} type="file" accept="application/json,.json" aria-label="기록 파일 선택" tabIndex={-1} className="sr-only"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void importFile(file);
+          }} />
+        <button type="button" onClick={() => setPrivacy(true)} className="mt-2 min-h-11 text-sm font-semibold underline underline-offset-4">개인정보 안내</button>
+        <button type="button" onClick={() => setConfirming(true)} className="mt-2 block min-h-11 border border-hairline px-4 text-sm font-semibold text-high">모든 기록 지우기</button>
       </section>
       <p className="px-4 py-5 text-xs text-ink-muted">{BRAND.disclaimer}</p>
+      {privacy && <PrivacySheet onClose={() => setPrivacy(false)} />}
       {confirming && (
         <Sheet label="모든 기록 지우기" onClose={() => setConfirming(false)}>
           <div className="p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">

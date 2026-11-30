@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>상품 검수</title>
+<style>
+  body { margin: 0 auto; max-width: 720px; padding: 16px; font: 16px/1.5 system-ui, sans-serif; color: #111827; }
+  label { display: block; margin-top: 12px; font-weight: 600; }
+  input:not([type=radio]):not([type=checkbox]), textarea, select { box-sizing: border-box; width: 100%; padding: 10px; border: 1px solid #6b7280; font: inherit; }
+  .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+  fieldset { margin: 16px 0 0; border: 1px solid #6b7280; } fieldset label, .inline { display: inline-flex; gap: 8px; margin: 4px 16px 4px 0; font-weight: 400; }
+  button { margin: 16px 8px 0 0; padding: 12px 20px; border: 1px solid #111827; background: #111827; color: #fff; font: inherit; } button.sub { background: #fff; color: #111827; }
+  .note { background: #fffbeb; padding: 8px 12px; white-space: pre-wrap; } #status { margin-top: 12px; white-space: pre-wrap; font-weight: 600; }
+  :focus-visible { outline: 2px solid #111827; outline-offset: 2px; }
+</style>
+<h1>상품 검수</h1>
+<p>포장지를 보고 적습니다. 잘 보이지 않으면 추측하지 말고 임시 저장하세요.</p>
+<label for="pick">상품</label><select id="pick"></select>
+<form id="form" autocomplete="off">
+  <div id="warn" class="note" hidden></div>
+  <div class="row"><div><label for="barcode">바코드</label><input id="barcode" inputmode="numeric" required></div><div><label for="name">상품명</label><input id="name" required></div></div>
+  <div class="row"><div><label for="brand">제조사</label><input id="brand"></div><div><label for="category">분류</label><input id="category"></div></div>
+  <label for="registeredIngredients">신고 원재료(참고)</label><textarea id="registeredIngredients" rows="2" readonly></textarea>
+  <label for="labelIngredients">포장지 원재료명(적힌 순서대로)</label><textarea id="labelIngredients" rows="4"></textarea>
+  <label for="allergyStatement">알레르기 표시(예: 밀, 우유, 대두 함유)</label><textarea id="allergyStatement" rows="2"></textarea>
+  <label for="crossContaminationText">같은 제조시설 안내</label><textarea id="crossContaminationText" rows="2"></textarea>
+  <div class="row">
+    <div><label for="sugarG">당류 g</label><input id="sugarG" type="number" min="0" step="any"></div><div><label for="transFatG">트랜스지방 g</label><input id="transFatG" type="number" min="0" step="any"></div>
+    <div><label for="carbsG">탄수화물 g</label><input id="carbsG" type="number" min="0" step="any"></div><div><label for="fiberG">식이섬유 g</label><input id="fiberG" type="number" min="0" step="any"></div>
+  </div>
+  <p>영양성분이 포장지에 없으면 비워 두세요. 0은 포장지에 0이라고 적힌 경우에만 씁니다.</p>
+  <fieldset><legend>포장지에 우유 또는 유제품이 있나요</legend>
+    <label><input type="radio" name="milk" value="true">있음</label><label><input type="radio" name="milk" value="false">없음</label><label><input type="radio" name="milk" value="">아직 모름</label></fieldset>
+  <label class="inline"><input type="checkbox" id="confirmDairyRemoved">유제품이던 상품에서 유제품이 빠진 것을 다시 확인했습니다</label><br>
+  <button type="submit" value="done">검수 완료</button><button type="submit" value="draft" class="sub">임시 저장</button>
+</form>
+<div id="status" role="status"></div>
+<script>
+  const token = new URLSearchParams(location.search).get('token');
+  history.replaceState(null, '', '/');
+  const $ = (id) => document.getElementById(id);
+  const TEXT = ['barcode', 'name', 'brand', 'category', 'registeredIngredients', 'labelIngredients', 'allergyStatement', 'crossContaminationText'];
+  const GRAMS = ['sugarG', 'transFatG', 'carbsG', 'fiberG'];
+  const EMPTY = { registeredChangedOn: '', warnings: [], milkOnLabel: null, reviewedOn: null, confirmDairyRemoved: false };
+  let state = { items: [], revision: '' }, current = EMPTY, dirty = false;
+  async function api(method, body) {
+    const res = await fetch('/items', { method, headers: { 'x-review-token': token, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.errors.join('\n'));
+    return json;
+  }
+  function list(selected) {
+    const options = [['', '새 상품'], ...state.items.map((i) => [i.barcode, `${i.reviewedOn ? '완료' : '대기'} ${i.name} ${i.barcode}`])].map(([value, text]) => Object.assign(document.createElement('option'), { value, textContent: text }));
+    $('pick').replaceChildren(...options);
+    $('pick').value = selected;
+  }
+  function show(barcode) {
+    current = state.items.find((i) => i.barcode === barcode) ?? EMPTY;
+    for (const k of TEXT) $(k).value = current[k] ?? '';
+    for (const k of GRAMS) $(k).value = current[k] ?? '';
+    $('barcode').readOnly = current !== EMPTY;
+    $('confirmDairyRemoved').checked = current.confirmDairyRemoved;
+    document.querySelector(`[name=milk][value="${current.milkOnLabel ?? ''}"]`).checked = true;
+    $('warn').hidden = current.warnings.length === 0;
+    $('warn').textContent = current.warnings.join('\n');
+    dirty = false;
+  }
+  $('form').addEventListener('input', () => { dirty = true; });
+  addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+  $('pick').addEventListener('change', () => {
+    if (dirty && !confirm('저장하지 않은 내용이 있습니다. 이동할까요?')) { $('pick').value = current.barcode ?? ''; return; }
+    show($('pick').value);
+    $('status').textContent = '';
+  });
+  $('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const milk = document.querySelector('[name=milk]:checked').value;
+    const now = new Date();
+    const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+    const item = { ...EMPTY, ...current, confirmDairyRemoved: $('confirmDairyRemoved').checked, milkOnLabel: milk === '' ? null : milk === 'true', reviewedOn: e.submitter.value === 'done' ? today : null };
+    for (const k of TEXT) item[k] = $(k).value.trim();
+    for (const k of GRAMS) item[k] = $(k).value === '' ? null : Number($(k).value);
+    try {
+      if (current === EMPTY && state.items.some((i) => i.barcode === item.barcode)) throw new Error('이미 목록에 있는 바코드입니다.');
+      state = await api('POST', { item, revision: state.revision });
+      list(item.barcode);
+      show(item.barcode);
+      $('status').textContent = e.submitter.value === 'done' ? '검수를 저장했습니다.' : '임시 저장했습니다.';
+    } catch (error) { $('status').textContent = error.message; }
+  });
+  api('GET').then((s) => { state = s; list(''); show(''); }, (error) => { $('status').textContent = error.message; });
+</script>
+</html>

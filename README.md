@@ -16,10 +16,14 @@
 
 ## 상품 데이터 채우기
 1. `FOODSAFETY_API_KEY=... npm run data:collect -- 바코드목록.txt` 로 식품안전나라 정보를 `data/review/pending.json`에 모읍니다.
-2. **포장지를 보고** 원재료, 알레르기 표시, `milkOnLabel`, `reviewedOn`을 채웁니다. 식품안전나라 정보에는 알레르기 표시가 없어 우유 없음을 판단할 수 없습니다.
+   키가 없으면 2번부터 시작합니다. `npm run data:review`의 화면에서 새 상품을 직접 추가할 수 있습니다.
+2. `npm run data:review`를 열고 **포장지를 보고** 원재료, 알레르기 표시, `milkOnLabel`, `reviewedOn`을 채웁니다. 식품안전나라 정보에는 알레르기 표시가 없어 우유 없음을 판단할 수 없습니다.
 3. `npm run data:apply` 로 SQL을 만들고, 확인한 뒤 `wrangler d1 execute`로 적용합니다.
 
 요청이 많은 상품은 D1의 `product_requests`에서 볼 수 있습니다.
+
+## 운영
+백업, 복원, 오류 확인은 [docs/operations.md](docs/operations.md)를 봅니다. 법률 문서는 [docs/legal](docs/legal)의 초안이며 검토 전입니다.
 
 ## 배포
 `wrangler.toml`의 배포 순서를 따릅니다. `npm run seed:generate`로 `db/seed.sql`을 갱신합니다.

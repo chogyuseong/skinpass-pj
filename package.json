@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "data:collect": "node scripts/foodsafety/collect.ts",
+    "data:review": "node scripts/foodsafety/review-ui.ts",
     "data:apply": "node scripts/foodsafety/apply.ts",
     "seed:generate": "node scripts/generate-seed.ts"
   },

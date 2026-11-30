@@ -44,3 +44,12 @@ CREATE TABLE IF NOT EXISTS product_requests (
   first_requested_on TEXT NOT NULL,
   last_requested_on TEXT NOT NULL
 );
+
+-- 화면 오류의 날짜별 횟수. 메시지와 사용자 정보는 저장하지 않는다.
+CREATE TABLE IF NOT EXISTS error_events (
+  day TEXT NOT NULL,
+  name TEXT NOT NULL,
+  source TEXT NOT NULL,
+  event_count INTEGER NOT NULL,
+  PRIMARY KEY (day, name, source)
+);
