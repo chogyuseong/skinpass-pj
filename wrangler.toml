@@ -13,7 +13,7 @@ run_worker_first = ["/api/*"]
 #   1. npx wrangler d1 create skinpass  (출력된 database_id로 아래 블록의 주석을 해제)
 #   2. npx wrangler d1 execute skinpass --remote --file=db/schema.sql
 #      npx wrangler d1 execute skinpass --remote --file=db/seed.sql
-#   3. npx wrangler secret put GEMINI_API_KEY
+#   (Gemini 키는 넣지 않는다. 사진 판독은 쓰지 않기로 했으며 이유는 배포이어하기.md에 있다)
 # 바인딩이 없으면 내장 시드 데이터로 동작한다.
 #
 # [[d1_databases]]
