@@ -58,8 +58,11 @@ export function ScannerView({ paused, onProduct, onInspect }: {
     return cancel;
   }, [suspended]);
 
+  const suspendedRef = useRef(suspended);
+  useEffect(() => { suspendedRef.current = suspended; });
+
   async function run(kind: 'barcode' | 'label', task: () => Promise<() => void>) {
-    if (working.current) return;
+    if (working.current || suspendedRef.current) return;
     working.current = true;
     const id = ++runId.current;
     setBusy(kind);

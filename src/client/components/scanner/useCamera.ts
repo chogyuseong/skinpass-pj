@@ -28,7 +28,7 @@ export function useCamera(paused: boolean, onBarcode: (code: string) => void) {
     const stop = () => {
       stopReader?.();
       stream?.getTracks().forEach((t) => t.stop());
-      if (video) video.srcObject = null;
+      if (video && video.srcObject === stream) video.srcObject = null;
     };
     async function start() {
       if (!navigator.mediaDevices?.getUserMedia || !video) return setState('unavailable');

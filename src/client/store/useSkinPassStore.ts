@@ -66,22 +66,27 @@ const EMPTY = { profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductI
 
 const KEY = 'skinpass';
 let lastRaw: string | null = null;
+let lastOwn: string | null = null;
 let writeFailed = false;
 
 const storage: StateStorage = {
   getItem: (name) => {
     try {
-      return (lastRaw = localStorage.getItem(name));
+      return (lastRaw = lastOwn = localStorage.getItem(name));
     } catch {
       return null;
     }
   },
   setItem: (name, value) => {
+    // 알림이나 탭 이동처럼 저장할 내용이 그대로면 쓰지 않는다. 다른 탭의 최신 값을 덮어쓸 수 있다.
+    if (value === lastOwn) return;
+    lastOwn = value;
     try {
       localStorage.setItem(name, value);
       lastRaw = value;
       writeFailed = false;
     } catch {
+      lastOwn = null;
       if (writeFailed) return;
       writeFailed = true;
       queueMicrotask(() => useSkinPassStore.getState().showToast('기기에 저장하지 못했습니다. 저장 공간을 확인해 주세요.'));
@@ -136,7 +141,7 @@ export const useSkinPassStore = create<State>()(
       addRecent: (id) => { pullOtherTab(); set((s) => ({ recentProductIds: [id, ...s.recentProductIds.filter((r) => r !== id)].slice(0, 8) })); },
       showToast: (message, undo) => set({ toast: { id: counter++, message, ...(undo ? { undo } : {}) } }),
       dismissToast: () => set({ toast: null }),
-      resetAll: () => set({ ...EMPTY, toast: null }),
+      resetAll: () => { lastOwn = null; set({ ...EMPTY, toast: null }); },
     }),
     {
       name: KEY,

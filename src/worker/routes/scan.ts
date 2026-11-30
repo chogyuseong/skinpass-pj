@@ -32,12 +32,12 @@ export const scan = new Hono<{ Bindings: Env }>()
     }
     const body = visionSchema.safeParse(await c.req.json().catch(() => null));
     if (!body.success) return c.json({ message: '사진을 읽을 수 없습니다. 다시 촬영해 주세요.' }, 400);
-    const apiKey = c.env.GEMINI_API_KEY;
-    if (!apiKey) return c.json({ message: '지금은 사진 판독을 사용할 수 없습니다. 바코드나 상품 검색을 이용해 주세요.' }, 503);
     const key = c.req.header('cf-connecting-ip') ?? 'unknown';
     if (c.env.SCAN_LIMITER && !(await c.env.SCAN_LIMITER.limit({ key })).success) {
       return c.json({ message: '촬영이 많았습니다. 1분 뒤에 다시 시도해 주세요.' }, 429);
     }
+    const apiKey = c.env.GEMINI_API_KEY;
+    if (!apiKey) return c.json({ message: '지금은 사진 판독을 사용할 수 없습니다. 바코드나 상품 검색을 이용해 주세요.' }, 503);
     const { profile, ...image } = body.data;
     try {
       return c.json(analyze(await extractLabel(image, { apiKey, model: c.env.GEMINI_MODEL }), profile));

@@ -34,7 +34,7 @@ const MIXED = `${loose('혼입')}\\s*(?:이|될|되었을|된)?\\s*(?:수|가능
 /** 교차오염 안내의 핵심 구절과 서술어. 뒤따르는 글은 원재료일 수 있어 포함하지 않는다. */
 const NOTICE = new RegExp(`${FACILITY}${FACILITY_TAIL}|${MIXED}`, 'g');
 
-const ALLERGEN_WORDS = '가금류|알류|계란|달걀|난류|우유|유제품|메밀|땅콩|대두|밀|고등어|게|새우|돼지고기|복숭아|토마토|아황산류|호두|닭고기|쇠고기|소고기|오징어|조개류|잣|아몬드|캐슈넛|피스타치오|견과류|참깨|키위|굴|전복|홍합|생선';
+const ALLERGEN_WORDS = '갑각류|글루텐|가금류|알류|계란|달걀|난류|우유|유제품|메밀|땅콩|대두|밀|고등어|게|새우|돼지고기|복숭아|토마토|아황산류|호두|닭고기|쇠고기|소고기|오징어|조개류|잣|아몬드|캐슈넛|피스타치오|견과류|참깨|키위|굴|전복|홍합|생선';
 const ALLERGEN = `(?<![가-힣])(?:${ALLERGEN_WORDS})`;
 // 같은 단어가 두 번 들어가면 되돌아보기 경우의 수가 지수적으로 늘어나므로 중복을 없앤다.
 const ITEM_WORDS = [...new Set([...ALLERGEN_WORDS.split('|'), ...DAIRY_GROUPS.flatMap((g) => g.terms)])].sort((x, y) => y.length - x.length);
@@ -48,7 +48,7 @@ const DECLARATION = new RegExp(
 const SUBJECT = '(?:이|본|해당)\\s*(?:제품|상품)은';
 const SUBJECT_PATTERN = new RegExp(SUBJECT);
 const MILK = /우유|유제품|milk/;
-const MILK_NEGATED = /(?:우유|유제품)\s*(?:미함유|불포함|무첨가|없음)|milk[- ]free|no milk/g;
+const MILK_NEGATED = /(?:우유|유제품)\s*(?:미함유|불포함|무첨가|없음)|\bmilk[- ]free\b|\bno milk\b/g;
 const hasLetters = (text: string) => /[가-힣a-z]/i.test(text);
 
 const lastMatchEnd = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].reduce((_, m) => m.index + m[0].length, 0);
@@ -58,8 +58,8 @@ const lastMatchEnd = (text: string, pattern: RegExp) => [...text.matchAll(patter
  * 이 문법에 맞지 않는 글은 원재료나 함유 표시일 수 있어 남긴다. 놓치는 것보다 과잉 경고가 안전하다.
  */
 const NOTICE_OBJECT = new RegExp(
-  `${ITEM}(?:\\s*(?:및|또는|와|과|·)\\s*${ITEM}){0,20}\\s*(?:[\\d.]+\\s*%)?\\s*(?:등)?(?:을|를|이|가|의|와|과)?` +
-    '\\s*(?:(?:원료로\\s*)?(?:사용|취급|함유|포함|제조|생산)(?:한|하는|된)?)?' +
+  `${ITEM}(?:\\s*(?:및|또는|와|과|·|/)\\s*${ITEM}){0,20}\\s*(?:[\\d.]+\\s*%)?\\s*(?:등)?(?:을|를|이|가|의|와|과)?` +
+    '\\s*(?:(?:원료로\\s*)?(?:사용|이용|취급|함유|포함|제조|생산)?(?:한|하는|된)?)?' +
     '\\s*(?:다른\\s*)?(?:제품|식품|상품|원료|품목)?(?:들)?\\s*(?:과|와|을|를)?\\s*(?:함께)?\\s*$',
 );
 const ONLY_ALLERGENS = new RegExp(`^\\s*(?:${ALLERGEN}\\s*,\\s*)*$`);
@@ -88,7 +88,7 @@ function noticeStart(before: string): number {
 export function isolateCrossContamination(text: string): { clean: string; cross: string } {
   // 줄바꿈으로 나뉜 안내문은 "이 제품은"으로 시작했을 때만 이어 붙인다. 아니면 앞줄은 원재료 목록일 수 있다.
   const joined = text
-    .replace(/(조개류|알류|난류|아황산류|갑각류)\s*\([^)]*\)/g, '$1')
+    .replace(/(조개류|알류|난류|아황산류|갑각류)\s*\(([^()\n]{0,60})\)/g, (whole, name: string, inner: string) => (findTerms(inner, DAIRY_GROUPS).length > 0 ? whole : name))
     .replace(new RegExp(`${SUBJECT}[^.]*`, 'g'), (notice) => notice.replace(/([,·을를과와한은는및])\s*\n\s*/g, '$1 '));
   const cross: string[] = [];
   let clean = '';
@@ -267,6 +267,8 @@ export function analyzeFoodSkinLoad(
         allergyLists.push(m);
         return '\n';
       });
+  // 함유 표시가 교차오염 칸에 잘못 들어온 경우, 안내문을 뺀 나머지를 모두 함유 표시로 본다.
+  if (/함유|포함|원재료|contains/.test(crossField.clean)) allergyLists.push(maskSafeTokens(crossField.clean));
   const rawText = withoutDeclarations(raw.clean);
   const listedText = listed.kept.map(withoutDeclarations).filter(hasLetters);
   const ingredients = listedText.length > 0 ? listedText : splitIngredients(rawText).filter(hasLetters);

@@ -38,6 +38,7 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
           <dl className="space-y-3 text-sm">
             {details.map(([term, text]) => text && <div key={term}><dt className="font-semibold">{term}</dt><dd className="text-ink-secondary">{text}</dd></div>)}
           </dl>
+          {profile.strictDairyFree && menu.cleanSwapMenu && <p className="mt-3 text-sm">대신 고를 메뉴도 우유 성분을 매장에 확인한 뒤 주문하세요.</p>}
           {menu.dairyStatus === 'unverified' && <p className="mt-3 text-sm">우유 성분 여부가 확인되지 않은 메뉴입니다. 알레르기가 있다면 매장에 먼저 확인하세요.</p>}
           <p className="mt-3 text-xs text-ink-muted">{menu.officialSourceNote}</p>
           <button type="button" className="mt-3 h-11 w-full border border-ink bg-surface text-sm font-semibold"

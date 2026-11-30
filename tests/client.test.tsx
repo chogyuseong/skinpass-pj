@@ -23,6 +23,7 @@ beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+  localStorage.clear();
   store().resetAll();
   store().setTab('scan');
 });
@@ -76,6 +77,12 @@ describe('저장소', () => {
     expect(store().profile.strictDairyFree).toBe(true);
     expect(JSON.parse(localStorage.getItem('skinpass')!).state.profile.strictDairyFree).toBe(true);
   });
+  test.each([['알림 닫기', () => store().dismissToast()], ['탭 이동', () => store().setTab('log')], ['알림', () => store().showToast('a')]])(
+    '%s이 다른 탭의 차단 설정을 덮어쓰지 않는다', (_, action) => {
+      localStorage.setItem('skinpass', JSON.stringify({ state: { profile: { ...DEFAULT_PROFILE, strictDairyFree: true } }, version: 1 }));
+      action();
+      expect(JSON.parse(localStorage.getItem('skinpass')!).state.profile.strictDairyFree).toBe(true);
+    });
   it('저장 공간이 없어도 멈추지 않고 알린다', async () => {
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('full', 'QuotaExceededError'); });
     expect(() => store().addLog({ name: 'a', axes: AXES, totalScore: 29 })).not.toThrow();
@@ -240,6 +247,28 @@ describe('화면', () => {
       await new Promise((r) => setTimeout(r, 20));
     });
     expect(screen.getByRole('dialog', { name: /바나나맛우유/ })).toBeTruthy();
+  });
+  it('다른 화면이 열린 뒤 고른 사진은 판독하지 않는다', async () => {
+    compress.mockClear();
+    mount();
+    const input = screen.getByLabelText('사진 선택');
+    openSample(/바나나맛우유/);
+    fireEvent.change(input, { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(compress).not.toHaveBeenCalled();
+  });
+  it('늦게 온 첫 스트림이 두 번째 스트림을 끊지 않는다', async () => {
+    const grants: ((s: MediaStream) => void)[] = [];
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: () => new Promise((r) => grants.push(r)) } });
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    mount();
+    click('예시 상품으로 바로 체험');
+    click('예시 상품 닫기');
+    await waitFor(() => expect(grants).toHaveLength(2));
+    const second = { getTracks: () => [{ stop: vi.fn() }] } as unknown as MediaStream;
+    await act(async () => { grants[1]!(second); await new Promise((r) => setTimeout(r, 10)); });
+    await act(async () => { grants[0]!({ getTracks: () => [{ stop: vi.fn() }] } as unknown as MediaStream); await new Promise((r) => setTimeout(r, 10)); });
+    expect((screen.getByLabelText('카메라 화면') as HTMLVideoElement).srcObject).toBe(second);
   });
   it('검색창이 열려 있으면 카메라를 끈다', async () => {
     const stop = vi.fn();

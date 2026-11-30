@@ -117,6 +117,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onProduct }: {
       {swaps.length > 0 && (
         <section className="border-t border-hairline pt-4">
           <h3 className="px-4 font-semibold">대신 먹을 클린 대체품</h3>
+          {profile.strictDairyFree && <p className="px-4 pt-1 text-sm text-ink-secondary">대체품도 포장지의 알레르기 표시를 확인하고 고르세요.</p>}
           <ul className="mt-2 divide-y divide-hairline">
             {swaps.map((p) => {
               const r = tryAnalyzeProduct(p, profile);

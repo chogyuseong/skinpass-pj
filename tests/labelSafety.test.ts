@@ -93,3 +93,47 @@ describe('두 번째 리뷰에서 찾은 미탐', () => {
   test.each(['이 제품은 알류(가금류), 우유, 대두를 사용한 제품과 같은 제조시설에서 제조', '우유를 사용한 제품과 같은 작업장에서 제조', '본 제품은 우유 및 땅콩을 취급하는 제품과 같은 설비에서 제조'])(
     '안내문: %s', (text) => expect(run({ allergyStatement: text })).toMatchObject({ hasCrossContaminationDairy: true, axes: { dairy: 0 } }));
 });
+
+describe('세 번째 리뷰(퍼징)에서 찾은 미탐', () => {
+  const texts = [
+    '알류(가금류에 한함, 우유, 메밀, 땅콩, 대두, 밀, 조개류(굴, 전복, 홍합 포함) 함유', '알류(계란, 우유), 대두 함유', '난류(전란, 탈지분유), 소금',
+    '저지방우 유', '조제분 유', '가공버 터', '우 유를 함유', '우\n유함유', '우​유', '탈지분­유', '탈지분-\n유', 'mil k',
+    '대두 유단백', '대두유단백, 소금', '대두 유크림', '완두 유단백', '유지방 산도조절제', '유지방산도조절제', 'cappuccino milk powder', 'americano milk powder',
+    '유성분', '유음료', '가공유', '살균유', '멸균유', '농축유', '유분말', '유칼슘', '젖당', '양젖', '야쿠르트', '요구루트', '케피르', '까제인', '모짤렐라',
+    '페타', '에멘탈', '그라나파다노', '페코리노', '커티지', 'mpc', 'ricotta', 'gouda', 'brie', 'lactalbumin', 'lactoferrin', 'curd',
+  ];
+  test.each(texts)('%j', (text) => {
+    expect(run({ rawIngredientsText: text }).grade).toBe('DAIRY_BLOCKED');
+    expect(run({ ingredients: ['감자', text] }).grade).toBe('DAIRY_BLOCKED');
+    expect(run({ allergyStatement: text }).grade).toBe('DAIRY_BLOCKED');
+  });
+  test.each(['우유/대두 함유', '우유 및 대두 함유', '우유 2% 함유', '우유(국산) 함유', '저지방우유 함유', '함유: 우유, 대두', '우유, 대두, 쇠고기, 글루텐 함유'])('교차오염 칸: %s', (text) => {
+    expect(run({ crossContaminationText: text }).grade).toBe('DAIRY_BLOCKED');
+    expect(run({ crossContaminationText: `${text}. 이 제품은 ${N}` }).grade).toBe('DAIRY_BLOCKED');
+  });
+  test.each(['우유/땅콩을 사용한', '우유를 이용한', '우유를 원료로 한', '우유, 갑각류(새우, 게)를 사용한'])('안내문: %s', (x) =>
+    expect(run({ allergyStatement: `이 제품은 ${x} 제품과 같은 제조시설에서 제조` })).toMatchObject({ axes: { dairy: 0 }, hasCrossContaminationDairy: true }));
+  test.each(['두유음료', '두유분말', '가공유지', 'soy bean curd', '강원 유자', '새우 유래 추출물', '팜유지방산에스테르', 'milk-free 초콜릿'])('유제품 아님: %s', (name) =>
+    expect(run({ ingredients: ['감자', name] }).axes.dairy).toBe(0));
+  test.each(['알류(', '우유제조라인', '우유 혼입 가능 ', '알류(우유', '함유: 우유 '])('악성 반복 %j도 1초 안에 끝난다', (unit) => {
+    const started = performance.now();
+    try { run({ rawIngredientsText: unit.repeat(Math.floor(6000 / unit.length)), ingredients: Array<string>(200).fill(unit.repeat(Math.floor(1000 / unit.length))) }); } catch { /* 근거 부족 */ }
+    expect(performance.now() - started).toBeLessThan(1000);
+  }, 30_000);
+});
+
+describe('조합 검사', () => {
+  const terms = ['우유', '탈지분유', '유청분말', '카제인나트륨', '버터', '치즈', '생크림', '연유', '유당', '농축유단백', '전지분유', '발효유', '크림', '요구르트', 'whey'];
+  const shapes = ['{}', '{} 5%', '{}(국산)', '초콜릿({}, 설탕)', '[{}]', '{}/소금', '{}·소금', '소금 {}', '혼합{}', '{}를 함유', '{}함유', '가공{}', '{}\n소금', '＊{}', '{}:호주산'];
+  const contexts = ['{}', '감자, {}, 소금', '감자, {} ' + N, `이 제품은 ${N}. 원재료명: {}`, '{}. 이 제품은 ' + N, `감자, {}, 소금, ${N}`, `${N} {}`];
+  it('유제품 단어·표기·문맥의 모든 조합을 차단한다', () => {
+    const missed: string[] = [];
+    for (const t of terms) for (const s of shapes) for (const c of contexts) {
+      const text = c.replace('{}', s.replace('{}', t));
+      for (const input of [{ rawIngredientsText: text }, { ingredients: ['감자', text] }, { allergyStatement: text }]) {
+        if (run(input).grade !== 'DAIRY_BLOCKED') missed.push(JSON.stringify(input));
+      }
+    }
+    expect(missed).toEqual([]);
+  }, 60_000);
+});

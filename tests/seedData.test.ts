@@ -3,6 +3,7 @@ import { expect, it, test } from 'vitest';
 import { buildSeedSql } from '../scripts/seedSql.ts';
 import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
 import { analyzeFoodSkinLoad, splitIngredients, synergyFor } from '../src/shared/engine/skinLoadEngine.ts';
+import { cleanOnly } from '../src/shared/engine/productAnalysis.ts';
 import { DEFAULT_PROFILE, type Product } from '../src/shared/types/domain.ts';
 
 const analyze = (p: Product) =>
@@ -48,5 +49,11 @@ it('메뉴 총점은 축 합과 일치하고 함정에는 안내 3종이 있다'
 });
 it('치즈가 기본인 메뉴는 유제품 포함으로 표시한다', () =>
   expect(FRANCHISE_MENUS.find((m) => m.id === 'm-yupdduk-original')?.dairyStatus).toBe('contains'));
+it('아몬드브리즈는 교차오염 차단을 켜면 추천하지 않는다', () => {
+  const p = PRODUCTS.find((x) => x.id === 'p-almond-breeze')!;
+  const strict = { ...DEFAULT_PROFILE, strictDairyFree: true };
+  expect(cleanOnly([p], strict)).toEqual([p]);
+  expect(cleanOnly([p], { ...strict, strictCrossContamination: true })).toEqual([]);
+});
 it('db/seed.sql은 시드 데이터와 일치한다', () =>
   expect(readFileSync(new URL('../db/seed.sql', import.meta.url), 'utf8')).toBe(buildSeedSql()));

@@ -142,6 +142,8 @@ describe('POST /api/scan/vision', () => {
     expect((await post('/api/scan/vision', image, KEY, { origin: BASE })).status).toBe(200);
     expect((await post('/api/scan/vision', image, KEY, { origin: 'http://localhost:5173' })).status).toBe(403);
   });
+  it('키가 없어도 호출 한도를 먼저 검사한다', async () =>
+    expect((await post('/api/scan/vision', image, { SCAN_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429));
   it('호출 한도를 넘으면 429', async () => {
     const mock = gemini(extracted);
     expect((await post('/api/scan/vision', image, { ...KEY, SCAN_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429);
