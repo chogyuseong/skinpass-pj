@@ -41,12 +41,22 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
   // 숫자만 8자리 이상이면 바코드로 본다. 검증 숫자까지 맞아야 조회한다(잘못 친 숫자로 다른 상품을 열지 않게).
   const digits = /^\d{8,14}$/.test(trimmed);
   const barcode = digits && isEan(normalizeBarcode(trimmed)) ? normalizeBarcode(trimmed) : null;
-  const { data: found, refetch, isFetching } = useQuery({ queryKey: ['products', trimmed], queryFn: () => searchProducts(trimmed), enabled: trimmed.length > 0 && !digits && !byInitials });
+  // 서버에 물을 검색어인지(이름 검색). 바코드 숫자와 초성은 서버에 묻지 않는다.
+  const searchable = trimmed.length > 0 && !digits && !byInitials;
+  // 글자를 칠 때마다 요청하지 않도록, 입력이 0.2초 멈춘 뒤의 검색어(settled)로 묻는다. 한글은 낱자마다 입력이 바뀌어 요청이 많았다.
+  const [settled, setSettled] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(trimmed), 200);
+    return () => clearTimeout(timer);
+  }, [trimmed]);
+  const { data, refetch, isFetching } = useQuery({ queryKey: ['products', settled], queryFn: () => searchProducts(settled), enabled: searchable && settled === trimmed });
+  // 지금 검색어에 대한 답만 쓴다. 입력이 멈추기를 기다리는 동안에는 이전 검색어의 답이 남아 있다.
+  const found = settled === trimmed ? data : undefined;
   const remote = found?.products;
   // 서버에서 확인하지 못해 내장 상품에서만 찾은 상태
-  const unchecked = trimmed.length > 0 && !digits && !byInitials && found?.unchecked === true;
+  const unchecked = searchable && found?.unchecked === true;
   // 서버 답을 아직 받지 못한 상태. 이때 "없습니다"라고 하면 답이 오기 전에 틀린 말을 하게 된다.
-  const waiting = trimmed.length > 0 && !digits && !byInitials && found === undefined && isFetching;
+  const waiting = searchable && found === undefined;
   const { data: allMenus = FRANCHISE_MENUS } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus, placeholderData: FRANCHISE_MENUS });
   const products = trimmed
     ? (byInitials ? local : remote ?? local)
@@ -91,7 +101,10 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
       {products.length + menus.length === 0 && !barcode && (
         <p className="px-4 py-8 text-ink-secondary">
           {!trimmed ? '이름 일부만 입력해도 찾을 수 있습니다. 바코드 숫자를 입력해도 됩니다.'
-            : digits ? ([8, 12, 13].includes(trimmed.length) ? '바코드 숫자를 다시 확인해 주세요. 포장지의 숫자와 다른 곳이 있습니다.' : '바코드 숫자는 8자리 또는 13자리입니다. 끝까지 입력해 주세요.')
+            : digits ? (trimmed.length === 13 ? '바코드 숫자를 다시 확인해 주세요. 포장지의 숫자와 다른 곳이 있습니다.'
+              : trimmed.length > 13 ? '바코드 숫자가 너무 깁니다. 8자리 또는 13자리입니다.'
+              : '바코드 숫자는 8자리 또는 13자리입니다. 끝까지 입력했는지, 포장지의 숫자와 같은지 확인해 주세요.')
+            : byInitials ? '초성으로는 기기에 저장된 상품과 메뉴만 찾습니다. 이름을 입력해 보세요.'
             : waiting ? '찾는 중입니다.'
             : unchecked ? '기기에 저장된 상품에는 없습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.'
             : '찾는 상품이 없습니다. 검색어를 줄이거나 바코드를 비춰 보세요.'}

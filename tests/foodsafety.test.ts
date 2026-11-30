@@ -298,6 +298,19 @@ describe('두 번 확인', () => {
       const { sql } = buildUpdateSql([item({ barcode: TREVI, ...milk, labelIngredients: '정제수, 이산화탄소, 레몬향', reviewedOn: '2026-12-20' })], PRODUCTS, '2026-12-31');
       expect(() => d.exec(sql)).toThrow(/UNIQUE/);
     });
+    it('우유 있음 검수가 어느 행에도 반영되지 않으면 조용히 넘어가지 않고 멈춘다(독립 리뷰 10-2)', () => {
+      // 시드 ID의 행이 다른 바코드로 더 새로운 날짜에 있고, 이 바코드의 행은 없는 경우. INSERT는 날짜에서 져서 아무 일도 하지 않는다.
+      const d = start();
+      d.exec(idRow('2027-06-01', null, '8801000000005'));
+      const { sql } = buildUpdateSql([item({ barcode: TREVI, ...milk, labelIngredients: '정제수, 이산화탄소, 레몬향', reviewedOn: '2026-12-20' })], PRODUCTS, '2026-12-31');
+      expect(() => d.exec(sql)).toThrow(/NOT NULL/);
+    });
+    it('우유 있음 검수가 반영됐거나 이미 우유 있음이면 멈추지 않는다', () => {
+      const d = start();
+      apply(d, item(milk));
+      apply(d, item({ ...milk, reviewedOn: '2026-12-01' }));
+      expect(state(d)).toEqual({ m: 1, v: '2026-12-02' });
+    });
     it('시드와 같은 날짜의 우유 없음 검수는 반영되지 않을 수 있다고 알린다', () => {
       const same = PRODUCTS.find((p) => p.id === 'p-trevi')!.updatedAt;
       const day = (n: number) => new Date(Date.parse(same) + n * 86400000).toISOString().slice(0, 10);

@@ -145,6 +145,11 @@ export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly 
     }
     // 내장 상품이면 그 ID가 기준이므로 D1의 행도 그 ID로 맞춘다. 시드에 없는 상품의 임시 ID(b-바코드)로는 기존 행의 ID를 바꾸지 않는다.
     const upsert = `${mergeDuplicate(String(row.id), item.barcode, old !== undefined)}\nINSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates} ${guard} ON CONFLICT (barcode) DO UPDATE SET ${updates} ${guard};`;
+    // '우유 있음' 검수가 어느 행에도 남지 않았으면 일부러 NOT NULL 오류를 내 멈춘다(이름 없는 행을 넣으려다 실패한다).
+    // 날짜 비교에서 져서 INSERT가 아무 일도 하지 않는 경우다. 말없이 넘어가면 포장지에서 본 우유가 앱에 전달되지 않는다.
+    // 이미 더 새로운 '우유 있음'이 있어 바뀌지 않은 경우는 걸리지 않는다. 대처는 docs/operations.md에 있다.
+    const mustStick = `INSERT INTO products (id, name) SELECT 'unapplied-review', NULL WHERE NOT EXISTS (SELECT 1 FROM products WHERE barcode = ${literal(item.barcode)} AND milk_on_label = 1);`;
+    if (item.milkOnLabel) return `${upsert}\n${mustStick}`;
     return row.milk_on_label === null ? `${upsert}\n${retract(item.barcode)}` : upsert;
   });
   // 임시 저장으로 되돌린 항목도 예전의 '우유 없음' 검수를 거둔다.

@@ -39,12 +39,20 @@ function reconcile(mayGoBack = true): void {
   if (traversing) return;
   const extra = labelled() - stack.length;
   if (extra < 0) {
-    history.pushState({ sheetDepth: stack.length }, '');
+    // 모자란 만큼 한 칸씩 쌓는다. 한 칸에 큰 숫자를 적으면, 나중에 그 숫자만큼 뒤로 가다가 앱 밖으로 나갈 수 있다.
+    for (let depth = labelled() + 1; depth <= stack.length; depth++) history.pushState({ sheetDepth: depth }, '');
   } else if (extra > 0 && mayGoBack) {
     traversing = true;
     history.go(-extra);
-    // 신호가 오지 않는 경우(브라우저가 이동을 막은 경우)에도 멈춰 있지 않게 한다.
-    fallback = setTimeout(() => { traversing = false; reconcile(false); }, 500);
+    // popstate 없이 이동이 끝난 경우를 대비해 한 번 확인한다. 칸의 숫자가 줄었을 때만 끝난 것으로 본다.
+    // 숫자가 그대로면 아직 이동 중이거나 브라우저가 막은 것이다. 이때 끝났다고 치면, 늦게 온 신호가 그 사이에 연 창을 닫거나
+    // 이동 위에 이동을 또 얹어 앱을 벗어난다. 그대로 기다리면 다음 popstate에서 스스로 맞춰진다.
+    clearTimeout(fallback);
+    fallback = setTimeout(() => {
+      if (!traversing || labelled() > stack.length) return;
+      traversing = false;
+      reconcile(false);
+    }, 500);
   }
 }
 

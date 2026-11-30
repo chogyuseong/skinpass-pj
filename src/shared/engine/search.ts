@@ -29,7 +29,9 @@ export function initials(text: string): string {
 }
 
 // 검색어에는 compact를 쓰지 않는다. compact의 NFKC 정규화가 'ㅅ' 같은 낱자를 다른 코드(조합용 자모)로 바꿔 INITIALS와 맞지 않게 된다.
-const bare = (query: string) => query.replace(/\s+/g, '');
+// 모음 없이 자음 둘을 이어 치면 겹받침 낱자 하나(ㄹ+ㅁ → ㄻ)로 합쳐 보내는 키보드가 있다. 다시 둘로 나눈다.
+const CLUSTERS: Record<string, string> = { ㄳ: 'ㄱㅅ', ㄵ: 'ㄴㅈ', ㄶ: 'ㄴㅎ', ㄺ: 'ㄹㄱ', ㄻ: 'ㄹㅁ', ㄼ: 'ㄹㅂ', ㄽ: 'ㄹㅅ', ㄾ: 'ㄹㅌ', ㄿ: 'ㄹㅍ', ㅀ: 'ㄹㅎ', ㅄ: 'ㅂㅅ' };
+const bare = (query: string) => [...query.replace(/\s+/g, '')].map((char) => CLUSTERS[char] ?? char).join('');
 
 /** 첫소리만으로 된 검색어인지. 한 글자는 너무 많이 걸려서 두 글자부터 초성 검색으로 본다. */
 export const isInitials = (query: string) => {

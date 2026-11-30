@@ -733,7 +733,10 @@ describe('QA 수정', () => {
     click('결과 닫기');
     await tick(20);
     expect(go).toHaveBeenCalled();
+    const push = vi.spyOn(history, 'pushState');
     openSample(/허니버터칩/);
+    // 이동이 끝나기 전에는 칸을 쌓지 않는다. 쌓으면 늦게 온 신호가 엉뚱한 칸에 내려앉는다.
+    expect(push).not.toHaveBeenCalled();
     act(() => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
     expect(screen.getByRole('dialog').getAttribute('aria-label')).toContain('허니버터칩');
     // 그 뒤의 진짜 뒤로 가기는 창을 닫는다.
@@ -828,6 +831,17 @@ describe('초성 검색(QA-12)', () => {
     expect(matchMenusByInitials(FRANCHISE_MENUS, 'ㅃㄹㅋ').map((m) => m.menuName)).toEqual(['뿌링클']);
     expect(matchProductsByInitials(PRODUCTS, 'ㅎㅎㅎㅎ')).toEqual([]);
   });
+  it('키보드가 두 자음을 겹받침 낱자로 합쳐 보내도 찾는다(독립 리뷰 10-1)', () => {
+    // 모음 없이 ㄹ, ㅁ을 이어 치면 'ㄻ' 한 글자로 들어오는 키보드가 있다.
+    expect(isInitials('ㅅㄻ')).toBe(true);
+    expect(matchProductsByInitials(PRODUCTS, 'ㅅㄻ').map((p) => p.id)).toEqual(['p-shin-black']);
+  });
+  it('초성으로 찾지 못하면 기기에 저장된 상품만 찾는다고 알린다(독립 리뷰 10-6)', () => {
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ㅎㅎㅎㅎ' } });
+    expect(document.body.textContent).toContain('초성으로는');
+  });
   it('검색 창에 초성을 넣으면 서버에 묻지 않고 기기에서 찾는다', async () => {
     const fetchMock = vi.fn(async (_url: string) => { throw new TypeError('offline'); });
     vi.stubGlobal('fetch', fetchMock);
@@ -850,5 +864,38 @@ describe('손상된 저장 값의 보관(QA-07, 실제 연결)', () => {
     expect(localStorage.getItem('skinpass-damaged')).toBe('{broken');
     expect(fresh.useSkinPassStore.getState().notice).toContain('읽지 못해');
     expect(fresh.useSkinPassStore.getState().logs).toEqual([]);
+  });
+});
+
+describe('뒤로 가기 처리의 시작과 느린 이동(독립 리뷰 10-4, 10-10)', () => {
+  it('창 칸 위에서 새로고침했으면 시작할 때 남은 칸을 뺀다', async () => {
+    vi.resetModules();
+    history.replaceState({ sheetDepth: 1 }, '');
+    const go = vi.spyOn(history, 'go').mockImplementation(() => undefined);
+    await import('../src/client/lib/sheetHistory.ts');
+    await act(() => new Promise<void>((r) => setTimeout(r, 20)));
+    expect(go).toHaveBeenCalledWith(-1);
+    history.replaceState(null, '');
+  });
+  it('이동이 0.5초 넘게 걸려도 끝난 것으로 치지 않아, 그 사이에 연 창이 늦은 신호에 닫히지 않는다', async () => {
+    vi.resetModules();
+    history.replaceState(null, '');
+    const { trackSheet } = await import('../src/client/lib/sheetHistory.ts');
+    await new Promise<void>((r) => setTimeout(r, 10));
+    const go = vi.spyOn(history, 'go').mockImplementation(() => undefined);
+    const untrack = trackSheet(() => undefined);
+    untrack();
+    await new Promise<void>((r) => setTimeout(r, 620));
+    expect(go).toHaveBeenCalledTimes(1);
+    // 끝나지 않은 이동 위에 또 이동을 얹지 않는다(얹으면 앱을 벗어난다).
+    trackSheet(() => undefined)();
+    await new Promise<void>((r) => setTimeout(r, 20));
+    expect(go).toHaveBeenCalledTimes(1);
+    // 그 사이에 연 창은 늦게 온 신호에 닫히지 않는다.
+    let closed = false;
+    trackSheet(() => { closed = true; });
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    expect(closed).toBe(false);
+    history.replaceState(null, '');
   });
 });
