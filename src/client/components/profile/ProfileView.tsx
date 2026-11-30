@@ -97,7 +97,8 @@ export function ProfileView() {
             <h2 className="text-lg font-semibold">모든 기록을 지울까요</h2>
             <p className="mt-1 text-ink-secondary">설정, 식단 기록, 피부 체크인이 지워지며 되돌릴 수 없습니다.</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setConfirming(false)} className="h-12 border border-hairline font-semibold">취소</button>
+              {/* 되돌릴 수 없는 동작이므로 처음 포커스는 안전한 쪽(취소)에 둔다. */}
+              <button type="button" autoFocus onClick={() => setConfirming(false)} className="h-12 border border-hairline font-semibold">취소</button>
               <button type="button" onClick={() => { reset(); setConfirming(false); showToast('모든 기록을 지웠습니다'); }} className="h-12 bg-high font-semibold text-white">모두 지우기</button>
             </div>
           </div>

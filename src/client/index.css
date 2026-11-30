@@ -41,7 +41,10 @@
   button, [role='button'], label { touch-action: manipulation; }
   button:not(:disabled) { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
-  input { font-size: 16px; }
+  /* iOS가 입력 칸을 확대하지 않도록 16px 아래로 내려가지 않게 하되, 글자를 키운 사용자의 설정은 따른다. */
+  input { font-size: max(16px, 1rem); }
+  /* 짧은 제목의 줄 길이를 고르게 한다. 지원하지 않는 브라우저에서는 그대로 보인다. */
+  h1, h2, h3 { text-wrap: balance; }
 }
 
 /* 모달 창(ui/Sheet.tsx)의 모양과 움직임 */
@@ -59,7 +62,8 @@
     overscroll-behavior: contain;
   }
   .sheet[open] { animation: sheet-up 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .sheet::backdrop { background: rgb(17 24 39 / 0.45); }
+  /* 배경을 스크롤 영역으로 만들어야 overscroll-behavior가 먹어, 배경 위에서 민 동작이 뒤 화면으로 넘어가지 않는다. */
+  .sheet::backdrop { background: rgb(17 24 39 / 0.45); overflow: hidden; overscroll-behavior: contain; }
   .sheet-top { margin: 0 auto auto; }
   .sheet-top[open] { animation: none; }
 }

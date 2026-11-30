@@ -548,7 +548,11 @@ describe('화면', () => {
     fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
     expect(screen.queryByRole('dialog')).toBeNull();
     openSample(/신라면 블랙/);
-    fireEvent.click(screen.getByRole('dialog'));
+    // 창 안쪽의 빈 곳을 누른 것은 닫지 않는다(테스트 환경에서 창의 크기는 0이라 (0, 0)이 창 안이다).
+    fireEvent.click(screen.getByRole('dialog'), { clientX: 0, clientY: 0 });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    // 창 밖(배경)을 누르면 닫는다.
+    fireEvent.click(screen.getByRole('dialog'), { clientX: 50, clientY: 50 });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('단축키로 검색해 메뉴로 이동한다', async () => {
