@@ -14,5 +14,7 @@ export interface Env {
   /** 'on'일 때만 사진을 Gemini로 보낸다. */
   PHOTO_SCAN?: string;
   REQUEST_LIMITER?: Env['SCAN_LIMITER'];
+  /** 이름 검색의 호출 제한. 글자를 칠 때마다 요청이 가므로 다른 것보다 넉넉하게 둔다. */
+  SEARCH_LIMITER?: Env['SCAN_LIMITER'];
   SCAN_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 }

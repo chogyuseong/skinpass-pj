@@ -41,6 +41,12 @@ name = "SCAN_LIMITER"
 namespace_id = "1001"
 simple = { limit = 10, period = 60 }
 
+# 이름 검색. 글자를 칠 때마다 요청이 가므로 넉넉하게 둔다(한 주소에서 1분에 120번).
+[[ratelimits]]
+name = "SEARCH_LIMITER"
+namespace_id = "1005"
+simple = { limit = 120, period = 60 }
+
 # 검증용 환경: npm run build && npx wrangler deploy --env staging
 [env.staging]
 vars = { GEMINI_MODEL = "gemini-2.5-flash" }
@@ -59,3 +65,8 @@ simple = { limit = 20, period = 60 }
 name = "SCAN_LIMITER"
 namespace_id = "1002"
 simple = { limit = 10, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "SEARCH_LIMITER"
+namespace_id = "1006"
+simple = { limit = 120, period = 60 }

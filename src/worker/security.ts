@@ -1,5 +1,5 @@
 /**
- * 쓰기 요청을 받는 API가 함께 쓰는 보호 장치.
+ * 쓰기 요청과 검색을 받는 API가 함께 쓰는 보호 장치.
  */
 
 import type { Context } from 'hono';

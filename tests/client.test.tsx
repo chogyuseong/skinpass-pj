@@ -14,6 +14,7 @@ import { analyzeCorrelation } from '../src/shared/engine/correlationEngine.ts';
 import { todayInKorea } from '../src/shared/engine/dairyVerdict.ts';
 import { analyzeProduct, cleanOnly, toPayload } from '../src/shared/engine/productAnalysis.ts';
 import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
+import { initials, isInitials, matchMenusByInitials, matchProductsByInitials } from '../src/shared/engine/search.ts';
 import { DEFAULT_PROFILE, type SkinStatus } from '../src/shared/types/domain.ts';
 
 vi.mock('../src/client/lib/imageCompress.ts', async (original) => ({ ...(await original<typeof imageCompress>()), compressImage: vi.fn() }));
@@ -811,5 +812,43 @@ describe('QA 수정', () => {
     expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(0);
     click('카페·외식');
     expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('초성 검색(QA-12)', () => {
+  it('글자의 첫소리만 뽑는다', () => {
+    expect(initials('신라면 블랙')).toBe('ㅅㄹㅁㅂㄹ');
+    expect(initials('Maxim 커피')).toBe('maximㅋㅍ');
+  });
+  it('초성 두 글자 이상만 초성 검색으로 본다', () => {
+    expect([isInitials('ㅅㄹㅁ'), isInitials('ㅅ'), isInitials('신라'), isInitials('ㅅa'), isInitials('ㅏㅏ')]).toEqual([true, false, false, false, false]);
+  });
+  it('상품과 메뉴를 초성으로 찾는다', () => {
+    expect(matchProductsByInitials(PRODUCTS, 'ㅅㄹㅁ').map((p) => p.id)).toEqual(['p-shin-black']);
+    expect(matchMenusByInitials(FRANCHISE_MENUS, 'ㅃㄹㅋ').map((m) => m.menuName)).toEqual(['뿌링클']);
+    expect(matchProductsByInitials(PRODUCTS, 'ㅎㅎㅎㅎ')).toEqual([]);
+  });
+  it('검색 창에 초성을 넣으면 서버에 묻지 않고 기기에서 찾는다', async () => {
+    const fetchMock = vi.fn(async (_url: string) => { throw new TypeError('offline'); });
+    vi.stubGlobal('fetch', fetchMock);
+    mount();
+    click('검색');
+    fetchMock.mockClear();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ㅅㄹㅁ' } });
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /신라면 블랙/ })).toBeTruthy();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('search'))).toEqual([]);
+    expect(document.body.textContent).not.toContain('서버에서 확인하지 못');
+  });
+});
+
+describe('손상된 저장 값의 보관(QA-07, 실제 연결)', () => {
+  it('앱을 시작할 때 읽을 수 없는 값을 따로 보관하고 알린다', async () => {
+    vi.resetModules();
+    localStorage.setItem('skinpass', '{broken');
+    const fresh = await import('../src/client/store/useSkinPassStore.ts');
+    await act(() => new Promise<void>((r) => setTimeout(r, 20)));
+    expect(localStorage.getItem('skinpass-damaged')).toBe('{broken');
+    expect(fresh.useSkinPassStore.getState().notice).toContain('읽지 못해');
+    expect(fresh.useSkinPassStore.getState().logs).toEqual([]);
   });
 });

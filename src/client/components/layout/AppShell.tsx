@@ -9,7 +9,7 @@ import { BRAND } from '../../../shared/config/brand.ts';
 import { FRANCHISE_MENUS, PRODUCTS } from '../../../shared/data/seedData.ts';
 import { isEan, normalizeBarcode } from '../../../shared/engine/barcode.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
-import { matchMenus, matchProducts } from '../../../shared/engine/search.ts';
+import { isInitials, matchMenus, matchMenusByInitials, matchProducts, matchProductsByInitials } from '../../../shared/engine/search.ts';
 import type { Product } from '../../../shared/types/domain.ts';
 import { fetchMenus, searchProducts } from '../../lib/api.ts';
 import { menuGrade, needsDairyCheck } from '../../lib/menu.ts';
@@ -35,21 +35,23 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
   const recent = useSkinPassStore((s) => s.recentProductIds);
   const setTab = useSkinPassStore((s) => s.setTab);
   const trimmed = query.trim();
-  const local = useMemo(() => matchProducts(PRODUCTS, trimmed), [trimmed]);
+  // 첫소리만 넣은 검색어("ㅅㄹㅁ")는 기기에 내장된 상품과 메뉴에서만 찾고 서버에는 묻지 않는다(shared/engine/search.ts).
+  const byInitials = isInitials(trimmed);
+  const local = useMemo(() => (isInitials(trimmed) ? matchProductsByInitials(PRODUCTS, trimmed) : matchProducts(PRODUCTS, trimmed)), [trimmed]);
   // 숫자만 8자리 이상이면 바코드로 본다. 검증 숫자까지 맞아야 조회한다(잘못 친 숫자로 다른 상품을 열지 않게).
   const digits = /^\d{8,14}$/.test(trimmed);
   const barcode = digits && isEan(normalizeBarcode(trimmed)) ? normalizeBarcode(trimmed) : null;
-  const { data: found, refetch, isFetching } = useQuery({ queryKey: ['products', trimmed], queryFn: () => searchProducts(trimmed), enabled: trimmed.length > 0 && !digits });
+  const { data: found, refetch, isFetching } = useQuery({ queryKey: ['products', trimmed], queryFn: () => searchProducts(trimmed), enabled: trimmed.length > 0 && !digits && !byInitials });
   const remote = found?.products;
   // 서버에서 확인하지 못해 내장 상품에서만 찾은 상태
-  const unchecked = trimmed.length > 0 && !digits && found?.unchecked === true;
+  const unchecked = trimmed.length > 0 && !digits && !byInitials && found?.unchecked === true;
   // 서버 답을 아직 받지 못한 상태. 이때 "없습니다"라고 하면 답이 오기 전에 틀린 말을 하게 된다.
-  const waiting = trimmed.length > 0 && !digits && found === undefined && isFetching;
+  const waiting = trimmed.length > 0 && !digits && !byInitials && found === undefined && isFetching;
   const { data: allMenus = FRANCHISE_MENUS } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus, placeholderData: FRANCHISE_MENUS });
   const products = trimmed
-    ? (remote ?? local)
+    ? (byInitials ? local : remote ?? local)
     : recent.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []);
-  const menus = trimmed ? matchMenus(allMenus, { q: trimmed, category: null, trapsOnly: false }) : [];
+  const menus = !trimmed ? [] : byInitials ? matchMenusByInitials(allMenus, trimmed) : matchMenus(allMenus, { q: trimmed, category: null, trapsOnly: false });
   const row = 'flex min-h-14 w-full items-center justify-between gap-3 border-b border-hairline px-4 py-2 text-left hover:bg-canvas';
   return (
     <Sheet label="상품과 메뉴 검색" top onClose={onClose}>

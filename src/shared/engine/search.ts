@@ -14,6 +14,35 @@ export function matchProducts(products: readonly Product[], query: string): Prod
   return q ? products.filter((p) => compact(p.brand + p.name).includes(q) || compact(p.name).includes(q)) : [];
 }
 
+// ── 초성 검색 ──
+// "ㅅㄹㅁ"처럼 첫소리만 넣어도 찾게 한다. 기기에 내장된 상품과 메뉴에서만 찾는다.
+// D1은 SQL로 초성을 뽑을 수 없어 서버에는 묻지 않는다(서버에만 있는 상품은 초성으로 찾을 수 없다).
+const INITIALS = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+
+/** 한글 글자를 첫소리로 바꾼다. 한글이 아닌 글자는 소문자로 그대로 둔다. 예) "신라면 블랙" → "ㅅㄹㅁㅂㄹ" */
+export function initials(text: string): string {
+  return [...compact(text)].map((char) => {
+    const code = char.charCodeAt(0) - 0xac00;
+    // 한글 음절은 (첫소리 19개 × 가운뎃소리 21개 × 끝소리 28개) 순서로 놓여 있어, 588로 나누면 첫소리 번호가 나온다.
+    return code >= 0 && code <= 11171 ? INITIALS[Math.floor(code / 588)]! : char;
+  }).join('');
+}
+
+// 검색어에는 compact를 쓰지 않는다. compact의 NFKC 정규화가 'ㅅ' 같은 낱자를 다른 코드(조합용 자모)로 바꿔 INITIALS와 맞지 않게 된다.
+const bare = (query: string) => query.replace(/\s+/g, '');
+
+/** 첫소리만으로 된 검색어인지. 한 글자는 너무 많이 걸려서 두 글자부터 초성 검색으로 본다. */
+export const isInitials = (query: string) => {
+  const q = bare(query);
+  return q.length >= 2 && [...q].every((char) => INITIALS.includes(char));
+};
+
+export const matchProductsByInitials = (products: readonly Product[], query: string): Product[] =>
+  isInitials(query) ? products.filter((p) => initials(p.brand + p.name).includes(bare(query)) || initials(p.name).includes(bare(query))) : [];
+
+export const matchMenusByInitials = (menus: readonly FranchiseMenu[], query: string): FranchiseMenu[] =>
+  isInitials(query) ? menus.filter((m) => initials(m.brandName + m.menuName).includes(bare(query))) : [];
+
 export interface FranchiseFilter {
   q: string;
   category: FranchiseCategory | null;
