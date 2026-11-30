@@ -1,0 +1,169 @@
+import { Camera, ImageUp, ListChecks, LoaderCircle, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { PRODUCTS } from '../../../shared/data/seedData.ts';
+import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
+import type { Product } from '../../../shared/types/domain.ts';
+import { ApiError, lookupBarcode, scanLabel } from '../../lib/api.ts';
+import { compressImage } from '../../lib/imageCompress.ts';
+import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { ResultPill } from '../ui/ScorePill.tsx';
+import { Sheet } from '../ui/Sheet.tsx';
+import type { Inspection } from '../result/ResultDrawer.tsx';
+import { useCamera } from './useCamera.ts';
+
+const SAMPLE_IDS = ['p-shin-black', 'p-banana-milk', 'p-dark-choco', 'p-maxim-mocha', 'p-honey-butter', 'p-maeil-soy'];
+
+export function LoadStrip() {
+  const logs = useSkinPassStore((s) => s.logs);
+  const profile = useSkinPassStore((s) => s.profile);
+  const load = todayLoad(logs);
+  const ratio = load / profile.dailyLoadBudget;
+  const color = ratio > 1 ? 'bg-high' : ratio > 0.8 ? 'bg-caution' : 'bg-clean';
+  return (
+    <div className="bg-surface px-4 pb-3 pt-2">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm">오늘 피부 부하 <b className="text-base font-bold">{load}</b> <span className="text-ink-muted">/ {profile.dailyLoadBudget}</span></p>
+        <span className="shrink-0 border border-hairline px-2 py-0.5 text-xs font-medium">{profile.strictDairyFree ? '유제품 완전 차단' : '피부 관리'}</span>
+      </div>
+      <div className="mt-2 h-[3px] bg-hairline" role="progressbar" aria-label="오늘 피부 부하" aria-valuemin={0} aria-valuemax={profile.dailyLoadBudget} aria-valuenow={Math.min(load, profile.dailyLoadBudget)}>
+        <div className={`h-full ${color}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+const CORNERS = ['left-0 top-0 border-l-2 border-t-2', 'right-0 top-0 border-r-2 border-t-2', 'bottom-0 left-0 border-b-2 border-l-2', 'bottom-0 right-0 border-b-2 border-r-2'];
+
+export function ScannerView({ paused, onProduct, onInspect }: {
+  paused: boolean;
+  onProduct: (p: Product, alternatives?: Product[]) => void;
+  onInspect: (i: Inspection) => void;
+}) {
+  const profile = useSkinPassStore((s) => s.profile);
+  const [busy, setBusy] = useState<'barcode' | 'label' | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [samples, setSamples] = useState(false);
+  const captureInput = useRef<HTMLInputElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
+  const runId = useRef(0);
+  const working = useRef(false);
+  const suspended = paused || samples;
+  useEffect(() => {
+    // 다른 화면이 열리면 진행 중이던 판독 결과를 버려 사용자가 보는 상품이 바뀌지 않게 한다.
+    const cancel = () => { runId.current++; working.current = false; };
+    if (suspended) {
+      cancel();
+      setBusy(null);
+    }
+    return cancel;
+  }, [suspended]);
+
+  async function run(kind: 'barcode' | 'label', task: () => Promise<() => void>) {
+    if (working.current) return;
+    working.current = true;
+    const id = ++runId.current;
+    setBusy(kind);
+    setMessage(null);
+    try {
+      const show = await task();
+      if (id === runId.current) show();
+    } catch (error) {
+      if (id === runId.current) setMessage(error instanceof ApiError ? error.message : '사진을 읽지 못했습니다. 다시 촬영해 주세요.');
+    } finally {
+      if (id === runId.current) {
+        working.current = false;
+        setBusy(null);
+      }
+    }
+  }
+  const onBarcode = (code: string) => void run('barcode', async () => {
+    const hit = await lookupBarcode(code);
+    return () => onProduct(hit.product, hit.alternatives);
+  });
+  const { videoRef, state, retry } = useCamera(suspended, onBarcode);
+  const analyzeImage = (source: Blob | HTMLVideoElement) => void run('label', async () => {
+    const { extracted, alternatives } = await scanLabel(await compressImage(source), profile);
+    return () => onInspect({ key: `scan-${Date.now()}`, payload: extracted, alternatives, sourceNote: '촬영한 사진에서 읽은 정보입니다. 빠지거나 잘못 읽은 글자가 있을 수 있습니다.' });
+  });
+  const shoot = () => {
+    const video = videoRef.current;
+    if (state === 'live' && video && video.videoWidth > 0) analyzeImage(video);
+    else captureInput.current?.click();
+  };
+  const fileInput = (ref: typeof captureInput, label: string, capture: boolean) => (
+    <input ref={ref} type="file" accept="image/*" {...(capture ? { capture: 'environment' as const } : {})} aria-label={label} tabIndex={-1} className="sr-only"
+      onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (file) analyzeImage(file);
+      }} />
+  );
+  const live = state === 'live';
+  return (
+    <div className="flex h-full min-h-[440px] flex-col">
+      <LoadStrip />
+      <section aria-label="카메라" className={`relative flex min-h-0 flex-1 items-center justify-center overflow-hidden ${live ? 'bg-ink text-white' : 'bg-canvas text-ink'} border-y border-hairline`}>
+        <video ref={videoRef} muted playsInline autoPlay className={`absolute inset-0 size-full object-cover ${live ? '' : 'hidden'}`} aria-label="카메라 화면" />
+        <div className="relative flex h-[46%] min-h-44 w-[78%] items-center justify-center">
+          {CORNERS.map((c) => <span key={c} aria-hidden="true" className={`absolute size-7 border-current ${c}`} />)}
+          <div className="px-5 text-center" aria-live="polite">
+            {busy ? (
+              <p className={`inline-flex items-center gap-2 px-3 py-2 ${live ? 'bg-ink' : ''}`}>
+                <LoaderCircle size={20} strokeWidth={1.5} className="animate-spin" aria-hidden="true" />
+                {busy === 'label' ? '라벨을 읽고 있습니다' : '상품을 찾고 있습니다'}
+              </p>
+            ) : message ? (
+              <p className={`px-3 py-2 ${live ? 'bg-ink' : ''}`}>{message}</p>
+            ) : state === 'starting' ? (
+              <p>카메라를 켜고 있습니다</p>
+            ) : state === 'denied' || state === 'unavailable' ? (
+              <>
+                <p className="font-semibold">{state === 'denied' ? '카메라 권한이 꺼져 있습니다' : '카메라를 사용할 수 없습니다'}</p>
+                <p className="mt-1 text-sm text-ink-secondary">{state === 'denied' ? '브라우저 설정에서 허용하거나 사진을 올려 주세요.' : '라벨 사진을 올리거나 예시 상품을 골라 보세요.'}</p>
+                <button type="button" onClick={retry} className="mt-1 min-h-11 px-3 text-sm font-semibold underline underline-offset-4">카메라 다시 켜기</button>
+              </>
+            ) : null}
+          </div>
+        </div>
+      </section>
+      <div className="shrink-0 bg-surface px-4 pb-4 pt-3">
+        <p className="text-center text-sm text-ink-secondary">바코드는 비추기만, 원재료명은 촬영하세요</p>
+        <p className="text-center text-xs text-ink-muted">촬영한 사진은 판독을 위해 Google Gemini로 전송됩니다</p>
+        <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center">
+          <button type="button" disabled={busy !== null} onClick={() => galleryInput.current?.click()} className="flex min-h-11 items-center gap-2 justify-self-start text-sm disabled:opacity-50">
+            <ImageUp size={20} strokeWidth={1.5} aria-hidden="true" />사진 올리기
+          </button>
+          <button type="button" disabled={busy !== null} onClick={shoot} aria-label="원재료명 촬영" className="grid size-16 place-items-center rounded-full border-2 border-ink disabled:opacity-50">
+            <span className="grid size-12 place-items-center rounded-full bg-ink text-white"><Camera size={20} strokeWidth={1.5} aria-hidden="true" /></span>
+          </button>
+        </div>
+        <button type="button" onClick={() => setSamples(true)} className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-ink text-sm font-semibold">
+          <ListChecks size={20} strokeWidth={1.5} aria-hidden="true" />예시 상품으로 바로 체험
+        </button>
+      </div>
+      {fileInput(captureInput, '카메라로 촬영', true)}
+      {fileInput(galleryInput, '사진 선택', false)}
+      {samples && (
+        <Sheet label="예시 상품" onClose={() => setSamples(false)}>
+          <div className="flex items-center justify-between border-b border-hairline py-1 pl-4 pr-1">
+            <h2 className="font-semibold">예시 상품으로 체험하기</h2>
+            <button type="button" onClick={() => setSamples(false)} aria-label="예시 상품 닫기" className="grid size-11 place-items-center"><X size={20} strokeWidth={1.5} /></button>
+          </div>
+          <ul className="divide-y divide-hairline pb-[env(safe-area-inset-bottom)]">
+            {SAMPLE_IDS.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []).map((p) => {
+              const r = tryAnalyzeProduct(p, profile);
+              return (
+                <li key={p.id}>
+                  <button type="button" onClick={() => { setSamples(false); onProduct(p); }} className="flex min-h-16 w-full items-center justify-between gap-3 px-4 text-left hover:bg-canvas">
+                    <span><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
+                    <ResultPill result={r} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </Sheet>
+      )}
+    </div>
+  );
+}

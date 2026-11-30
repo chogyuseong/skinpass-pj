@@ -1,0 +1,52 @@
+import { readFileSync } from 'node:fs';
+import { expect, it, test } from 'vitest';
+import { buildSeedSql } from '../scripts/seedSql.ts';
+import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
+import { analyzeFoodSkinLoad, splitIngredients, synergyFor } from '../src/shared/engine/skinLoadEngine.ts';
+import { DEFAULT_PROFILE, type Product } from '../src/shared/types/domain.ts';
+
+const analyze = (p: Product) =>
+  analyzeFoodSkinLoad({
+    isFoodLabel: true, productName: p.name, rawIngredientsText: p.rawIngredients, ingredients: splitIngredients(p.rawIngredients),
+    allergyStatement: p.allergyStatement, crossContaminationText: p.crossContaminationText,
+    nutrition: { sugarGrams: p.sugarG, transFatGrams: p.transFatG, carbsGrams: p.carbsG, fiberGrams: p.fiberG },
+  }, { ...DEFAULT_PROFILE, strictDairyFree: true });
+
+it('상품 24개와 메뉴 24개, ID와 바코드는 고유하다', () => {
+  expect([PRODUCTS.length, FRANCHISE_MENUS.length]).toEqual([24, 24]);
+  expect(new Set([...PRODUCTS, ...FRANCHISE_MENUS].map((x) => x.id)).size).toBe(48);
+  const barcodes = PRODUCTS.flatMap((p) => p.barcode ?? []);
+  expect(new Set(barcodes).size).toBe(barcodes.length);
+});
+it('바코드의 EAN-13 검증 숫자가 맞다', () => {
+  for (const code of PRODUCTS.flatMap((p) => p.barcode ?? [])) {
+    const sum = [...code].reduce((s, d, i) => s + Number(d) * (i % 2 ? 3 : 1), 0);
+    expect([code, code.length, sum % 10]).toEqual([code, 13, 0]);
+  }
+});
+test.each(PRODUCTS.filter((p) => p.cleanAlternativeIds.length > 0).map((p) => [p.name, p] as const))(
+  '%s의 대체품은 존재하고 유제품이 없으며 CLEAN이다', (_, p) => {
+    for (const id of p.cleanAlternativeIds) {
+      const alternative = PRODUCTS.find((x) => x.id === id);
+      expect(alternative && analyze(alternative).grade).toBe('CLEAN');
+    }
+  });
+it('우유 표시가 있는 컵누들은 차단되고 대체품으로 추천되지 않는다', () => {
+  expect(analyze(PRODUCTS.find((p) => p.id === 'p-cup-noodle')!).grade).toBe('DAIRY_BLOCKED');
+  expect(PRODUCTS.some((p) => p.cleanAlternativeIds.includes('p-cup-noodle'))).toBe(false);
+});
+it('함정 상품은 모두 유제품으로 차단된다', () => {
+  for (const p of PRODUCTS.filter((x) => x.cleanAlternativeIds.length > 0)) expect([p.name, analyze(p).grade]).toEqual([p.name, 'DAIRY_BLOCKED']);
+});
+it('메뉴 총점은 축 합과 일치하고 함정에는 안내 3종이 있다', () => {
+  for (const m of FRANCHISE_MENUS) {
+    const axes = { dairy: m.dairyScore, sugar: m.sugarScore, carb: m.carbScore, fat: m.fatScore };
+    expect(m.totalScore).toBe(Math.min(100, axes.dairy + axes.sugar + axes.carb + axes.fat + synergyFor(axes)));
+    if (m.totalScore > 25 || m.hiddenTrapNote) expect([m.hiddenTrapNote, m.safeCustomTip, m.cleanSwapMenu].every(Boolean)).toBe(true);
+    if (m.dairyScore > 0) expect(m.dairyStatus).not.toBe('none');
+  }
+});
+it('치즈가 기본인 메뉴는 유제품 포함으로 표시한다', () =>
+  expect(FRANCHISE_MENUS.find((m) => m.id === 'm-yupdduk-original')?.dairyStatus).toBe('contains'));
+it('db/seed.sql은 시드 데이터와 일치한다', () =>
+  expect(readFileSync(new URL('../db/seed.sql', import.meta.url), 'utf8')).toBe(buildSeedSql()));

@@ -1,0 +1,29 @@
+import type { AxisKey, SkinStatus, VerdictGrade } from '../../shared/types/domain.ts';
+
+export const GRADE: Record<VerdictGrade, { label: string; summary: string; text: string; bg: string; tint: string }> = {
+  CLEAN: { label: '클린', summary: '피부 부담이 적은 편입니다', text: 'text-clean', bg: 'bg-clean', tint: 'bg-clean-tint' },
+  MODERATE: { label: '보통', summary: '오늘 다른 간식은 가볍게 드세요', text: 'text-moderate', bg: 'bg-moderate', tint: 'bg-moderate-tint' },
+  CAUTION: { label: '주의', summary: '피부 부담 요인이 여러 개 있습니다', text: 'text-caution', bg: 'bg-caution', tint: 'bg-caution-tint' },
+  HIGH_LOAD: { label: '부담 높음', summary: '대체품을 먼저 확인해 보세요', text: 'text-high', bg: 'bg-high', tint: 'bg-high-tint' },
+  DAIRY_BLOCKED: { label: '유제품 차단', summary: '유제품 차단 설정에 해당합니다', text: 'text-high', bg: 'bg-high', tint: 'bg-high-tint' },
+};
+
+export const AXIS_LABEL: Record<AxisKey, string> = { dairy: '유제품', sugar: '정제당', carb: '정제탄수', fat: '산화지방' };
+
+export const STATUS_LABEL: Record<SkinStatus, string> = { CLEAR: '맑음', OILY_CONGESTED: '유분·좁쌀', INFLAMED_ACNE: '화농성', REDNESS: '홍조' };
+
+export function dayKey(value: string | Date): string {
+  const d = new Date(value);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function dayLabel(key: string, now = new Date()): string {
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (key === dayKey(now)) return '오늘';
+  if (key === dayKey(yesterday)) return '어제';
+  const [, month, day] = key.split('-');
+  return `${Number(month)}월 ${Number(day)}일`;
+}
+
+export const timeLabel = (iso: string) => new Date(iso).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });

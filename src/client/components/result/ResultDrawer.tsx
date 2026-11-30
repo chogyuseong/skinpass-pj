@@ -1,0 +1,151 @@
+import { AlertTriangle, ChevronRight, ShieldAlert, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { BRAND } from '../../../shared/config/brand.ts';
+import { tryAnalyzeProduct, cleanOnly } from '../../../shared/engine/productAnalysis.ts';
+import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, type PersonalTrigger } from '../../../shared/engine/skinLoadEngine.ts';
+import { AXIS_KEYS, type AxisKey, type ExtractedFoodPayload, type Product, type SkinLoadResult } from '../../../shared/types/domain.ts';
+import { AXIS_LABEL, GRADE } from '../../lib/format.ts';
+import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { ResultPill } from '../ui/ScorePill.tsx';
+import { Sheet } from '../ui/Sheet.tsx';
+
+export interface Inspection {
+  key: string;
+  payload: ExtractedFoodPayload;
+  alternatives: Product[];
+  sourceNote: string | null;
+}
+
+function AxisRow({ axis, result }: { axis: AxisKey; result: SkinLoadResult }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const matches = result.matches.filter((m) => m.axis === axis);
+  const score = result.axes[axis];
+  const selected = matches.find((m) => m.term === open);
+  const ratio = score / AXIS_LIMITS[axis];
+  const color = ratio === 0 ? '' : ratio < 0.4 ? 'bg-moderate' : ratio < 0.7 ? 'bg-caution' : 'bg-high';
+  return (
+    <li className="py-2">
+      <div className="flex items-baseline justify-between">
+        <span>{AXIS_LABEL[axis]}</span>
+        <span className="text-sm text-ink-secondary"><b className="font-semibold text-ink">{score}</b> / {AXIS_LIMITS[axis]}</span>
+      </div>
+      <div className="mt-1 h-1.5 bg-hairline" aria-hidden="true"><div className={`h-full ${color}`} style={{ width: `${ratio * 100}%` }} /></div>
+      {matches.length > 0 && (
+        <div className="mt-1 flex flex-wrap gap-x-2">
+          {matches.map((m) => (
+            <button key={m.term} type="button" aria-expanded={open === m.term} onClick={() => setOpen(open === m.term ? null : m.term)} className="min-h-11 py-1.5">
+              <span className={`block border px-2 py-1 text-sm ${open === m.term ? 'border-ink' : 'border-hairline'}`}>{m.term}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      {selected && <p className="text-sm text-ink-secondary">{selected.explanation}</p>}
+    </li>
+  );
+}
+
+export function ResultDrawer({ inspection, trigger, onClose, onProduct }: {
+  inspection: Inspection;
+  trigger: PersonalTrigger | null;
+  onClose: () => void;
+  onProduct: (p: Product) => void;
+}) {
+  const profile = useSkinPassStore((s) => s.profile);
+  const addLog = useSkinPassStore((s) => s.addLog);
+  const { payload } = inspection;
+  const result = useMemo(() => {
+    try {
+      return analyzeFoodSkinLoad(payload, profile, trigger);
+    } catch (error) {
+      if (error instanceof InsufficientLabelDataError) return null;
+      throw error;
+    }
+  }, [payload, profile, trigger]);
+  useEffect(() => { navigator.vibrate?.(25); }, [inspection.key]);
+
+  const close = (
+    <button type="button" onClick={onClose} aria-label="결과 닫기" className="-mr-3 -mt-2 grid size-11 shrink-0 place-items-center"><X size={20} strokeWidth={1.5} /></button>
+  );
+  if (!result) {
+    return (
+      <Sheet label="판독 결과" onClose={onClose}>
+        <div className="flex justify-between gap-4 p-4 pb-8"><p>{new InsufficientLabelDataError().message}</p>{close}</div>
+      </Sheet>
+    );
+  }
+  const g = GRADE[result.grade];
+  const swaps = cleanOnly(inspection.alternatives, profile);
+  return (
+    <Sheet label={`${payload.productName} 분석 결과`} onClose={onClose}>
+      <div className={`border-t-4 px-4 pb-4 pt-4 ${g.tint} ${g.text} border-current`}>
+        <div className="flex items-start justify-between gap-4 text-ink">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold">{payload.productName || '촬영한 상품'}</h2>
+            {payload.brand && <p className="text-sm text-ink-secondary">{payload.brand}</p>}
+          </div>
+          {close}
+        </div>
+        <div className="mt-3 flex items-end justify-between gap-4">
+          <p className="leading-none"><span className={`text-6xl font-bold tracking-tight ${g.text}`}>{result.totalScore}</span><span className="ml-1 text-lg text-ink-secondary">/ 100</span></p>
+          <p className="text-right text-ink"><span className="block text-xl font-bold">{g.label}</span><span className="text-sm">{g.summary}</span></p>
+        </div>
+      </div>
+      {result.grade === 'DAIRY_BLOCKED' && (
+        <p className="flex items-center gap-2 bg-high px-4 py-3 font-semibold text-white">
+          <ShieldAlert size={20} strokeWidth={1.5} aria-hidden="true" className="shrink-0" />
+          {result.axes.dairy > 0 ? '유제품 성분이 확인되었습니다' : '우유를 쓰는 시설에서 제조된 상품입니다'}
+        </p>
+      )}
+      {profile.strictDairyFree && result.grade !== 'DAIRY_BLOCKED' && (
+        <p className="border-b border-hairline px-4 py-3 text-sm">표기에서 유제품을 찾지 못했습니다. 먹기 전에 포장지의 알레르기 표시를 확인하세요.</p>
+      )}
+      {result.synergyLabel && (
+        <p className="flex items-center gap-2 border-b border-hairline px-4 py-3 text-sm">
+          <AlertTriangle size={20} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-high" />
+          <span><b className="font-semibold">시너지 경고 +{result.synergyPenalty}</b> {result.synergyLabel}</span>
+        </p>
+      )}
+      {result.personalWarning && (
+        <p className="border-b border-hairline bg-caution-tint px-4 py-3 text-sm"><b className="font-semibold">내 기록에서</b> {result.personalWarning}</p>
+      )}
+      {result.hasCrossContaminationDairy && result.grade !== 'DAIRY_BLOCKED' && (
+        <p className="border-b border-hairline px-4 py-3 text-sm">우유를 사용한 제품과 같은 시설에서 제조됩니다. 점수에는 포함하지 않았습니다.</p>
+      )}
+      <ul className="divide-y divide-hairline px-4 py-2" aria-label="항목별 부하">
+        {AXIS_KEYS.map((axis) => <AxisRow key={`${inspection.key}-${axis}`} axis={axis} result={result} />)}
+      </ul>
+      {swaps.length > 0 && (
+        <section className="border-t border-hairline pt-4">
+          <h3 className="px-4 font-semibold">대신 먹을 클린 대체품</h3>
+          <ul className="mt-2 divide-y divide-hairline">
+            {swaps.map((p) => {
+              const r = tryAnalyzeProduct(p, profile);
+              return (
+                <li key={p.id}>
+                  <button type="button" onClick={() => onProduct(p)} className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2 text-left hover:bg-canvas">
+                    <span><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
+                    <span className="flex items-center gap-2"><ResultPill result={r} /><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      <section className="border-t border-hairline px-4 py-4">
+        <h3 className="font-semibold">피부 타격 완화 팁</h3>
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-ink-secondary">{result.mitigationTips.map((tip) => <li key={tip}>{tip}</li>)}</ul>
+      </section>
+      <p className="space-y-1 border-t border-hairline px-4 py-4 text-xs text-ink-muted">
+        {inspection.sourceNote && <span className="block">{inspection.sourceNote}</span>}
+        <span className="block">{BRAND.disclaimer}</span>
+      </p>
+      <div className="sticky bottom-0 border-t border-hairline bg-surface p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
+        <button type="button" className="h-12 w-full bg-ink font-semibold text-white"
+          onClick={() => { addLog({ name: payload.productName || '촬영한 상품', axes: result.axes, totalScore: result.totalScore }); onClose(); }}>
+          오늘 식단에 기록 (+{result.totalScore}pt)
+        </button>
+      </div>
+    </Sheet>
+  );
+}

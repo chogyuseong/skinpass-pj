@@ -1,0 +1,164 @@
+import { readFileSync } from 'node:fs';
+import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
+import type { D1Database } from '@cloudflare/workers-types';
+import { afterEach, describe, expect, it, test, vi } from 'vitest';
+import { PRODUCTS } from '../src/shared/data/seedData.ts';
+import { DEFAULT_PROFILE } from '../src/shared/types/domain.ts';
+import app, { type Env } from '../src/worker/index.ts';
+
+const sql = (name: string) => readFileSync(new URL(`../db/${name}.sql`, import.meta.url), 'utf8');
+function fakeD1(...scripts: string[]): D1Database {
+  const db = new DatabaseSync(':memory:');
+  scripts.forEach((s) => db.exec(s));
+  return {
+    prepare: (query: string) => ({
+      bind: (...args: SQLInputValue[]) => ({
+        first: async () => db.prepare(query).get(...args) ?? null,
+        all: async () => ({ results: db.prepare(query).all(...args) }),
+      }),
+    }),
+  } as unknown as D1Database;
+}
+
+const BASE = 'https://skinpass.example';
+const get = (path: string, env: Env = {}) => app.request(BASE + path, {}, env);
+const post = (path: string, body: unknown, env: Env = {}, headers: Record<string, string> = {}) =>
+  app.request(BASE + path, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } }, env);
+const image = { imageBase64: '/9j/4AAQSkZJRg==', mimeType: 'image/jpeg', profile: DEFAULT_PROFILE };
+const KEY: Env = { GEMINI_API_KEY: 'secret-key' };
+const extracted = {
+  isFoodLabel: true, productName: '초코 과자', rawIngredientsText: '밀가루, 설탕, 탈지분유', ingredients: ['밀가루', '설탕', '탈지분유'],
+  allergyStatement: '밀, 우유 함유', crossContaminationText: '',
+  nutrition: { sugarGrams: 20, transFatGrams: 0, carbsGrams: 30, fiberGrams: null },
+};
+const gemini = (payload: unknown, status = 200) => {
+  const mock = vi.fn<typeof fetch>(async () =>
+    Response.json({ candidates: [{ content: { parts: [{ text: typeof payload === 'string' ? payload : JSON.stringify(payload) }] } }] }, { status }));
+  vi.stubGlobal('fetch', mock);
+  return mock;
+};
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); });
+
+describe.each<[string, Env]>([
+  ['내장 데이터', {}],
+  ['D1', { DB: fakeD1(sql('schema'), sql('seed')) }],
+  ['마이그레이션 전 D1', { DB: fakeD1() }],
+])('조회 API: %s', (_, env) => {
+  it('바코드로 상품과 대체품을 찾는다', async () => {
+    const res = await get('/api/products/barcode/8801037006391', env);
+    expect(await res.json()).toMatchObject({ product: PRODUCTS.find((p) => p.id === 'p-maxim-mocha'), alternatives: [{ id: 'p-americano' }] });
+  });
+  it('없는 바코드는 404, 잘못된 형식은 400', async () => {
+    expect((await get('/api/products/barcode/8800000000000', env)).status).toBe(404);
+    expect((await get('/api/products/barcode/abc', env)).status).toBe(400);
+  });
+  test.each([['신라면', 1], ['신라면블랙', 1], ['빙그레', 1], ['%', 1], ['_', 0], ["' OR 1=1 --", 0]])('검색 %s -> %i개', async (q, count) => {
+    const { products } = await (await get(`/api/products/search?q=${encodeURIComponent(q)}`, env)).json() as { products: unknown[] };
+    expect(products).toHaveLength(count);
+  });
+  test.each([['', 24], ['?category=chicken', 4], ['?trapsOnly=true&category=bakery', 3], ['?q=스타벅스', 4]])('외식 %s -> %i개', async (query, count) => {
+    const { menus } = await (await get(`/api/franchises${query}`, env)).json() as { menus: unknown[] };
+    expect(menus).toHaveLength(count);
+  });
+  it('잘못된 분류는 400', async () => expect((await get('/api/franchises?category=x', env)).status).toBe(400));
+});
+
+it('긴 한글 검색어에 LIKE를 쓰지 않는다', () =>
+  expect(readFileSync(new URL('../src/worker/repository/d1.ts', import.meta.url), 'utf8')).not.toMatch(/\bLIKE\b/));
+it('테이블 누락이 아닌 D1 오류는 내장 데이터로 숨기지 않는다', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const DB = { prepare: () => { throw new Error('D1 down'); } } as unknown as D1Database;
+  const res = await get('/api/franchises', { DB });
+  expect(res.status).toBe(500);
+  expect(await res.text()).not.toContain('D1 down');
+});
+
+describe('POST /api/scan/vision', () => {
+  it('추출 결과를 엔진으로 채점한다', async () => {
+    const mock = gemini(extracted);
+    const res = await post('/api/scan/vision', image, KEY);
+    expect(res.status).toBe(200);
+    const body = await res.json() as { result: { axes: object }; alternatives: unknown[] };
+    expect(body.result.axes).toEqual({ dairy: 29, sugar: 28, carb: 20, fat: 0 });
+    expect(body.alternatives.length).toBeGreaterThan(0);
+    const [url, init] = mock.mock.calls[0]!;
+    expect(String(url)).not.toContain('secret-key');
+    expect(new Headers(init!.headers).get('x-goog-api-key')).toBe('secret-key');
+    expect(JSON.parse(String(init!.body)).generationConfig).toMatchObject({ responseMimeType: 'application/json', responseSchema: { type: 'OBJECT' } });
+  });
+  it('모델이 점수를 끼워 넣어도 무시한다', async () => {
+    gemini({ ...extracted, totalScore: 0, grade: 'CLEAN' });
+    const body = await (await post('/api/scan/vision', image, KEY)).json() as { result: { totalScore: number }; extracted: object };
+    expect(body.result.totalScore).toBe(92);
+    expect(body.extracted).not.toHaveProperty('totalScore');
+  });
+  it('모델 이름을 설정으로 바꿀 수 있다', async () => {
+    const mock = gemini(extracted);
+    await post('/api/scan/vision', image, { ...KEY, GEMINI_MODEL: 'gemini-3.5-flash' });
+    expect(String(mock.mock.calls[0]![0])).toContain('/gemini-3.5-flash:generateContent');
+  });
+  test.each([['라벨이 아님', { ...extracted, isFoodLabel: false }], ['근거가 빔', { ...extracted, ingredients: [], rawIngredientsText: '', allergyStatement: '', nutrition: { sugarGrams: null, transFatGrams: null, carbsGrams: null, fiberGrams: null } }]])(
+    '%s이면 422', async (_, payload) => {
+      gemini(payload);
+      const res = await post('/api/scan/vision', image, KEY);
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({ message: '원재료명이나 영양성분표가 잘 보이도록 가까이서 다시 촬영해 주세요' });
+    });
+  test.each([['깨진 JSON', '{"isFood'], ['누락된 필드', { isFoodLabel: true }], ['음수 영양', { ...extracted, nutrition: { ...extracted.nutrition, sugarGrams: -3 } }], ['과도한 길이', { ...extracted, rawIngredientsText: '가'.repeat(9000) }]])(
+    '%s은 502', async (_, payload) => {
+      gemini(payload);
+      expect((await post('/api/scan/vision', image, KEY)).status).toBe(502);
+    });
+  it('외부 오류 내용과 키를 노출하지 않는다', async () => {
+    gemini('secret-key upstream detail', 500);
+    const res = await post('/api/scan/vision', image, KEY);
+    expect(res.status).toBe(502);
+    expect(await res.text()).not.toMatch(/secret-key|upstream/);
+  });
+  it('8초가 지나면 요청을 끊고 504', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) =>
+      new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))));
+    const pending = Promise.resolve(post('/api/scan/vision', image, KEY));
+    let settled = false;
+    void pending.then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(7900);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(200);
+    expect((await pending).status).toBe(504);
+  });
+  it('키가 없으면 503이고 외부 호출이 없다', async () => {
+    const mock = gemini(extracted);
+    expect((await post('/api/scan/vision', image)).status).toBe(503);
+    expect(mock).not.toHaveBeenCalled();
+  });
+  test.each([['형식', { ...image, mimeType: 'image/svg+xml' }], ['base64', { ...image, imageBase64: '<script>' }], ['프로필', { ...image, profile: {} }], ['빈 본문', {}]])(
+    '잘못된 %s은 400', async (_, body) => expect((await post('/api/scan/vision', body, KEY)).status).toBe(400));
+  it('큰 이미지는 413', async () => expect((await post('/api/scan/vision', { ...image, imageBase64: 'A'.repeat(3_000_000) }, KEY)).status).toBe(413));
+  it('다른 출처의 요청은 403', async () => {
+    const mock = gemini(extracted);
+    expect((await post('/api/scan/vision', image, KEY, { origin: 'https://evil.example' })).status).toBe(403);
+    expect(mock).not.toHaveBeenCalled();
+    expect((await post('/api/scan/vision', image, KEY, { origin: BASE })).status).toBe(200);
+    expect((await post('/api/scan/vision', image, KEY, { origin: 'http://localhost:5173' })).status).toBe(403);
+  });
+  it('호출 한도를 넘으면 429', async () => {
+    const mock = gemini(extracted);
+    expect((await post('/api/scan/vision', image, { ...KEY, SCAN_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429);
+    expect(mock).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /api/scan/sample', () => {
+  it('키 없이 예시 상품을 채점한다', async () => {
+    const res = await post('/api/scan/sample', { sampleId: 'p-dark-choco', profile: { ...DEFAULT_PROFILE, strictDairyFree: true } });
+    expect(await res.json()).toMatchObject({ result: { axes: { dairy: 0 }, grade: 'CLEAN' } });
+  });
+  it('없는 예시는 404', async () => expect((await post('/api/scan/sample', { sampleId: 'x', profile: DEFAULT_PROFILE })).status).toBe(404));
+});
+
+it('보안 헤더를 붙인다', async () => {
+  const res = await get('/api/health');
+  expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  expect(res.headers.get('access-control-allow-origin')).toBeNull();
+});

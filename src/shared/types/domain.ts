@@ -1,0 +1,146 @@
+import { z } from 'zod';
+
+export type VerdictGrade = 'CLEAN' | 'MODERATE' | 'CAUTION' | 'HIGH_LOAD' | 'DAIRY_BLOCKED';
+export type SkinType = 'OILY_ACNE' | 'COMBINATION' | 'DRY_SENSITIVE' | 'NORMAL';
+export type SkinStatus = 'CLEAR' | 'OILY_CONGESTED' | 'INFLAMED_ACNE' | 'REDNESS';
+export type FranchiseCategory = 'cafe' | 'chicken' | 'bunsik' | 'bakery';
+export type AxisKey = 'dairy' | 'sugar' | 'carb' | 'fat';
+export type AxisScores = Record<AxisKey, number>;
+export const AXIS_KEYS: readonly AxisKey[] = ['dairy', 'sugar', 'carb', 'fat'];
+
+export interface NutritionInfo {
+  servingSizeLabel?: string | undefined;
+  sugarGrams: number | null;
+  transFatGrams: number | null;
+  carbsGrams: number | null;
+  fiberGrams: number | null;
+}
+
+export interface ExtractedFoodPayload {
+  isFoodLabel: boolean;
+  productName: string;
+  brand?: string | undefined;
+  rawIngredientsText: string;
+  /** 한국 라벨에 인쇄된 순서 그대로의 원재료 목록 */
+  ingredients: string[];
+  allergyStatement: string;
+  crossContaminationText: string;
+  nutrition: NutritionInfo;
+}
+
+export interface SkinProfile {
+  skinType: SkinType;
+  strictDairyFree: boolean;
+  strictCrossContamination: boolean;
+  dailyLoadBudget: number;
+}
+
+export interface TriggerMatch {
+  term: string;
+  axis: AxisKey;
+  tier: 'HIGH' | 'MEDIUM' | 'LOW';
+  /** 알레르기·영양성분 표기에서만 확인된 경우 -1 */
+  positionIndex: number;
+  explanation: string;
+}
+
+export interface SkinLoadResult {
+  totalScore: number;
+  grade: VerdictGrade;
+  axes: AxisScores;
+  synergyPenalty: number;
+  synergyLabel: string | null;
+  hasCrossContaminationDairy: boolean;
+  matches: TriggerMatch[];
+  mitigationTips: string[];
+  personalWarning: string | null;
+}
+
+export interface ConsumptionLog {
+  id: string;
+  name: string;
+  consumedAt: string;
+  axes: AxisScores;
+  totalScore: number;
+}
+
+export interface SkinCheckin {
+  id: string;
+  checkedAt: string;
+  status: SkinStatus;
+}
+
+export interface Product {
+  id: string;
+  barcode: string | null;
+  name: string;
+  brand: string;
+  category: string;
+  rawIngredients: string;
+  allergyStatement: string;
+  crossContaminationText: string;
+  sugarG: number | null;
+  transFatG: number | null;
+  carbsG: number | null;
+  fiberG: number | null;
+  cleanAlternativeIds: string[];
+  affiliateUrl: string | null;
+  /** 원재료·영양 정보의 근거 수준. 사용자에게 그대로 노출한다. */
+  sourceNote: string;
+  updatedAt: string;
+}
+
+/** 점수가 낮아도 우유가 없다고 확인된 것은 아니므로 별도로 관리한다. */
+export type DairyStatus = 'contains' | 'unverified' | 'none';
+
+export interface FranchiseMenu {
+  id: string;
+  brandName: string;
+  menuName: string;
+  category: FranchiseCategory;
+  dairyScore: number;
+  sugarScore: number;
+  carbScore: number;
+  fatScore: number;
+  totalScore: number;
+  dairyStatus: DairyStatus;
+  hiddenTrapNote: string | null;
+  safeCustomTip: string | null;
+  cleanSwapMenu: string | null;
+  officialSourceNote: string;
+}
+
+export const DEFAULT_PROFILE: SkinProfile = {
+  skinType: 'COMBINATION',
+  strictDairyFree: false,
+  strictCrossContamination: false,
+  dailyLoadBudget: 100,
+};
+
+const grams = z.number().finite().nonnegative().nullable();
+
+export const nutritionSchema = z.object({
+  servingSizeLabel: z.string().max(100).optional(),
+  sugarGrams: grams,
+  transFatGrams: grams,
+  carbsGrams: grams,
+  fiberGrams: grams,
+}) satisfies z.ZodType<NutritionInfo>;
+
+export const extractedFoodSchema = z.object({
+  isFoodLabel: z.boolean(),
+  productName: z.string().max(200),
+  brand: z.string().max(100).optional(),
+  rawIngredientsText: z.string().max(6000),
+  ingredients: z.array(z.string().max(1000)).max(200),
+  allergyStatement: z.string().max(1000),
+  crossContaminationText: z.string().max(2000),
+  nutrition: nutritionSchema,
+}) satisfies z.ZodType<ExtractedFoodPayload>;
+
+export const skinProfileSchema = z.object({
+  skinType: z.enum(['OILY_ACNE', 'COMBINATION', 'DRY_SENSITIVE', 'NORMAL']),
+  strictDairyFree: z.boolean(),
+  strictCrossContamination: z.boolean(),
+  dailyLoadBudget: z.union([z.literal(80), z.literal(100), z.literal(120)]),
+}) satisfies z.ZodType<SkinProfile>;

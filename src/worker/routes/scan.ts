@@ -1,0 +1,59 @@
+import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { z } from 'zod';
+import { PRODUCTS } from '../../shared/data/seedData.ts';
+import { suggestAlternatives, toPayload } from '../../shared/engine/productAnalysis.ts';
+import { InsufficientLabelDataError, analyzeFoodSkinLoad } from '../../shared/engine/skinLoadEngine.ts';
+import { skinProfileSchema, type ExtractedFoodPayload, type SkinProfile } from '../../shared/types/domain.ts';
+import type { Env } from '../env.ts';
+import { VisionError, extractLabel } from '../services/geminiVision.ts';
+
+// 1.5MB 이미지를 base64로 옮기면 약 2MB다.
+const MAX_BODY = 2_200_000;
+
+const visionSchema = z.object({
+  imageBase64: z.string().min(1).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  mimeType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+  profile: skinProfileSchema,
+});
+const sampleSchema = z.object({ sampleId: z.string().max(40), profile: skinProfileSchema });
+
+function analyze(extracted: ExtractedFoodPayload, profile: SkinProfile) {
+  const result = analyzeFoodSkinLoad(extracted, profile);
+  return { extracted, result, alternatives: suggestAlternatives(extracted.productName, result, profile) };
+}
+
+export const scan = new Hono<{ Bindings: Env }>()
+  .use(bodyLimit({ maxSize: MAX_BODY, onError: (c) => c.json({ message: '사진 용량이 큽니다. 다시 촬영해 주세요.' }, 413) }))
+  .post('/vision', async (c) => {
+    const origin = c.req.header('origin');
+    if (origin && origin !== new URL(c.req.url).origin && origin !== c.env.DEV_ORIGIN) {
+      return c.json({ message: '허용되지 않은 요청입니다.' }, 403);
+    }
+    const body = visionSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ message: '사진을 읽을 수 없습니다. 다시 촬영해 주세요.' }, 400);
+    const apiKey = c.env.GEMINI_API_KEY;
+    if (!apiKey) return c.json({ message: '지금은 사진 판독을 사용할 수 없습니다. 바코드나 상품 검색을 이용해 주세요.' }, 503);
+    const key = c.req.header('cf-connecting-ip') ?? 'unknown';
+    if (c.env.SCAN_LIMITER && !(await c.env.SCAN_LIMITER.limit({ key })).success) {
+      return c.json({ message: '촬영이 많았습니다. 1분 뒤에 다시 시도해 주세요.' }, 429);
+    }
+    const { profile, ...image } = body.data;
+    try {
+      return c.json(analyze(await extractLabel(image, { apiKey, model: c.env.GEMINI_MODEL }), profile));
+    } catch (error) {
+      if (error instanceof InsufficientLabelDataError) return c.json({ message: error.message }, 422);
+      if (!(error instanceof VisionError)) throw error;
+      console.warn('vision', error.kind, error.message);
+      return error.kind === 'timeout'
+        ? c.json({ message: '판독 시간이 초과되었습니다. 다시 촬영해 주세요.' }, 504)
+        : c.json({ message: '라벨을 판독하지 못했습니다. 잠시 후 다시 촬영해 주세요.' }, 502);
+    }
+  })
+  .post('/sample', async (c) => {
+    const body = sampleSchema.safeParse(await c.req.json().catch(() => null));
+    if (!body.success) return c.json({ message: '예시 상품을 다시 선택해 주세요.' }, 400);
+    const product = PRODUCTS.find((p) => p.id === body.data.sampleId);
+    if (!product) return c.json({ message: '예시 상품을 찾을 수 없습니다.' }, 404);
+    return c.json(analyze(toPayload(product), body.data.profile));
+  });

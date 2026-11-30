@@ -1,0 +1,76 @@
+import { useState, type ReactNode } from 'react';
+import { BRAND } from '../../../shared/config/brand.ts';
+import type { SkinType } from '../../../shared/types/domain.ts';
+import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { Sheet } from '../ui/Sheet.tsx';
+
+const SKIN_TYPES: readonly [SkinType, string][] = [['OILY_ACNE', '지성·여드름'], ['COMBINATION', '복합성'], ['DRY_SENSITIVE', '건성·민감'], ['NORMAL', '중성']];
+const BUDGETS = [80, 100, 120] as const;
+
+function Choices<T extends string | number>({ label, options, value, onChange, columns }: {
+  label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (v: T) => void; columns: string;
+}) {
+  return (
+    <fieldset className="px-4 py-5">
+      <legend className="float-left mb-3 w-full font-semibold">{label}</legend>
+      <div className={`clear-both grid gap-px border border-hairline bg-hairline ${columns}`}>
+        {options.map(([key, text]) => (
+          <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={`min-h-12 px-2 text-sm ${value === key ? 'bg-ink font-semibold text-white' : 'bg-surface'}`}>{text}</button>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function Switch({ checked, disabled = false, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} className="flex min-h-16 w-full items-center justify-between gap-4 px-4 py-3 text-left disabled:opacity-50">
+      <span>{children}</span>
+      <span aria-hidden="true" className={`h-6 w-11 shrink-0 rounded-full border p-0.5 ${checked ? 'border-ink bg-ink' : 'border-ink-muted bg-surface'}`}>
+        <span className={`block size-[18px] rounded-full transition-transform ${checked ? 'translate-x-5 bg-surface' : 'bg-ink-muted'}`} />
+      </span>
+    </button>
+  );
+}
+
+export function ProfileView() {
+  const { skinType, strictDairyFree, strictCrossContamination, dailyLoadBudget } = useSkinPassStore((s) => s.profile);
+  const update = useSkinPassStore((s) => s.updateProfile);
+  const reset = useSkinPassStore((s) => s.resetAll);
+  const showToast = useSkinPassStore((s) => s.showToast);
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <div className="divide-y divide-hairline">
+      <Choices label="피부 타입" options={SKIN_TYPES} value={skinType} onChange={(v) => update({ skinType: v })} columns="grid-cols-2" />
+      <section aria-label="유제품 설정" className="divide-y divide-hairline">
+        <Switch checked={strictDairyFree} onChange={(v) => update({ strictDairyFree: v })}>
+          <span className="block font-semibold">유제품 완전 차단</span>
+          <span className="text-sm text-ink-secondary">유제품이 조금이라도 확인되면 차단합니다</span>
+        </Switch>
+        <Switch checked={strictCrossContamination} disabled={!strictDairyFree} onChange={(v) => update({ strictCrossContamination: v })}>
+          <span className="block">같은 제조시설 교차오염도 차단</span>
+          <span className="text-sm text-ink-secondary">우유를 쓰는 시설에서 만든 상품까지 차단합니다</span>
+        </Switch>
+      </section>
+      <Choices label="하루 피부 부하 한도" options={BUDGETS.map((b) => [b, `${b}pt`] as const)} value={dailyLoadBudget} onChange={(v) => update({ dailyLoadBudget: v })} columns="grid-cols-3" />
+      <section className="px-4 py-5">
+        <h2 className="font-semibold">내 데이터</h2>
+        <p className="mt-1 text-sm text-ink-secondary">설정과 기록은 이 기기에만 저장됩니다. 라벨을 촬영하면 사진이 판독을 위해 Google Gemini로 전송됩니다.</p>
+        <button type="button" onClick={() => setConfirming(true)} className="mt-3 h-11 border border-hairline px-4 text-sm font-semibold text-high">모든 기록 지우기</button>
+      </section>
+      <p className="px-4 py-5 text-xs text-ink-muted">{BRAND.disclaimer}</p>
+      {confirming && (
+        <Sheet label="모든 기록 지우기" onClose={() => setConfirming(false)}>
+          <div className="p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
+            <h2 className="text-lg font-semibold">모든 기록을 지울까요</h2>
+            <p className="mt-1 text-ink-secondary">설정, 식단 기록, 피부 체크인이 지워지며 되돌릴 수 없습니다.</p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setConfirming(false)} className="h-12 border border-hairline font-semibold">취소</button>
+              <button type="button" onClick={() => { reset(); setConfirming(false); showToast('모든 기록을 지웠습니다'); }} className="h-12 bg-high font-semibold text-white">모두 지우기</button>
+            </div>
+          </div>
+        </Sheet>
+      )}
+    </div>
+  );
+}

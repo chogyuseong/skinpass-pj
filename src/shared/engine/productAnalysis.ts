@@ -1,0 +1,56 @@
+import { PRODUCTS } from '../data/seedData.ts';
+import { AXIS_KEYS, type AxisKey, type AxisScores, type ExtractedFoodPayload, type Product, type SkinLoadResult, type SkinProfile } from '../types/domain.ts';
+import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, splitIngredients, type PersonalTrigger } from './skinLoadEngine.ts';
+
+export const toPayload = (p: Product): ExtractedFoodPayload => ({
+  isFoodLabel: true,
+  productName: p.name,
+  brand: p.brand,
+  rawIngredientsText: p.rawIngredients,
+  ingredients: splitIngredients(p.rawIngredients),
+  allergyStatement: p.allergyStatement,
+  crossContaminationText: p.crossContaminationText,
+  nutrition: { sugarGrams: p.sugarG, transFatGrams: p.transFatG, carbsGrams: p.carbsG, fiberGrams: p.fiberG },
+});
+
+export const analyzeProduct = (p: Product, profile: SkinProfile, trigger: PersonalTrigger | null = null) =>
+  analyzeFoodSkinLoad(toPayload(p), profile, trigger);
+
+/** 판정 근거가 없는 상품이 섞여 있어도 목록 화면이 멈추지 않도록 null을 돌려준다. */
+export function tryAnalyzeProduct(p: Product, profile: SkinProfile): SkinLoadResult | null {
+  try {
+    return analyzeProduct(p, profile);
+  } catch (error) {
+    if (error instanceof InsufficientLabelDataError) return null;
+    throw error;
+  }
+}
+
+export function dominantAxis(axes: AxisScores): AxisKey {
+  return AXIS_KEYS.reduce((best, axis) => (axes[axis] / AXIS_LIMITS[axis] > axes[best] / AXIS_LIMITS[best] ? axis : best));
+}
+
+/** 대체품도 사용자의 설정으로 다시 채점해 CLEAN인 것만 추천한다. */
+export const cleanOnly = (products: readonly Product[], profile: SkinProfile) =>
+  products.filter((p) => tryAnalyzeProduct(p, profile)?.grade === 'CLEAN');
+
+const KEYWORD_ALTERNATIVES: readonly [RegExp, readonly string[]][] = [
+  [/라면|면|파스타|국수|noodle|ramen/i, ['p-tofu-noodle', 'p-baked-egg']],
+  [/커피|라떼|모카|coffee|latte/i, ['p-americano', 'p-almond-breeze']],
+  [/우유|두유|요거트|요구르트|milk|yogurt/i, ['p-almond-breeze', 'p-maeil-soy']],
+  [/음료|주스|쿨피스|콜라|사이다|에이드|drink|juice/i, ['p-trevi', 'p-americano']],
+  [/소시지|햄|베이컨|너겟|sausage|ham/i, ['p-chicken-sausage', 'p-baked-egg']],
+  [/초코|초콜릿|choco/i, ['p-dark-choco', 'p-almond']],
+];
+const AXIS_ALTERNATIVES: Record<AxisKey, readonly string[]> = {
+  dairy: ['p-almond-breeze', 'p-maeil-soy'],
+  sugar: ['p-trevi', 'p-almond'],
+  carb: ['p-tofu-noodle', 'p-baked-egg'],
+  fat: ['p-almond', 'p-baked-egg'],
+};
+
+export function suggestAlternatives(productName: string, result: SkinLoadResult, profile: SkinProfile): Product[] {
+  if (result.grade === 'CLEAN') return [];
+  const ids = KEYWORD_ALTERNATIVES.find(([pattern]) => pattern.test(productName))?.[1] ?? AXIS_ALTERNATIVES[dominantAxis(result.axes)];
+  return cleanOnly(PRODUCTS.filter((p) => ids.includes(p.id)), profile);
+}

@@ -1,0 +1,93 @@
+import { useQuery } from '@tanstack/react-query';
+import { ChevronDown, Search, TriangleAlert } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { FRANCHISE_MENUS } from '../../../shared/data/seedData.ts';
+import { isDairyTrap, matchMenus } from '../../../shared/engine/search.ts';
+import type { FranchiseCategory, FranchiseMenu } from '../../../shared/types/domain.ts';
+import { fetchMenus } from '../../lib/api.ts';
+import { menuAxes, menuGrade, needsDairyCheck } from '../../lib/menu.ts';
+import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { ScorePill } from '../ui/ScorePill.tsx';
+
+const CATEGORIES: readonly [FranchiseCategory | null, string][] = [[null, '전체'], ['cafe', '카페'], ['chicken', '치킨'], ['bunsik', '분식'], ['bakery', '베이커리']];
+
+function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean; onToggle: () => void }) {
+  const profile = useSkinPassStore((s) => s.profile);
+  const addLog = useSkinPassStore((s) => s.addLog);
+  const focusId = useSkinPassStore((s) => s.focusMenuId);
+  const ref = useRef<HTMLLIElement>(null);
+  useEffect(() => { if (focusId === menu.id) ref.current?.scrollIntoView?.({ block: 'center' }); }, [focusId, menu.id]);
+  const details: [string, string | null][] = [['숨은 함정', menu.hiddenTrapNote], ['안전하게 주문하기', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];
+  return (
+    <li ref={ref}>
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-16 w-full items-center justify-between gap-3 px-4 py-2 text-left hover:bg-canvas">
+        <span className="min-w-0">
+          <span className="block">{menu.menuName}</span>
+          <span className="flex flex-wrap items-center gap-x-2 text-sm text-ink-muted">
+            {menu.brandName}
+            {isDairyTrap(menu) && <span className="inline-flex items-center gap-1 text-ink-secondary"><TriangleAlert size={14} strokeWidth={1.5} className="text-caution" aria-hidden="true" />숨은 함정</span>}
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-1">
+          <ScorePill score={menu.totalScore} grade={menuGrade(menu, profile)} unverified={needsDairyCheck(menu, profile)} />
+          <ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </span>
+      </button>
+      {open && (
+        <div className="bg-canvas px-4 pb-4 pt-3">
+          <dl className="space-y-3 text-sm">
+            {details.map(([term, text]) => text && <div key={term}><dt className="font-semibold">{term}</dt><dd className="text-ink-secondary">{text}</dd></div>)}
+          </dl>
+          {menu.dairyStatus === 'unverified' && <p className="mt-3 text-sm">우유 성분 여부가 확인되지 않은 메뉴입니다. 알레르기가 있다면 매장에 먼저 확인하세요.</p>}
+          <p className="mt-3 text-xs text-ink-muted">{menu.officialSourceNote}</p>
+          <button type="button" className="mt-3 h-11 w-full border border-ink bg-surface text-sm font-semibold"
+            onClick={() => addLog({ name: `${menu.brandName} ${menu.menuName}`, axes: menuAxes(menu), totalScore: menu.totalScore })}>
+            이 메뉴 먹었어요 (+{menu.totalScore}pt)
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+export function DiningExplorer() {
+  const focusId = useSkinPassStore((s) => s.focusMenuId);
+  const [q, setQ] = useState('');
+  const [category, setCategory] = useState<FranchiseCategory | null>(null);
+  const [trapsOnly, setTrapsOnly] = useState(false);
+  const [open, setOpen] = useState<string | null>(focusId);
+  useEffect(() => {
+    if (!focusId) return;
+    setQ('');
+    setCategory(null);
+    setTrapsOnly(false);
+    setOpen(focusId);
+  }, [focusId]);
+  const { data: menus = FRANCHISE_MENUS } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus, placeholderData: FRANCHISE_MENUS });
+  const visible = matchMenus(menus, { q, category, trapsOnly });
+  return (
+    <div>
+      <div className="sticky top-0 z-10 border-b border-hairline bg-surface">
+        <label className="flex items-center gap-2 border-b border-hairline px-4">
+          <Search size={20} strokeWidth={1.5} className="text-ink-muted" aria-hidden="true" />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="브랜드나 메뉴 이름" aria-label="브랜드나 메뉴 이름" className="h-12 min-w-0 flex-1 bg-transparent outline-none" />
+        </label>
+        <div className="flex overflow-x-auto px-2" role="group" aria-label="분류">
+          {CATEGORIES.map(([key, label]) => (
+            <button key={label} type="button" aria-pressed={category === key} onClick={() => setCategory(key)}
+              className={`h-11 shrink-0 border-b-2 px-3 text-sm ${category === key ? 'border-ink font-semibold' : 'border-transparent text-ink-secondary'}`}>{label}</button>
+          ))}
+        </div>
+        <label className="flex min-h-11 items-center justify-between border-t border-hairline px-4 text-sm">
+          숨은 유제품 함정만
+          <input type="checkbox" checked={trapsOnly} onChange={(e) => setTrapsOnly(e.target.checked)} className="size-5 accent-ink" />
+        </label>
+      </div>
+      <p className="px-4 py-2 text-sm text-ink-muted" aria-live="polite">메뉴 {visible.length}개</p>
+      <ul className="divide-y divide-hairline border-y border-hairline">
+        {visible.map((m) => <MenuRow key={m.id} menu={m} open={open === m.id} onToggle={() => setOpen(open === m.id ? null : m.id)} />)}
+      </ul>
+      {visible.length === 0 && <p className="px-4 py-8 text-ink-secondary">조건에 맞는 메뉴가 없습니다. 검색어를 줄이거나 필터를 꺼 보세요.</p>}
+    </div>
+  );
+}

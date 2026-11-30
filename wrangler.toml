@@ -1,0 +1,28 @@
+name = "skinpass"
+main = "src/worker/index.ts"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+# 배포 순서
+#   1. npx wrangler d1 create skinpass  (출력된 database_id로 아래 블록의 주석을 해제)
+#   2. npx wrangler d1 execute skinpass --remote --file=db/schema.sql
+#      npx wrangler d1 execute skinpass --remote --file=db/seed.sql
+#   3. npx wrangler secret put GEMINI_API_KEY
+# 바인딩이 없으면 내장 시드 데이터로 동작한다.
+#
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "skinpass"
+# database_id = ""
+
+[vars]
+GEMINI_MODEL = "gemini-2.5-flash"
+
+[[ratelimits]]
+name = "SCAN_LIMITER"
+namespace_id = "1001"
+simple = { limit = 10, period = 60 }
