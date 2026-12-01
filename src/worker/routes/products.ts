@@ -57,12 +57,15 @@ async function findScanned(repository: Repository, code: string): Promise<Produc
  * ID로만 찾으면 그 행의 '우유 있음'을 놓쳐, 앱이 내장 정보로 '확인되지 않음'을 보여 준다(시드를 적용하면 ID가 맞춰진다).
  */
 async function resolveBundled(repository: Repository, bundled: readonly Product[]): Promise<Product[]> {
-  // D1은 한 조회에 넣을 수 있는 값의 수에 한도가 있다. 내장 상품이 늘어도 넘지 않게 자른다.
-  const wanted = bundled.slice(0, 50);
-  const byId = await repository.findByIds(wanted.map((p) => p.id));
-  const missing = wanted.filter((p) => p.barcode !== null && !byId.some((row) => row.id === p.id));
-  const byBarcode = await Promise.all(missing.map((p) => repository.findByBarcode(p.barcode!)));
-  const found = byBarcode.flatMap((row, i) => (row ? ownRow(row, missing[i]!) ?? [] : []));
+  // 상품마다 따로 조회하면 요청 하나의 조회 한도를 넘는다. 묶어서 찾고 바코드로 짝을 맞춘다.
+  // 목록을 잘라 내지 않는다. 잘린 상품의 '우유 있음'이 빠져 앱이 내장 정보로 '확인되지 않음'을 보여 준다.
+  const byId = await repository.findByIds(bundled.map((p) => p.id));
+  const missing = bundled.filter((p) => p.barcode !== null && !byId.some((row) => row.id === p.id));
+  const rows = new Map((await repository.findByBarcodes(missing.map((p) => p.barcode!))).map((row) => [row.barcode, row]));
+  const found = missing.flatMap((owner) => {
+    const row = rows.get(owner.barcode);
+    return row ? ownRow(row, owner) ?? [] : [];
+  });
   return [...byId, ...found];
 }
 

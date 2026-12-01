@@ -36,11 +36,24 @@ const toProduct = (row: Row): Product => {
 };
 const toMenu = (row: Row) => camelRow(row) as unknown as FranchiseMenu;
 
-// 한 조회에 넣을 내장 상품의 수. 상품 하나에 값 두 개(ID, 바코드)를 쓰고, D1은 한 조회에 값을 100개까지만 받는다.
+// D1은 한 조회에 값을 100개까지만 받는다. 넘으면 오류(500)가 되어 '우유 있음'이 화면에 전달되지 않으므로 나눠서 조회한다.
+// 요청 하나의 조회 수에도 한도(무료 요금제 50번)가 있어, 상품마다 따로 조회하지 않고 묶는다.
+// 고칠 때 확인할 테스트: tests/largeCatalog.test.ts
+const CHUNK = 90;
+// 나뉜 행을 찾을 때는 내장 상품 하나에 값 두 개(ID, 바코드)를 쓴다.
 const TWIN_CHUNK = 45;
 
 export function createD1Repository(db: D1Database): Repository {
   const all = async (sql: string, ...args: (string | number)[]) => (await db.prepare(sql).bind(...args).all<Row>()).results;
+  /** 값이 많으면 나눠서 조회한다. sql은 물음표 목록을 받아 조회문을 만든다. */
+  const allIn = async (values: readonly string[], sql: (marks: string) => string): Promise<Row[]> => {
+    const rows: Row[] = [];
+    for (let i = 0; i < values.length; i += CHUNK) {
+      const part = values.slice(i, i + CHUNK);
+      rows.push(...(await all(sql(part.map(() => '?').join(', ')), ...part)));
+    }
+    return rows;
+  };
   /**
    * 유효기간이 지났거나 신고된 상품의 검수 날짜를 거둔다. 직접 부르지 말고 아래 finish를 거친다.
    * 신고 기록을 읽지 못하면 신고가 없다고 보지 않고, 검수를 인정하지 않는다.
@@ -54,7 +67,7 @@ export function createD1Repository(db: D1Database): Repository {
     if (codes.length === 0) return products;
     let rows: Row[] | null = null;
     try {
-      rows = await all(`SELECT barcode, last_reported_on FROM label_reports WHERE barcode IN (${codes.map(() => '?').join(', ')})`, ...codes);
+      rows = await allIn([...new Set(codes)], (marks) => `SELECT barcode, last_reported_on FROM label_reports WHERE barcode IN (${marks})`);
     } catch (error) {
       console.error('label_reports', error);
     }
@@ -112,7 +125,11 @@ export function createD1Repository(db: D1Database): Repository {
     },
     async findByIds(ids) {
       if (ids.length === 0) return [];
-      return finish(await all(`SELECT * FROM products WHERE id IN (${ids.map(() => '?').join(', ')})`, ...ids));
+      return finish(await allIn([...new Set(ids)], (marks) => `SELECT * FROM products WHERE id IN (${marks})`));
+    },
+    async findByBarcodes(codes) {
+      if (codes.length === 0) return [];
+      return finish(await allIn([...new Set(codes)], (marks) => `SELECT * FROM products WHERE barcode IN (${marks})`));
     },
     async searchProducts(query) {
       if (!compact(query)) return [];
