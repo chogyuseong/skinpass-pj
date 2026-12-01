@@ -61,7 +61,8 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
   // 영문 별칭으로 찾은 것을 뒤에 덧붙인다(영문 검색어가 아니면 빈 목록). 이름으로 이미 찾은 것은 다시 넣지 않는다.
   // 별칭은 기기에만 있어서, 서버가 "없다"고 답해도 내장 상품은 보여야 한다.
   // 같은 상품인지는 ID나 바코드로 본다(서버의 행이 다른 ID를 가진 경우에도 한 번만 보이게).
-  const same = (a: { id: string; barcode?: string | null }, b: { id: string; barcode?: string | null }) => a.id === b.id || (!!a.barcode && a.barcode === b.barcode);
+  // 단, 서버의 행(a)이 다른 내장 상품의 ID를 가졌으면 바코드가 같아도 다른 상품으로 본다. 같다고 보면 차단되는 내장 상품이 목록에서 사라진다(독립 리뷰 16-5).
+  const same = (a: { id: string; barcode?: string | null }, b: { id: string; barcode?: string | null }) => a.id === b.id || (!!a.barcode && a.barcode === b.barcode && !PRODUCTS.some((p) => p.id === a.id));
   const merge = <T extends { id: string; barcode?: string | null }>(found: readonly T[], extras: readonly T[]): T[] =>
     [...found, ...extras.filter((extra) => !found.some((item) => same(item, extra)))];
   const withAliases = <T extends { id: string; barcode?: string | null }>(found: readonly T[], pool: readonly T[]): T[] => merge(found, matchByAlias(pool, trimmed));
@@ -96,7 +97,7 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
         return (
           <button key={p.id} type="button" className={row} onClick={() => { onClose(); onProduct(p); }}>
             <span><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
-            <ResultPill result={r} profile={profile} />
+            <ResultPill result={r} product={p} profile={profile} />
           </button>
         );
       })}

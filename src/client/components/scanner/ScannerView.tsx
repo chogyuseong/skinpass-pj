@@ -210,7 +210,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
                 <li key={p.id}>
                   <button type="button" onClick={() => { setSamples(false); onProduct(p); }} className="flex min-h-16 w-full items-center justify-between gap-3 px-4 text-left hover:bg-canvas">
                     <span><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
-                    <ResultPill result={r} profile={profile} />
+                    <ResultPill result={r} product={p} profile={profile} />
                   </button>
                 </li>
               );

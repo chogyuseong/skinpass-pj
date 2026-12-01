@@ -42,6 +42,15 @@ export const isDairyBlocked = (p: Product): boolean =>
   p.milkOnLabel === true || tryAnalyzeProduct(p, { ...DEFAULT_PROFILE, strictDairyFree: true, strictCrossContamination: true })?.grade === 'DAIRY_BLOCKED';
 
 /**
+ * 적힌 내용이 얼마나 엄격하게 판정되는지. 2 유제품, 1 교차오염 문구만(설정을 켠 사용자만 차단), 0 없음.
+ * 둘로만 나누면, 교차오염 문구만 있는 정보가 유제품이 적힌 정보와 같다고 여겨져 차단이 풀린다(독립 리뷰 16-4).
+ */
+export function dairyStrictness(p: Product): 0 | 1 | 2 {
+  const blocked = (strictCrossContamination: boolean) => tryAnalyzeProduct(p, { ...DEFAULT_PROFILE, strictDairyFree: true, strictCrossContamination })?.grade === 'DAIRY_BLOCKED';
+  return blocked(false) ? 2 : blocked(true) ? 1 : 0;
+}
+
+/**
  * 같은 상품의 두 정보 중 하나를 고른다. 날짜가 새로운 쪽, 같은 날이면 유제품이 있는 쪽이 이긴다.
  * 진 쪽에 '우유 있음' 검수가 있으면 이어받는다. 시드 날짜만 올려도 사람이 확인한 우유 정보가 사라지지 않게 하기 위해서다.
  * 이긴 쪽이 '우유 없음'을 두 번 확인한 최신 검수라면 그것을 따른다.
@@ -57,10 +66,8 @@ function pickNewer(server: Product, bundled: Product): Product {
   if (server.updatedAt < bundled.updatedAt) return bundled;
   // 등급이 아니라 차단 여부를 비교한다. 유제품이 없어도 MODERATE일 수 있어 CLEAN과 비교하면 안 된다.
   // 판정 근거가 없는 정보는 쓰지 않는다.
-  const grade = (p: Product) => tryAnalyzeProduct(p, { ...DEFAULT_PROFILE, strictDairyFree: true, strictCrossContamination: true })?.grade ?? null;
-  const [serverGrade, bundledGrade] = [grade(server), grade(bundled)];
-  if (serverGrade === null) return bundled;
-  return bundledGrade === 'DAIRY_BLOCKED' && serverGrade !== 'DAIRY_BLOCKED' ? bundled : server;
+  if (tryAnalyzeProduct(server, { ...DEFAULT_PROFILE, strictDairyFree: true, strictCrossContamination: true }) === null) return bundled;
+  return dairyStrictness(bundled) > dairyStrictness(server) ? bundled : server;
 }
 
 export function dominantAxis(axes: AxisScores): AxisKey {

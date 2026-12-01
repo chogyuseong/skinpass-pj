@@ -21,6 +21,8 @@
 
 `main`에 푸시하거나 풀 리퀘스트를 열면 GitHub가 같은 검사와 `npm audit`를 돌립니다(`.github/workflows/ci.yml`). 배포는 자동으로 하지 않습니다.
 
+상품이 많아졌을 때의 조회 수는 `tests/largeCatalog.test.ts`, 계산량은 `tests/catalogCost.test.ts`가 확인합니다. 내장 상품이 800개쯤 되면 검색 한 번의 D1 조회가 무료 요금제의 한도(50번)를 넘을 수 있습니다.
+
 ## 사진 판독
 기본으로 꺼져 있습니다. Gemini API 약관이 18세 미만이 이용할 가능성이 큰 서비스를 제한합니다. 켜려면 빌드할 때 `VITE_PHOTO_SCAN=on`, Worker에 `PHOTO_SCAN=on`을 모두 설정합니다.
 

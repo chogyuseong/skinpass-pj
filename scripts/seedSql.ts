@@ -24,6 +24,8 @@ const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}
  * 2. 바코드가 없는 이 ID의 행을 지운다.
  * 3. rekey가 true면 남은 행의 ID를 이 ID로 바꾼다. 앱은 내장 상품을 시드 ID로 조회하므로(최근 본 상품, 대체품, 예시),
  *    남은 행이 다른 ID면 그 조회가 404가 되어 '우유 있음'이 화면에 전달되지 않는다.
+ *    남은 행이 다른 내장 상품의 ID를 갖고 있었다면 '우유 없음' 검수를 비운다. 어느 상품의 포장지를 본 것인지 알 수 없는데,
+ *    ID를 맞추고 나면 서버(twins.ts의 isCrossed)가 그 사실을 알아낼 수 없어 "우유 표시 없음"이 나온다(독립 리뷰 16-2).
  *    검수 도구가 시드에 없는 상품에 임시로 붙인 ID(b-바코드)는 권위가 없으므로 rekey를 false로 둔다.
  *
  * 이 ID의 행이 '다른 바코드'를 갖고 있고 이 바코드의 행도 따로 있으면 손대지 않고 멈춘다. 그 행의 검수는 그 바코드의
@@ -39,12 +41,15 @@ export function mergeDuplicate(id: string, barcode: string, rekey = false): stri
   const from = (column: string) => `(SELECT ${column} FROM products WHERE id = ${i})`;
   // 두 행이 서로 다른 바코드를 주장하는 경우에만 걸린다. 이 ID의 행에 이 바코드를 넣으려다 반드시 UNIQUE 오류가 난다.
   const conflict = `UPDATE products SET barcode = ${b} WHERE id = ${i} AND barcode IS NOT NULL AND barcode <> ${b} AND EXISTS (SELECT 1 FROM products WHERE ${other});`;
+  // 남은 행의 ID가 다른 내장 상품의 것이면 '우유 있음'만 남기고 '우유 없음' 검수는 비운다.
+  const foreign = PRODUCTS.filter((p) => p.id !== id).map((p) => literal(p.id)).join(', ');
+  const unlessForeign = (column: string) => `CASE WHEN milk_on_label = 1 OR id NOT IN (${foreign}) THEN ${column} END`;
   const statements = [
     conflict,
     `UPDATE products SET verified_on = CASE WHEN milk_on_label = 1 THEN nullif(max(coalesce(verified_on, ''), coalesce(${from('verified_on')}, '')), '') ELSE ${from('verified_on')} END, updated_at = max(updated_at, ${from('updated_at')}), milk_on_label = 1 WHERE ${other} AND EXISTS (SELECT 1 FROM products WHERE id = ${i} AND barcode IS NULL AND milk_on_label = 1);`,
     `DELETE FROM products WHERE id = ${i} AND barcode IS NULL AND EXISTS (SELECT 1 FROM products WHERE ${other});`,
   ];
-  if (rekey) statements.push(`UPDATE products SET id = ${i} WHERE ${other} AND NOT EXISTS (SELECT 1 FROM products WHERE id = ${i});`);
+  if (rekey) statements.push(`UPDATE products SET id = ${i}, milk_on_label = ${unlessForeign('milk_on_label')}, verified_on = ${unlessForeign('verified_on')} WHERE ${other} AND NOT EXISTS (SELECT 1 FROM products WHERE id = ${i});`);
   return statements.join('\n');
 }
 

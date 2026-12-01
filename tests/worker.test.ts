@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { getRepository } from '../src/worker/repository/index.ts';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { D1Database } from '@cloudflare/workers-types';
 import { afterEach, describe, expect, it, test, vi } from 'vitest';
@@ -499,6 +500,20 @@ describe('나뉜 행: ID와 바코드가 서로 다른 상품을 가리키거나
     expect(found.find((p) => p.id === second!.id)?.milkOnLabel).toBe(true);
     expect(found.find((p) => p.id === first!.id)).toBeUndefined();
     expect(found.find((p) => p.id === 'b-first')?.milkOnLabel).toBeNull();
+  });
+  // 리뷰어가 "고친 것을 되돌려도 통과한다"고 확인한 조건들(16-4)
+  it('다른 ID로 저장된 행도 ID 조회에서 신고되거나 유효기간이 지난 검수를 거둔다', async () => {
+    const reported = make(row(`b-${CODE}`, CODE, 0), `INSERT INTO label_reports VALUES ('${CODE}', 1, '${today}', '${today}');`);
+    expect((await read('/api/products/id/p-trevi', reported)).body.product.verifiedOn).toBeNull();
+    expect((await read('/api/products/id/p-trevi', make(row(`b-${CODE}`, CODE, 0, { on: '2025-01-01' })))).body.product.verifiedOn).toBeNull();
+    expect((await read('/api/products/id/p-trevi', make(row(`b-${CODE}`, CODE, 0)))).body.product.verifiedOn).toBe(today);
+  });
+  it('다른 상품의 행이 내장 정보와 같은 날이어도 더 엄격하면 쓴다', async () =>
+    expect((await read('/api/products/id/p-trevi', make(row('p-almond', CODE, null, { allergy: '우유 함유', updated: trevi.updatedAt })))).status).toBe(200));
+  it('두 내장 상품에 걸친 행은 둘째로 가리키는 상품의 우유 있음도 잇는다', async () =>
+    expect((await read('/api/products/id/p-trevi', make(row('p-trevi', SOY, null), row('p-maeil-soy', OTHER, 1)))).body.product.milkOnLabel).toBe(true));
+  it('표를 만들기 전이거나 D1이 없으면 바코드 여러 개도 내장 정보에서 찾는다', async () => {
+    for (const db of [undefined, fakeD1()]) expect((await getRepository(db).findByBarcodes([CODE])).map((p) => p.id)).toEqual(['p-trevi']);
   });
   it('다른 내장 상품의 ID를 가진 행의 우유 없음을 우유 있음으로 바꾸지 않는다', async () =>
     expect((await read('/api/products/id/p-trevi', make(row('p-almond', CODE, 0)))).status).toBe(404));

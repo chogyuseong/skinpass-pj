@@ -688,6 +688,40 @@ describe('화면', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '근거' } });
     expect((await screen.findByRole('button', { name: /근거 없음/ })).textContent).toContain('정보 부족');
   });
+  // 원재료가 비면 채점 결과가 null이다. 이때도 사람이 확인한 우유 있음은 목록과 알림에 나와야 한다.
+  test.each([[true, '유제품 차단'], [false, '정보 부족']])('원재료가 빈 우유 있음 상품은 차단 모드(%s)의 검색 목록에 %s로 나온다', async (strictDairyFree, label) => {
+    store().updateProfile({ strictDairyFree });
+    const product = { ...PRODUCTS[0]!, id: 'x', barcode: null, name: '근거 없음', rawIngredients: '', allergyStatement: '', sugarG: null, milkOnLabel: true };
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ products: [product] })));
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '근거' } });
+    expect((await screen.findByRole('button', { name: /근거 없음/ })).textContent).toContain(label);
+  });
+  test.each([true, false])('결과를 닫은 뒤 원재료가 빈 우유 있음 정보가 오면 차단 모드(%s)에서만 알린다', async (strictDairyFree) => {
+    store().updateProfile({ strictDairyFree });
+    const local = PRODUCTS.find((p) => p.id === 'p-maeil-soy')!;
+    let answer!: (r: Response) => void;
+    vi.stubGlobal('fetch', vi.fn((url: string) => new Promise<Response>((r) => { if (url.includes('/id/')) answer = r; })));
+    mount();
+    openSample(new RegExp(local.name));
+    click('결과 닫기');
+    const product = { ...local, rawIngredients: '', allergyStatement: '', sugarG: null, milkOnLabel: true, verifiedOn: '2026-11-30', updatedAt: '2099-01-01' };
+    await act(async () => { answer(Response.json({ product, alternatives: [] })); await new Promise((r) => setTimeout(r, 10)); });
+    expect(store().notice ?? '').toBe(strictDairyFree ? `${local.name}: 최신 정보에서 유제품이 확인되었습니다` : '');
+  });
+  it('다른 내장 상품의 행이 바코드를 가져가도 차단되는 내장 상품이 검색 목록에서 사라지지 않는다(독립 리뷰 16-5)', async () => {
+    store().updateProfile({ strictDairyFree: true });
+    const choco = PRODUCTS.find((p) => p.id === 'p-choco-emong')!;
+    const crossed = { ...PRODUCTS.find((p) => p.id === 'p-almond-breeze')!, barcode: choco.barcode, name: '서버의 아몬드', updatedAt: '2099-01-01' };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.includes('/search') ? { products: [crossed] } : {})));
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'milk' } });
+    // 서버의 답이 온 뒤를 봐야 하므로, 서버에만 있는 이름을 기다린다.
+    expect(await screen.findByText('서버의 아몬드')).toBeTruthy();
+    expect(screen.getByRole('button', { name: new RegExp(choco.name) }).textContent).toContain('유제품 차단');
+  });
   it('기록 초기화는 확인을 거친다', () => {
     store().addLog({ name: 'a', axes: AXES, totalScore: 29 });
     store().setTab('profile');

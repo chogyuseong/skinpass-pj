@@ -5,19 +5,13 @@
 import { Hono } from 'hono';
 import { PRODUCTS } from '../../shared/data/seedData.ts';
 import { normalizeBarcode } from '../../shared/engine/barcode.ts';
-import { tryAnalyzeProduct } from '../../shared/engine/productAnalysis.ts';
+import { dairyStrictness } from '../../shared/engine/productAnalysis.ts';
 import { matchByAlias, matchProductsByInitials } from '../../shared/engine/search.ts';
-import { DEFAULT_PROFILE, type Product } from '../../shared/types/domain.ts';
+import type { Product } from '../../shared/types/domain.ts';
 import type { Env } from '../env.ts';
 import { getRepository, type Repository } from '../repository/index.ts';
 import { hasOtherId, withoutTwins } from '../repository/twins.ts';
 import { isLimited } from '../security.ts';
-
-/** 적힌 내용이 얼마나 엄격하게 판정되는지. 2 유제품, 1 교차오염 문구만(설정을 켠 사용자만 차단), 0 없음. */
-const strictness = (p: Product): number => {
-  const blocked = (strictCrossContamination: boolean) => tryAnalyzeProduct(p, { ...DEFAULT_PROFILE, strictDairyFree: true, strictCrossContamination })?.grade === 'DAIRY_BLOCKED';
-  return blocked(false) ? 2 : blocked(true) ? 1 : 0;
-};
 
 /** 내장 상품의 내용은 그대로 두고 '우유 있음'만 얹는다. */
 const withMilk = (owner: Product, row: Product): Product => ({ ...owner, milkOnLabel: true, verifiedOn: row.verifiedOn });
@@ -33,7 +27,7 @@ const withMilk = (owner: Product, row: Product): Product => ({ ...owner, milkOnL
 function ownRow(row: Product, owner: Product): Product | null {
   if (!hasOtherId(row, owner)) return row;
   if (row.milkOnLabel === true) return withMilk(owner, row);
-  return row.updatedAt >= owner.updatedAt && strictness(row) > strictness(owner) ? row : null;
+  return row.updatedAt >= owner.updatedAt && dairyStrictness(row) > dairyStrictness(owner) ? row : null;
 }
 
 /**
@@ -60,7 +54,8 @@ async function resolveBundled(repository: Repository, bundled: readonly Product[
   // 상품마다 따로 조회하면 요청 하나의 조회 한도를 넘는다. 묶어서 찾고 바코드로 짝을 맞춘다.
   // 목록을 잘라 내지 않는다. 잘린 상품의 '우유 있음'이 빠져 앱이 내장 정보로 '확인되지 않음'을 보여 준다.
   const byId = await repository.findByIds(bundled.map((p) => p.id));
-  const missing = bundled.filter((p) => p.barcode !== null && !byId.some((row) => row.id === p.id));
+  const foundIds = new Set(byId.map((row) => row.id));
+  const missing = bundled.filter((p) => p.barcode !== null && !foundIds.has(p.id));
   const rows = new Map((await repository.findByBarcodes(missing.map((p) => p.barcode!))).map((row) => [row.barcode, row]));
   const found = missing.flatMap((owner) => {
     const row = rows.get(owner.barcode);

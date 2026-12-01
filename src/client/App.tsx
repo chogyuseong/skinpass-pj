@@ -72,7 +72,8 @@ export function App() {
         setInspection(usable ? view(usable, changed ? 'updated' : 'same') : view(hit, 'saved'));
       } else if (usable && changed) {
         const { profile, showToast } = useSkinPassStore.getState();
-        const blocked = (p: Product) => tryAnalyzeProduct(p, profile)?.grade === 'DAIRY_BLOCKED';
+        // 원재료가 비어 채점할 수 없는 상품도 우유 있음이 확인됐으면 차단으로 본다(목록의 ResultPill과 같은 기준).
+        const blocked = (p: Product) => profile.strictDairyFree && (p.milkOnLabel === true || tryAnalyzeProduct(p, profile)?.grade === 'DAIRY_BLOCKED');
         if (blocked(usable.product) && !blocked(product)) showToast(`${product.name}: 최신 정보에서 유제품이 확인되었습니다`, undefined, true);
       }
     });

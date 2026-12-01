@@ -186,7 +186,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
                 <li key={p.id}>
                   <button type="button" onClick={() => onProduct(p)} className="flex min-h-14 w-full items-center justify-between gap-3 px-4 py-2 text-left hover:bg-canvas">
                     <span><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
-                    <span className="flex items-center gap-2"><ResultPill result={r} profile={profile} /><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></span>
+                    <span className="flex items-center gap-2"><ResultPill result={r} product={p} profile={profile} /><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></span>
                   </button>
                 </li>
               );

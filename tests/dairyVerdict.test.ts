@@ -5,7 +5,7 @@ import { describe, expect, it, test } from 'vitest';
 import { buildSeedSql } from '../scripts/seedSql.ts';
 import { PRODUCTS } from '../src/shared/data/seedData.ts';
 import { VALID_DAYS, dairyVerdict, isVerifiedMilkFree, todayInKorea } from '../src/shared/engine/dairyVerdict.ts';
-import { analyzeProduct, cleanOnly, newerProduct } from '../src/shared/engine/productAnalysis.ts';
+import { analyzeProduct, cleanOnly, dairyStrictness, newerProduct } from '../src/shared/engine/productAnalysis.ts';
 import { DEFAULT_PROFILE, productSchema, type Product, type SkinProfile } from '../src/shared/types/domain.ts';
 import app, { type Env } from '../src/worker/index.ts';
 
@@ -194,5 +194,19 @@ describe('서버', () => {
     expect((await report({ ...env, REQUEST_LIMITER: { limit: async () => ({ success: false }) } }, { barcode: CODE })).status).toBe(429);
     expect((await report({}, { barcode: CODE })).status).toBe(503);
     expect((await report(env, { barcode: CODE, pad: 'x'.repeat(3000) })).status).toBe(413);
+  });
+});
+
+describe('같은 날의 두 정보 중 엄격한 쪽(독립 리뷰 16-4)', () => {
+  const maxim = PRODUCTS.find((p) => p.id === 'p-maxim-mocha')!;
+  const plain = { ...maxim, rawIngredients: '정제수', allergyStatement: '', crossContaminationText: '' };
+  const cross = { ...plain, crossContaminationText: '우유를 사용한 제품과 같은 시설에서 제조' };
+  it('유제품, 교차오염 문구, 없음을 구분한다', () => expect([maxim, cross, plain].map(dairyStrictness)).toEqual([2, 1, 0]));
+  test.each([['교차오염 문구만', cross], ['유제품 없음', plain]])('%s 있는 서버 정보가 내장 정보의 차단을 약하게 하지 않는다', (_, server) => expect(newerProduct(server, maxim)).toBe(maxim));
+  it('교차오염 문구가 있는 내장 정보를 문구가 없는 서버 정보가 바꾸지 않는다', () => expect(newerProduct(plain, cross)).toBe(cross));
+  it('서버 정보가 더 엄격하거나 같으면 서버 정보를 쓴다', () => {
+    expect(newerProduct(maxim, cross)).toBe(maxim);
+    const same = { ...cross };
+    expect(newerProduct(same, cross)).toBe(same);
   });
 });

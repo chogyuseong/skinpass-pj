@@ -39,9 +39,9 @@
 
 1. 두 행을 확인합니다: `SELECT id, barcode, milk_on_label, verified_on, updated_at FROM products WHERE id = '<ID>' OR barcode = '<바코드>'`
 2. 포장지로 어느 바코드가 맞는지 확인합니다.
-3. 백업한 뒤 맞는 경우를 따릅니다. 어느 경우든 `milk_on_label = 1`과 `verified_on`을 잃지 않게 합니다.
-   - **시드의 바코드가 맞고 D1의 시드 ID 행이 틀린 경우**: 시드 ID 행의 `milk_on_label`이 `1`이면 바코드의 행에 `milk_on_label = 1`과 `verified_on`을 먼저 옮기고, 시드 ID 행을 지웁니다. 그 뒤 SQL을 다시 적용합니다.
-   - **D1의 시드 ID 행이 맞고 바코드의 행이 틀린 경우**: 바코드의 행이 우유 있음이면 시드 ID 행에 옮기고, 바코드의 행을 지웁니다. 그다음 **시드의 바코드도 고쳐야 합니다**(`src/shared/data/seedData.ts`, `npm run seed:generate`). 고치지 않으면 다음에는 NOT NULL로 멈춥니다.
+3. 백업한 뒤 맞는 경우를 따릅니다. 어느 경우든 `milk_on_label = 1`과 `verified_on`을 잃지 않게 합니다. 우유 있음을 옮길 때는 **`updated_at`도 두 행 중 더 새로운 날짜로** 맞춥니다. 맞추지 않으면 그보다 오래된 "우유 없음" 검수가 우유 있음을 덮습니다.
+   - **시드의 바코드가 맞고 D1의 시드 ID 행이 틀린 경우**: 시드 ID 행의 `milk_on_label`이 `1`이면 바코드의 행에 `milk_on_label = 1`과 `verified_on`, 더 새로운 `updated_at`을 먼저 옮기고, 시드 ID 행을 지웁니다. 그 뒤 SQL을 다시 적용합니다.
+   - **D1의 시드 ID 행이 맞고 바코드의 행이 틀린 경우**: 바코드의 행이 우유 있음이면 시드 ID 행에 `milk_on_label = 1`과 `verified_on`, 더 새로운 `updated_at`을 옮기고, 바코드의 행을 지웁니다. 그다음 **시드의 바코드도 고쳐야 합니다**(`src/shared/data/seedData.ts`, `npm run seed:generate`). 고치지 않으면 다음에는 NOT NULL로 멈춥니다.
    - **둘 다 실제로 있는 바코드인 경우(리뉴얼 등)**: 시드 ID 행의 ID를 `b-<그 행의 바코드>`로 바꿉니다. 두 행이 모두 남고 우유 있음도 그대로입니다.
 
 해결할 때까지 `db/seed.sql`은 적용할 때마다 멈추고, 파일 전체가 되돌려져 다른 상품과 메뉴도 적용되지 않습니다.

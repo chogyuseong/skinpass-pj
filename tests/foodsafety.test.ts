@@ -341,6 +341,31 @@ describe('두 번 확인', () => {
       expect(() => d.exec(buildSeedSql())).not.toThrow();
       expect(d.prepare("SELECT milk_on_label m FROM products WHERE barcode = '8801000000005'").get()).toEqual({ m: 1 });
     });
+    // 시드가 ID를 맞추면 서버는 더 이상 그 행이 다른 상품에 걸쳐 있다는 것을 알 수 없다(독립 리뷰 16-2).
+    test.each([[0, null, null], [1, 1, '2026-12-05'], [null, null, null]])('다른 내장 상품의 ID를 가진 행의 ID를 시드가 바꿀 때 우유 없음 검수만 비운다: %j', (milkValue, m, v) => {
+      const d = start();
+      d.exec(idRow('2026-12-05', milkValue, TREVI).replace('p-trevi', 'p-almond'));
+      d.exec(buildSeedSql());
+      expect(trevi(d)).toEqual([{ id: 'p-trevi', m, v }]);
+    });
+    it('검수가 ID를 맞출 때도 다른 내장 상품의 우유 없음 검수를 잇지 않는다(16-2)', () => {
+      const d = start();
+      d.exec(idRow('2026-12-20', 0, TREVI).replace('p-trevi', 'p-almond'));
+      apply(d, item({ barcode: TREVI }));
+      expect(trevi(d)).toEqual([{ id: 'p-trevi', m: null, v: null }]);
+    });
+    it('시드에 없는 ID(b-바코드)를 맞출 때는 우유 없음 검수를 그대로 잇는다(16-2)', () => {
+      const d = start();
+      d.exec(bRow('2026-12-05', 0));
+      d.exec(buildSeedSql());
+      expect(trevi(d)).toEqual([{ id: 'p-trevi', m: 0, v: '2026-12-05' }]);
+    });
+    it('유제품이 빠졌다는 같은 날의 검수는 아무것도 덮지 않으므로 멈추지 않는다(16-4)', () => {
+      const d = start();
+      d.exec(idRow('2026-12-02', 1, '8801000000005'));
+      expect(() => apply(d, item({ barcode: TREVI, confirmDairyRemoved: true }))).not.toThrow();
+      expect(d.prepare("SELECT milk_on_label m FROM products WHERE barcode = '8801000000005'").get()).toEqual({ m: 1 });
+    });
     test.each([['우유 있음이 아닌 행', null, '8801000000005'], ['바코드가 없는 행', 1, null]])('%s의 바코드는 시드가 채우거나 바꿀 수 있다(15-12)', (_, m, barcode) => {
       const d = start();
       d.exec(idRow('2026-01-01', m, barcode));

@@ -10,7 +10,7 @@ import { isDairyBlocked } from '../../shared/engine/productAnalysis.ts';
 import { compact } from '../../shared/engine/search.ts';
 import { productSchema, type FranchiseMenu, type Product } from '../../shared/types/domain.ts';
 import { SEARCH_LIMIT, type Repository } from './index.ts';
-import { isCrossed, isTwin, linkedTo, withoutTwins } from './twins.ts';
+import { isCrossed, linkedTo, twinFinder, withoutTwins } from './twins.ts';
 
 type Row = Record<string, unknown>;
 
@@ -38,7 +38,8 @@ const toMenu = (row: Row) => camelRow(row) as unknown as FranchiseMenu;
 
 // D1은 한 조회에 값을 100개까지만 받는다. 넘으면 오류(500)가 되어 '우유 있음'이 화면에 전달되지 않으므로 나눠서 조회한다.
 // 요청 하나의 조회 수에도 한도(무료 요금제 50번)가 있어, 상품마다 따로 조회하지 않고 묶는다.
-// 고칠 때 확인할 테스트: tests/largeCatalog.test.ts
+// 이 구조로 견디는 크기: 내장 상품 500개가 모두 걸리는 검색은 최대 34번 조회하고, 800개면 51번으로 한도를 넘을 수 있다(독립 리뷰 16에서 측정).
+// 고칠 때 확인할 테스트: tests/largeCatalog.test.ts(조회 수), tests/catalogCost.test.ts(계산량)
 const CHUNK = 90;
 // 나뉜 행을 찾을 때는 내장 상품 하나에 값 두 개(ID, 바코드)를 쓴다.
 const TWIN_CHUNK = 45;
@@ -103,9 +104,10 @@ export function createD1Repository(db: D1Database): Repository {
         ...part.map((p) => p.id), ...part.map((p) => p.barcode!),
       )).map(toProduct));
     }
+    const twinsOf = twinFinder(rows);
     return products.map((p) => {
       if (p.milkOnLabel === true) return p;
-      const others = rows.filter((row) => row.id !== p.id && isTwin(row, p));
+      const others = twinsOf(p).filter((row) => row.id !== p.id);
       const milk = others.find((row) => row.milkOnLabel === true);
       if (milk) return { ...p, milkOnLabel: true, verifiedOn: milk.verifiedOn };
       return p.milkOnLabel === false && others.some(isDairyBlocked) ? { ...p, verifiedOn: null } : p;

@@ -59,6 +59,7 @@ const SEARCH = '/api/products/search?q=bulk';
 // 우유 있음은 잘리기 가장 쉬운 마지막 상품에 둔다.
 const layouts: [string, string[]][] = [
   ['모두 시드 ID의 행', each((i) => [row(id(i), code(i), i === LAST ? 1 : 0)])],
+  ['모두 바코드 없는 시드 ID의 행', each((i) => [row(id(i), null, i === LAST ? 1 : 0)])],
   ['모두 다른 ID의 행', each((i) => [row(`b-${code(i)}`, code(i), i === LAST ? 1 : 0)])],
   ['모두 두 행으로 나뉨(시드 ID 행이 우유 있음)', each((i) => [row(id(i), null, i === LAST ? 1 : null), row(`b-${code(i)}`, code(i), 0)])],
   ['모두 두 행으로 나뉨(바코드 행이 우유 있음)', each((i) => [row(id(i), null, 0), row(`b-${code(i)}`, code(i), i === LAST ? 1 : null)])],
