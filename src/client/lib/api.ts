@@ -40,8 +40,12 @@ export interface ProductHit { product: Product; alternatives: Product[] }
 
 export const localAlternatives = (product: Product) => PRODUCTS.filter((p) => product.cleanAlternativeIds.includes(p.id));
 
-/** 서버 정보가 앱에 내장된 정보보다 오래됐으면 내장 정보를 쓴다. */
-export const reconcile = (p: Product): Product => newerProduct(p, PRODUCTS.find((x) => x.id === p.id || (p.barcode !== null && x.barcode === p.barcode)));
+/**
+ * 서버 정보가 앱에 내장된 정보보다 오래됐으면 내장 정보를 쓴다.
+ * ID가 같은 상품을 먼저 본다. 한 번에 찾으면 배열에서 먼저 나오는 쪽이 골라져, 바코드만 같은 다른 상품으로 바뀔 수 있다(독립 리뷰 15-2).
+ */
+export const reconcile = (p: Product): Product =>
+  newerProduct(p, PRODUCTS.find((x) => x.id === p.id) ?? PRODUCTS.find((x) => p.barcode !== null && x.barcode === p.barcode));
 
 const hitSchema = z.object({ product: productSchema, alternatives: z.array(z.unknown()) });
 

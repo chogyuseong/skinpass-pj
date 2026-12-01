@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
+import { ResultDrawer } from '../src/client/components/result/ResultDrawer.tsx';
 import { createBarcodeGate } from '../src/client/components/scanner/barcodeGate.ts';
 import { fetchMenus, fetchProduct, lookupBarcode, reconcile, scanLabel, searchProducts } from '../src/client/lib/api.ts';
 import { dayLabel } from '../src/client/lib/format.ts';
@@ -1065,5 +1066,20 @@ describe('지우기 확인 창의 첫 포커스(독립 리뷰 11-7)', () => {
     click('모든 기록 지우기');
     expect(document.activeElement?.textContent).toBe('취소');
     expect(document.activeElement?.hasAttribute('data-autofocus')).toBe(true);
+  });
+});
+
+describe('원재료가 비어 채점할 수 없는 상품의 결과 화면(독립 리뷰 15-9)', () => {
+  const trevi = PRODUCTS.find((p) => p.id === 'p-trevi')!;
+  const open = (milkOnLabel: boolean | null, strictDairyFree = true) => {
+    const p = { ...trevi, rawIngredients: '', allergyStatement: '', crossContaminationText: '', sugarG: null, transFatG: null, carbsG: null, fiberG: null, milkOnLabel };
+    useSkinPassStore.setState({ profile: { ...DEFAULT_PROFILE, strictDairyFree } });
+    render(<ResultDrawer inspection={{ key: p.id, payload: toPayload(p), alternatives: [], sourceNote: null, freshness: null, product: p, byBarcode: true }} trigger={null} onClose={() => {}} onLogged={() => {}} onProduct={() => {}} />);
+  };
+  it('우유 있음으로 확인했으면 차단을 알린다', () => { open(true); expect(screen.getByText(/유제품 차단/)).toBeTruthy(); });
+  it('확인한 것이 없거나 차단 모드가 아니면 다시 촬영하라고 안내한다', () => {
+    open(null); expect(screen.queryByText(/유제품 차단/)).toBeNull(); cleanup();
+    open(true, false);
+    expect(screen.getByRole('dialog').textContent).toContain('다시 촬영');
   });
 });

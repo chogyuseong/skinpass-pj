@@ -110,7 +110,10 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
   if (!result || !grade) {
     return (
       <Sheet label="판독 결과" onClose={onClose}>
-        <div className="flex justify-between gap-4 p-4 pb-8"><p>{new InsufficientLabelDataError().message}</p>{close}</div>
+        <div className="flex justify-between gap-4 p-4 pb-8">
+          {/* 원재료가 비어 채점할 수 없어도, 사람이 포장지에서 우유를 확인했다면 그것을 먼저 알린다. */}
+          <p>{profile.strictDairyFree && inspection.product?.milkOnLabel === true ? '유제품 차단: 포장지에서 우유 표시를 확인한 상품입니다' : new InsufficientLabelDataError().message}</p>{close}
+        </div>
       </Sheet>
     );
   }

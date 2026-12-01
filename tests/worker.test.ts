@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { D1Database } from '@cloudflare/workers-types';
 import { afterEach, describe, expect, it, test, vi } from 'vitest';
-import { reconcile, searchProducts } from '../src/client/lib/api.ts';
+import { fetchProduct, lookupBarcode, reconcile, searchProducts } from '../src/client/lib/api.ts';
 import { PRODUCTS } from '../src/shared/data/seedData.ts';
 import { dairyVerdict, todayInKorea } from '../src/shared/engine/dairyVerdict.ts';
 import { analyzeProduct, cleanOnly, isDairyBlocked } from '../src/shared/engine/productAnalysis.ts';
@@ -410,4 +410,122 @@ describe('나뉜 행: ID와 바코드가 서로 다른 상품을 가리키거나
     vi.stubGlobal('fetch', async () => Response.json({ products: rows }));
     expect((await searchProducts('트레비')).products.map((p) => [p.id, p.milkOnLabel])).toEqual([['p-trevi', true]]);
   });
+
+  // ── 열다섯 번째 독립 리뷰 ──
+  const MAXIM = '8801037006391';
+  const trevi = PRODUCTS.find((p) => p.id === 'p-trevi')!;
+  /** 앱이 바코드를 비췄을 때와 같은 길. 서버가 404면 null(앱은 내장 정보를 그대로 쓴다). */
+  const appScan = async (env: Env, code = CODE) => {
+    vi.stubGlobal('fetch', async (path: string) => get(path, env));
+    return (await (await lookupBarcode(code)).refresh!())?.product ?? null;
+  };
+  const appOpen = async (env: Env, id: string) => {
+    vi.stubGlobal('fetch', async (path: string) => get(path, env));
+    return (await fetchProduct(id))?.product ?? null;
+  };
+  test.each([['다른 바코드', OTHER], ['바코드 없음', null]])('바코드의 행이 없어도 시드 ID 행의 우유 있음을 전한다: %s(15-1)', async (_, barcode) => {
+    const found = await appScan(make(row('p-trevi', barcode, 1, { on: '2026-11-20' })));
+    expect(found).toMatchObject({ id: 'p-trevi', barcode: CODE, milkOnLabel: true, verifiedOn: '2026-11-20' });
+  });
+  it('바코드의 행이 없고 시드 ID 행이 우유 있음이 아니면 전과 같이 404다(15-1)', async () => {
+    for (const milk of [0, null]) expect((await read(`/api/products/barcode/${CODE}`, make(row('p-trevi', OTHER, milk)))).status).toBe(404);
+  });
+  it('앱은 바코드보다 ID가 같은 내장 상품을 먼저 본다(15-2)', async () => {
+    const env = make(row('p-trevi', SOY, 1, { updated: '2026-01-01' }));
+    expect(await appOpen(env, 'p-trevi')).toMatchObject({ id: 'p-trevi', name: '트레비 레몬', milkOnLabel: true });
+    expect((await searchProducts('trevi')).products.map((p) => [p.id, p.milkOnLabel])).toEqual([['p-trevi', true]]);
+  });
+  it('바코드가 다른 내장 상품의 것이면 그 상품의 이름으로 우유 표시 없음이 나오지 않는다(15-3)', async () => {
+    const found = await appScan(make("DELETE FROM products WHERE id = 'p-maxim-mocha';", row('p-trevi', MAXIM, 0)), MAXIM);
+    // 서버가 답하지 않으면 앱은 내장 맥심(카제인, 차단)을 그대로 보여 준다.
+    expect(found).toBeNull();
+  });
+  it('그런 행의 검수로 대체품을 추천하지 않는다(15-3)', async () => {
+    const env = make(row('p-almond-breeze', CODE, 0), "UPDATE products SET clean_alternative_ids = '[\"p-almond-breeze\"]' WHERE id = 'p-maxim-mocha'");
+    const { alternatives } = (await read('/api/products/id/p-maxim-mocha', env)).body;
+    expect(alternatives.map((p) => [p.id, p.verifiedOn])).toEqual([['p-almond-breeze', null]]);
+    expect(cleanOnly(alternatives.map(reconcile), strict)).toEqual([]);
+  });
+  it('내장 상품 하나만 가리키는 행의 우유 없음 검수는 그대로 인정한다(15-3)', async () => {
+    const { product } = (await read('/api/products/id/p-almond-breeze', make(row('p-almond-breeze', OTHER, 0)))).body;
+    expect(product).toMatchObject({ milkOnLabel: false, verifiedOn: today });
+  });
+  it('다른 내장 상품의 ID를 가진 행에 유제품이 적혀 있으면 버리지 않는다(15-5)', async () => {
+    const env = make(row('p-almond', CODE, null, { allergy: '우유 함유' }));
+    for (const path of ['/api/products/id/p-trevi', `/api/products/barcode/${CODE}`]) expect(isDairyBlocked((await read(path, env)).body.product)).toBe(true);
+  });
+  it('다른 내장 상품의 ID를 가진 행 때문에 관련 없는 상품을 숨기지 않는다(15-6)', async () => {
+    const env = make(row('p-trevi', null, null), row('p-almond-breeze', CODE, null), "UPDATE products SET clean_alternative_ids = '[\"p-trevi\",\"p-almond-breeze\"]' WHERE id = 'p-maxim-mocha'");
+    expect((await read('/api/products/id/p-maxim-mocha', env)).body.alternatives.map((p) => p.id).sort()).toEqual(['p-almond-breeze', 'p-trevi']);
+  });
+  it('다른 행의 교차오염 문구로도 우유 없음 검수를 거둔다(엄격한 쪽, 15-7)', async () => {
+    const env = make(row('p-trevi', OTHER, null), `UPDATE products SET cross_contamination_text = '우유를 사용한 제품과 같은 시설에서 제조' WHERE id = 'p-trevi';`, row(`b-${CODE}`, CODE, 0));
+    expect(status((await appScan(env))!)).toBe('unverified');
+  });
+  test.each(['2026.12.01', '2026-12-01 09:00:00', ''])('수정 날짜의 형식이 틀려도(%j) 우유 있음은 남고 우유 없음은 인정하지 않는다(15-8)', async (updated) => {
+    expect((await appScan(make(row(`b-${CODE}`, CODE, 1, { updated }))))?.milkOnLabel).toBe(true);
+    expect((await read(`/api/products/barcode/${CODE}`, make(row(`b-${CODE}`, CODE, 1, { updated })))).body.product).toMatchObject({ milkOnLabel: true, verifiedOn: today });
+    expect((await read(`/api/products/barcode/${OTHER}`, make(row('x-1', OTHER, 0, { updated })))).body.product.verifiedOn).toBeNull();
+  });
+  it('원재료와 알레르기 표시가 비어도 우유 있음이면 차단으로 본다(15-9)', () =>
+    expect(isDairyBlocked({ ...trevi, rawIngredients: '', allergyStatement: '', milkOnLabel: true })).toBe(true));
+
+  it('교차오염 문구만 있는 다른 상품의 행이 내장 상품의 차단을 약하게 하지 않는다', async () => {
+    const env = make("DELETE FROM products WHERE id = 'p-maxim-mocha';", row('p-almond', MAXIM, 0), "UPDATE products SET cross_contamination_text = '우유를 사용한 제품과 같은 시설에서 제조' WHERE id = 'p-almond'");
+    for (const path of ['/api/products/id/p-maxim-mocha', `/api/products/barcode/${MAXIM}`]) expect((await read(path, env)).status).toBe(404);
+  });
+  it('다른 상품의 행이 내장 정보보다 오래됐으면 쓰지 않는다', async () =>
+    expect((await read('/api/products/id/p-trevi', make(row('p-almond', CODE, null, { allergy: '우유 함유', updated: '2026-01-01' })))).status).toBe(404));
+  it('채점할 수 없는 행 때문에 우유 있음 행을 검색에서 숨기지 않는다', async () => {
+    const env = make(row('p-trevi', null, 1), row('b-x', CODE, 0), "UPDATE products SET raw_ingredients = '' WHERE id = 'b-x'");
+    expect((await search('트레비', env)).map((p) => p.id).sort()).toEqual(['b-x', 'p-trevi']);
+  });
+
+  // 리뷰어가 "고친 것을 되돌려도 통과한다"고 확인한 조건들(15-12)
+  it('여러 상품을 바코드로 다시 찾을 때 우유 있음이 그 상품에만 붙는다', async () => {
+    // 맥심과 트레비를 함께 찾는 검색어가 없을 수 있어, 두 글자 초성 중 여러 상품이 걸리는 것을 모두 돌려 본다.
+    const env = make("DELETE FROM products WHERE id = 'p-maxim-mocha';", row('p-almond', CODE, 1), row('p-americano-x', MAXIM, null));
+    for (const x of 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ') for (const y of 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ') {
+      for (const p of await search(x + y, env)) if (p.milkOnLabel === true) expect(['p-trevi', 'p-almond']).toContain(p.id);
+    }
+    // 바코드로 다시 찾을 상품이 둘 이상이고, 뒤의 것에만 우유 있음이 있는 경우
+    const pair = [...'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ'].flatMap((a, _, all) => all.map((b) => a + b)).find((q) => {
+      const hit = matchProductsByInitials(PRODUCTS, q).filter((p) => p.barcode !== null);
+      return hit.length > 1;
+    })!;
+    const [first, second] = matchProductsByInitials(PRODUCTS, pair).filter((p) => p.barcode !== null);
+    const crossed = { DB: fakeD1(sql('schema'), sql('seed'), `DELETE FROM products WHERE id IN ('${first!.id}', '${second!.id}', 'p-almond', 'p-almond-breeze');`, row('p-almond', second!.barcode, 1, { name: 'x' }), row('b-first', first!.barcode, null, { name: 'x' })) };
+    const found = await search(pair, crossed);
+    expect(found.find((p) => p.id === second!.id)?.milkOnLabel).toBe(true);
+    expect(found.find((p) => p.id === first!.id)).toBeUndefined();
+    expect(found.find((p) => p.id === 'b-first')?.milkOnLabel).toBeNull();
+  });
+  it('다른 내장 상품의 ID를 가진 행의 우유 없음을 우유 있음으로 바꾸지 않는다', async () =>
+    expect((await read('/api/products/id/p-trevi', make(row('p-almond', CODE, 0)))).status).toBe(404));
+  it('바코드가 없는 상품끼리 우유 있음을 옮기지 않는다', async () =>
+    expect((await read('/api/products/id/p-almond', make(row('p-almond', null, null), row('p-almond-breeze', null, 1)))).body.product.milkOnLabel).toBeNull());
+  it('두 행 모두 유제품이 없으면 검색에 한 번만 나온다', async () =>
+    expect((await search('트레비', make(row('p-trevi', null, null), row(`b-${CODE}`, CODE, null)))).map((p) => p.id)).toEqual([`b-${CODE}`]));
+  it('대체품 목록에서도 나뉜 행은 한 번만 나온다', async () => {
+    const env = make(row('p-trevi', null, null), row(`b-${CODE}`, CODE, null), `UPDATE products SET clean_alternative_ids = '["p-trevi","b-${CODE}"]' WHERE id = 'p-maxim-mocha'`);
+    expect((await read('/api/products/id/p-maxim-mocha', env)).body.alternatives.map((p) => p.id)).toEqual([`b-${CODE}`]);
+  });
+  it('이미 우유 있음인 행의 확인 날짜는 다른 행의 날짜로 바꾸지 않는다', async () =>
+    expect((await read(`/api/products/barcode/${CODE}`, make(row('p-trevi', null, 1, { on: '2026-11-01' }), row(`b-${CODE}`, CODE, 1, { on: '2026-11-20' })))).body.product.verifiedOn).toBe('2026-11-20'));
+  const appSearch = async (...rows: Partial<Product>[]) => {
+    vi.stubGlobal('fetch', async () => Response.json({ products: rows.map((r) => ({ ...trevi, updatedAt: today, ...r })) }));
+    return (await searchProducts('트레비')).products;
+  };
+  it('앱은 검색 결과마다 내장 정보와 비교한다', async () =>
+    expect((await appSearch({ name: '옛 이름', updatedAt: '2026-01-01' })).map((p) => p.name)).toEqual(['트레비 레몬']));
+  it('앱은 합쳐진 뒤의 ID로 중복을 없앤다', async () =>
+    expect(await appSearch({ id: `b-${CODE}`, updatedAt: '2026-01-01' }, { updatedAt: '2026-01-01' })).toHaveLength(1));
+  it('합쳐진 ID로 비교하므로 뒤에 온 느슨한 행이 우유 있음을 덮지 않는다', async () =>
+    expect((await appSearch({ milkOnLabel: true, verifiedOn: today }, { id: `b-${CODE}`, updatedAt: '2026-01-01' })).map((p) => p.milkOnLabel)).toEqual([true]));
+  it('앱은 중복 중 유제품이 적힌 쪽을, 같으면 먼저 온 쪽을 남긴다', async () => {
+    expect((await appSearch({}, { allergyStatement: '우유 함유' }))[0]!.allergyStatement).toBe('우유 함유');
+    expect((await appSearch({ name: '먼저' }, { name: '나중' })).map((p) => p.name)).toEqual(['먼저']);
+  });
+  it('앱은 중복 중 유제품이 적힌 쪽보다 우유 있음 검수를 남긴다', async () =>
+    expect((await appSearch({ allergyStatement: '우유 함유' }, { milkOnLabel: true, verifiedOn: today })).map((p) => p.milkOnLabel)).toEqual([true]));
 });

@@ -313,6 +313,40 @@ describe('두 번 확인', () => {
       expect(() => d.exec(build())).toThrow(/NOT NULL/);
       expect(d.prepare(`SELECT milk_on_label m FROM products WHERE barcode = '${code}'`).get()).toEqual({ m: 1 });
     });
+    it('같은 날의 우유 있음 검수도 다른 바코드의 우유 있음을 덮지 않고 멈춘다(15-12)', () => {
+      const d = start();
+      d.exec(idRow('2026-12-02', 1, '8801000000005'));
+      const { sql } = buildUpdateSql([item({ barcode: TREVI, ...milk, reviewedOn: '2026-12-02' })], PRODUCTS, '2026-12-31');
+      expect(() => d.exec(sql)).toThrow(/NOT NULL/);
+    });
+    it('시드에 없는 상품의 검수도 다른 바코드의 우유 있음을 덮지 않고 멈춘다(15-12)', () => {
+      const d = start();
+      d.exec(idRow('2026-01-01', 1, '8801000000012').replace('p-trevi', 'b-8801000000005'));
+      expect(() => d.exec(buildUpdateSql([item(milk)], PRODUCTS, '2026-12-31').sql)).toThrow(/NOT NULL/);
+      expect(d.prepare("SELECT milk_on_label m FROM products WHERE barcode = '8801000000012'").get()).toEqual({ m: 1 });
+    });
+    it('아무것도 덮지 않을 첫 번째 확인이 같은 파일의 다른 우유 있음을 막지 않는다(15-4)', () => {
+      const d = start();
+      d.exec(idRow('2026-01-01', 1, '8801000000005'));
+      const first = item({ barcode: TREVI, reviewedOn: '2026-12-05', firstCheck: { on: '2026-12-05', ...entry } });
+      const { sql, errors } = buildUpdateSql([first, item({ barcode: '8801000000012', ...milk })], PRODUCTS, '2026-12-31');
+      expect(errors).toEqual([]);
+      d.exec(sql);
+      expect(d.prepare('SELECT barcode b, milk_on_label m FROM products ORDER BY b').all()).toEqual([{ b: '8801000000005', m: 1 }, { b: '8801000000012', m: 1 }]);
+    });
+    it('시드와 같은 날의 우유 있음은 시드가 덮지 않으므로 멈추지 않는다(15-4)', () => {
+      const d = start();
+      const { updatedAt } = PRODUCTS.find((p) => p.id === 'p-trevi')!;
+      d.exec(idRow(updatedAt, 1, '8801000000005'));
+      expect(() => d.exec(buildSeedSql())).not.toThrow();
+      expect(d.prepare("SELECT milk_on_label m FROM products WHERE barcode = '8801000000005'").get()).toEqual({ m: 1 });
+    });
+    test.each([['우유 있음이 아닌 행', null, '8801000000005'], ['바코드가 없는 행', 1, null]])('%s의 바코드는 시드가 채우거나 바꿀 수 있다(15-12)', (_, m, barcode) => {
+      const d = start();
+      d.exec(idRow('2026-01-01', m, barcode));
+      d.exec(buildSeedSql());
+      expect(d.prepare("SELECT barcode b, milk_on_label m FROM products WHERE id = 'p-trevi'").get()).toEqual({ b: TREVI, m });
+    });
     it('날짜에서 져서 덮지 않을 때는 멈추지 않는다', () => {
       const d = start();
       d.exec(idRow('2027-06-01', 1, '8801000000005'));

@@ -10,7 +10,7 @@ import { isDairyBlocked } from '../../shared/engine/productAnalysis.ts';
 import { compact } from '../../shared/engine/search.ts';
 import { productSchema, type FranchiseMenu, type Product } from '../../shared/types/domain.ts';
 import { SEARCH_LIMIT, type Repository } from './index.ts';
-import { isTwin, linkedTo, withoutTwins } from './twins.ts';
+import { isCrossed, isTwin, linkedTo, withoutTwins } from './twins.ts';
 
 type Row = Record<string, unknown>;
 
@@ -19,13 +19,19 @@ function camelRow(row: Row): Row {
 }
 const toProduct = (row: Row): Product => {
   const product = camelRow(row);
+  // SQLite에는 참·거짓이 없어 0과 1로 저장한다. 열을 추가하기 전의 D1에서는 값이 없으므로 null이 된다.
+  const milkOnLabel = product.milkOnLabel === 1 ? true : product.milkOnLabel === 0 ? false : null;
+  // 형식이 틀린 날짜를 그대로 보내면 앱의 스키마 검사에서 응답 전체가 버려져 '우유 있음'까지 사라진다(독립 리뷰 14-4, 15-8).
+  // 수정 날짜가 틀리면 가장 오래된 날짜로 바꾼다. 내장 정보가 이기더라도 '우유 있음'은 이어진다(newerProduct).
+  // 대신 언제 고친 값인지 알 수 없으므로 '우유 없음' 검수는 인정하지 않는다.
+  const dated = productSchema.shape.updatedAt.safeParse(product.updatedAt).success;
+  const verifiedOn = productSchema.shape.verifiedOn.safeParse(product.verifiedOn).data ?? null;
   return {
     ...product,
     cleanAlternativeIds: JSON.parse(String(product.cleanAlternativeIds)),
-    // SQLite에는 참·거짓이 없어 0과 1로 저장한다. 열을 추가하기 전의 D1에서는 값이 없으므로 null이 된다.
-    milkOnLabel: product.milkOnLabel === 1 ? true : product.milkOnLabel === 0 ? false : null,
-    // 형식이 틀린 날짜는 없는 것으로 본다. 그대로 보내면 앱의 스키마 검사에서 응답 전체가 버려져 '우유 있음'까지 사라진다(독립 리뷰 14-4).
-    verifiedOn: productSchema.shape.verifiedOn.safeParse(product.verifiedOn).data ?? null,
+    milkOnLabel,
+    verifiedOn: dated || milkOnLabel === true ? verifiedOn : null,
+    updatedAt: dated ? product.updatedAt : '1970-01-01',
   } as Product;
 };
 const toMenu = (row: Row) => camelRow(row) as unknown as FranchiseMenu;
@@ -42,7 +48,8 @@ export function createD1Repository(db: D1Database): Repository {
   const withReports = async (stored: Product[]): Promise<Product[]> => {
     // 기기의 시계가 틀려도 지나간 검수나 미래 날짜의 검수가 인정되지 않도록 서버에서 먼저 거둔다.
     const today = todayInKorea();
-    const products = stored.map((p) => (p.milkOnLabel === false && p.verifiedOn !== null && !isVerifiedMilkFree(p, today) ? { ...p, verifiedOn: null } : p));
+    // ID와 바코드가 서로 다른 내장 상품을 가리키는 행의 검수도 거둔다(twins.ts의 isCrossed).
+    const products = stored.map((p) => (p.milkOnLabel === false && p.verifiedOn !== null && (isCrossed(p) || !isVerifiedMilkFree(p, today)) ? { ...p, verifiedOn: null } : p));
     const codes = products.flatMap((p) => (p.verifiedOn && p.barcode ? [p.barcode] : []));
     if (codes.length === 0) return products;
     let rows: Row[] | null = null;
@@ -64,7 +71,7 @@ export function createD1Repository(db: D1Database): Repository {
    * 찾은 행이 '우유 없음' 검수라면 바코드를 비췄을 때 "우유 표시 없음"까지 나올 수 있다.
    *
    * - '우유 있음'만 옮긴다. '우유 없음'이나 원재료는 옮기지 않는다.
-   * - 다른 행의 원재료나 알레르기 표시에서 유제품이 확인되면, 이 행의 '우유 없음' 검수를 인정하지 않는다(확인되지 않음이 된다).
+   * - 다른 행에 유제품이 적혀 있으면(교차오염 문구 포함, 사용자의 설정과 상관없이 엄격하게), 이 행의 '우유 없음' 검수를 인정하지 않는다(확인되지 않음이 된다).
    *   '우유 있음'으로 바꾸지 않는 이유: 사람이 포장지에서 확인했다는 뜻이라 엔진의 결과로 채우면 안 된다.
    * - 날짜를 비교하지 않는다. 어느 쪽이 맞는지 사람이 정하기 전까지는 엄격한 쪽을 따른다.
    *   행이 다른 바코드를 갖거나 다른 내장 상품에 걸쳐 있어도 같다(twins.ts의 linkedTo).
@@ -94,7 +101,7 @@ export function createD1Repository(db: D1Database): Repository {
   /** 상품을 돌려주는 조회는 모두 이 함수를 거쳐야 한다. */
   const finish = async (rows: Row[]): Promise<Product[]> => {
     const products = await withReports(rows.map(toProduct));
-    // 검수 열을 추가하기 전의 D1에는 합칠 '우유 있음'이 없다. 없는 열을 조회하면 오류가 나므로 건너뛴다.
+    // 검수 열을 추가하기 전의 D1에는 합칠 '우유 있음'도 거둘 검수도 없으므로 조회를 아낀다.
     const verifiable = rows.some((row) => 'milk_on_label' in row);
     return withoutTwins(verifiable ? await withSplitRows(products) : products);
   };
