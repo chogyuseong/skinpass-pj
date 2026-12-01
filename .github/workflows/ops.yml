@@ -27,7 +27,8 @@ jobs:
       OPS_DATABASE: skinpass-staging
       OPS_ENV: staging
     steps:
-      # 토큰은 필요한 단계에만 준다(npm ci의 설치 스크립트나 다른 액션에 넘어가지 않게).
+      # 토큰은 필요한 단계에만 준다(npm ci의 설치 스크립트나 다른 액션의 환경변수에 넘어가지 않게).
+      # 설치된 패키지 자체가 오염된 경우까지 막지는 못한다. 점검 단계는 그 패키지(wrangler)를 토큰과 함께 실행한다.
       - id: ready
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

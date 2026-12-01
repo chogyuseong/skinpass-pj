@@ -9,6 +9,7 @@ import { matchByAlias, matchProductsByInitials } from '../../shared/engine/searc
 import type { Product } from '../../shared/types/domain.ts';
 import type { Env } from '../env.ts';
 import { getRepository, type Repository } from '../repository/index.ts';
+import { withoutTwins } from '../repository/twins.ts';
 import { isLimited } from '../security.ts';
 
 /**
@@ -23,7 +24,14 @@ async function resolveBundled(repository: Repository, bundled: readonly Product[
   const byId = await repository.findByIds(wanted.map((p) => p.id));
   const missing = wanted.filter((p) => p.barcode !== null && !byId.some((row) => row.id === p.id));
   const byBarcode = await Promise.all(missing.map((p) => repository.findByBarcode(p.barcode!)));
-  return [...byId, ...byBarcode.flatMap((row) => (row ? [row] : []))];
+  const found = byBarcode.flatMap((row, i) => {
+    if (!row) return [];
+    // 바코드의 행이 다른 내장 상품의 ID를 갖고 있으면 내용을 믿을 수 없다(트레비를 열었는데 아몬드가 나온다).
+    // 내장 정보를 그대로 쓰고 '우유 있음'만 전한다. 우유 있음도 아니면 찾지 못한 것으로 본다(앱은 내장 정보를 보여 준다).
+    if (!PRODUCTS.some((p) => p.id === row.id && p.id !== missing[i]!.id)) return [row];
+    return row.milkOnLabel === true ? [{ ...missing[i]!, milkOnLabel: true, verifiedOn: row.verifiedOn }] : [];
+  });
+  return [...byId, ...found];
 }
 
 export const products = new Hono<{ Bindings: Env }>()
@@ -60,6 +68,6 @@ export const products = new Hono<{ Bindings: Env }>()
     // 영문 별칭과 초성은 내장 상품에만 붙어 있다. 그 상품들의 '서버에 있는 최신 정보'를 찾아 함께 돌려준다.
     // 이렇게 하지 않으면 앱이 내장 정보로 목록을 그려, 서버에 '우유 있음'이 있어도 '확인되지 않음'으로 보인다.
     const matched = [...new Set([...matchByAlias(PRODUCTS, q), ...matchProductsByInitials(PRODUCTS, q)])];
-    const extra = (await resolveBundled(repository, matched)).filter((row) => !named.some((p) => p.id === row.id));
-    return c.json({ products: [...named, ...extra] });
+    // 이름과 별칭으로 함께 찾았거나 두 행으로 나뉜 상품은 한 번만 보낸다.
+    return c.json({ products: withoutTwins([...named, ...(await resolveBundled(repository, matched))]) });
   });

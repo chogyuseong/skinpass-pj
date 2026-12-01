@@ -5,11 +5,12 @@
  */
 
 import type { D1Database } from '@cloudflare/workers-types';
-import { PRODUCTS } from '../../shared/data/seedData.ts';
 import { isVerifiedMilkFree, todayInKorea } from '../../shared/engine/dairyVerdict.ts';
+import { isDairyBlocked } from '../../shared/engine/productAnalysis.ts';
 import { compact } from '../../shared/engine/search.ts';
-import type { FranchiseMenu, Product } from '../../shared/types/domain.ts';
+import { productSchema, type FranchiseMenu, type Product } from '../../shared/types/domain.ts';
 import { SEARCH_LIMIT, type Repository } from './index.ts';
+import { isTwin, linkedTo, withoutTwins } from './twins.ts';
 
 type Row = Record<string, unknown>;
 
@@ -23,13 +24,14 @@ const toProduct = (row: Row): Product => {
     cleanAlternativeIds: JSON.parse(String(product.cleanAlternativeIds)),
     // SQLite에는 참·거짓이 없어 0과 1로 저장한다. 열을 추가하기 전의 D1에서는 값이 없으므로 null이 된다.
     milkOnLabel: product.milkOnLabel === 1 ? true : product.milkOnLabel === 0 ? false : null,
-    verifiedOn: typeof product.verifiedOn === 'string' ? product.verifiedOn : null,
+    // 형식이 틀린 날짜는 없는 것으로 본다. 그대로 보내면 앱의 스키마 검사에서 응답 전체가 버려져 '우유 있음'까지 사라진다(독립 리뷰 14-4).
+    verifiedOn: productSchema.shape.verifiedOn.safeParse(product.verifiedOn).data ?? null,
   } as Product;
 };
 const toMenu = (row: Row) => camelRow(row) as unknown as FranchiseMenu;
 
-/** 이 행이 어느 내장 상품인지. ID나 바코드 중 하나라도 같으면 같은 상품으로 본다. 내장 상품이 아니면 undefined. */
-const bundledOf = (row: Product) => PRODUCTS.find((p) => p.id === row.id || (p.barcode !== null && p.barcode === row.barcode));
+// 한 조회에 넣을 내장 상품의 수. 상품 하나에 값 두 개(ID, 바코드)를 쓰고, D1은 한 조회에 값을 100개까지만 받는다.
+const TWIN_CHUNK = 45;
 
 export function createD1Repository(db: D1Database): Repository {
   const all = async (sql: string, ...args: (string | number)[]) => (await db.prepare(sql).bind(...args).all<Row>()).results;
@@ -61,30 +63,34 @@ export function createD1Repository(db: D1Database): Repository {
    * 왜 필요한가: 조회는 ID나 바코드 하나로 한 행만 찾는다. 다른 행에만 '우유 있음'이 있으면 놓치고,
    * 찾은 행이 '우유 없음' 검수라면 바코드를 비췄을 때 "우유 표시 없음"까지 나올 수 있다.
    *
-   * - '우유 있음'만 옮긴다. '우유 없음'이나 원재료는 옮기지 않으므로 판정이 느슨해지는 일은 없다.
+   * - '우유 있음'만 옮긴다. '우유 없음'이나 원재료는 옮기지 않는다.
+   * - 다른 행의 원재료나 알레르기 표시에서 유제품이 확인되면, 이 행의 '우유 없음' 검수를 인정하지 않는다(확인되지 않음이 된다).
+   *   '우유 있음'으로 바꾸지 않는 이유: 사람이 포장지에서 확인했다는 뜻이라 엔진의 결과로 채우면 안 된다.
    * - 날짜를 비교하지 않는다. 어느 쪽이 맞는지 사람이 정하기 전까지는 엄격한 쪽을 따른다.
-   *   시드 ID의 행이 다른 바코드를 가진 경우(SQL이 UNIQUE 오류로 멈추는 경우)도 같다.
+   *   행이 다른 바코드를 갖거나 다른 내장 상품에 걸쳐 있어도 같다(twins.ts의 linkedTo).
    * - 두 행을 실제로 합치는 일은 scripts/seedSql.ts의 mergeDuplicate가 한다. 여기서는 D1을 바꾸지 않는다.
    * - 시드에 없는 상품은 두 행을 이어 줄 기준이 없어 대상이 아니다.
    * 고칠 때 확인할 테스트: tests/worker.test.ts의 "같은 상품이 D1에서 두 행으로 나뉜 경우".
    */
   const withSplitRows = async (products: Product[]): Promise<Product[]> => {
-    const twins = [...new Set(products.flatMap((p) => { const b = bundledOf(p); return b && b.barcode !== null && p.milkOnLabel !== true ? [b] : []; }))];
-    if (twins.length === 0) return products;
-    const marks = twins.map(() => '?').join(', ');
-    const milk = (await all(
-      `SELECT * FROM products WHERE milk_on_label = 1 AND (id IN (${marks}) OR barcode IN (${marks}))`,
-      ...twins.map((p) => p.id), ...twins.map((p) => p.barcode!),
-    )).map(toProduct);
+    const bundled = [...new Set(products.flatMap((p) => (p.milkOnLabel === true ? [] : linkedTo(p).filter((b) => b.barcode !== null))))];
+    const rows: Product[] = [];
+    for (let i = 0; i < bundled.length; i += TWIN_CHUNK) {
+      const part = bundled.slice(i, i + TWIN_CHUNK);
+      const marks = part.map(() => '?').join(', ');
+      rows.push(...(await all(
+        `SELECT * FROM products WHERE id IN (${marks}) OR barcode IN (${marks})`,
+        ...part.map((p) => p.id), ...part.map((p) => p.barcode!),
+      )).map(toProduct));
+    }
     return products.map((p) => {
-      const bundled = bundledOf(p);
-      const found = bundled && p.milkOnLabel !== true ? milk.find((row) => bundledOf(row) === bundled) : undefined;
-      return found ? { ...p, milkOnLabel: true, verifiedOn: found.verifiedOn } : p;
+      if (p.milkOnLabel === true) return p;
+      const others = rows.filter((row) => row.id !== p.id && isTwin(row, p));
+      const milk = others.find((row) => row.milkOnLabel === true);
+      if (milk) return { ...p, milkOnLabel: true, verifiedOn: milk.verifiedOn };
+      return p.milkOnLabel === false && others.some(isDairyBlocked) ? { ...p, verifiedOn: null } : p;
     });
   };
-  /** 두 행이 함께 나온 상품은 바코드가 있는 행만 남긴다. 서로 다른 바코드를 가진 행은 다른 포장일 수 있어 둘 다 남긴다. */
-  const withoutTwins = (products: Product[]) =>
-    products.filter((p) => p.barcode !== null || !products.some((other) => other !== p && other.barcode !== null && bundledOf(p) !== undefined && bundledOf(other) === bundledOf(p)));
   /** 상품을 돌려주는 조회는 모두 이 함수를 거쳐야 한다. */
   const finish = async (rows: Row[]): Promise<Product[]> => {
     const products = await withReports(rows.map(toProduct));

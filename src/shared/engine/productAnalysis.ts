@@ -36,6 +36,10 @@ export function tryAnalyzeProduct(p: Product, profile: SkinProfile): SkinLoadRes
   }
 }
 
+/** 가장 엄격한 설정에서 차단되는지(우유 있음 검수 포함). 같은 상품의 두 정보 중 엄격한 쪽을 고를 때 쓴다. 판정 근거가 없으면 false. */
+export const isDairyBlocked = (p: Product): boolean =>
+  tryAnalyzeProduct(p, { ...DEFAULT_PROFILE, strictDairyFree: true, strictCrossContamination: true })?.grade === 'DAIRY_BLOCKED';
+
 /**
  * 같은 상품의 두 정보 중 하나를 고른다. 날짜가 새로운 쪽, 같은 날이면 유제품이 있는 쪽이 이긴다.
  * 진 쪽에 '우유 있음' 검수가 있으면 이어받는다. 시드 날짜만 올려도 사람이 확인한 우유 정보가 사라지지 않게 하기 위해서다.

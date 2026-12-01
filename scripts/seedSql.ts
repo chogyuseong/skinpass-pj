@@ -48,6 +48,17 @@ export function mergeDuplicate(id: string, barcode: string, rekey = false): stri
   return statements.join('\n');
 }
 
+/**
+ * 우유 있음이 붙은 바코드를 덮지 않게 한다. mergeDuplicate 뒤, INSERT 앞에 붙여 쓴다.
+ *
+ * INSERT는 같은 ID의 행을 고치면서 바코드도 바꾼다. 그 행의 '우유 있음'은 원래 바코드의 포장지를 본 것이라,
+ * 바코드가 바뀌면 원래 바코드를 비췄을 때 우유 있음을 찾지 못한다. 그래서 일부러 NOT NULL 오류를 내어 멈춘다(대처는 docs/operations.md).
+ * 날짜에서 져서 INSERT가 아무것도 바꾸지 않을 때는 멈추지 않는다. 같은 날짜는 '우유 있음' 검수가 덮을 수 있어 함께 멈춘다.
+ * 고칠 때 확인할 테스트: tests/foodsafety.test.ts의 "우유 있음이 붙은 바코드를 덮지 않고 멈춘다".
+ */
+export const guardMilkBarcode = (id: string, barcode: string | null, date: string): string =>
+  `UPDATE products SET name = NULL WHERE id = ${literal(id)} AND milk_on_label = 1 AND barcode IS NOT NULL AND barcode IS NOT ${literal(barcode)} AND updated_at <= ${literal(date)};`;
+
 function insert(table: string, rows: readonly object[], keepNewer = false): string {
   return rows
     .map((row) => {
@@ -63,9 +74,9 @@ function insert(table: string, rows: readonly object[], keepNewer = false): stri
         verified_on: `CASE WHEN ${table}.milk_on_label = 1 THEN ${table}.verified_on ELSE excluded.verified_on END`,
       };
       const updates = columns.filter((c) => c !== 'id').map((c) => `${c} = ${keepMilk[c] ?? `excluded.${c}`}`).join(', ');
-      const { id, barcode } = row as { id: string; barcode: string | null };
+      const { id, barcode, updatedAt } = row as { id: string; barcode: string | null; updatedAt: string };
       const merge = barcode ? `${mergeDuplicate(id, barcode, true)}\n` : '';
-      return `${merge}INSERT INTO ${table} (${columns.join(', ')}) VALUES (${values}) ON CONFLICT (id) DO UPDATE SET ${updates} WHERE excluded.updated_at > ${table}.updated_at ON CONFLICT (barcode) DO UPDATE SET ${updates} WHERE excluded.updated_at > ${table}.updated_at;`;
+      return `${merge}${guardMilkBarcode(id, barcode, updatedAt)}\nINSERT INTO ${table} (${columns.join(', ')}) VALUES (${values}) ON CONFLICT (id) DO UPDATE SET ${updates} WHERE excluded.updated_at > ${table}.updated_at ON CONFLICT (barcode) DO UPDATE SET ${updates} WHERE excluded.updated_at > ${table}.updated_at;`;
     })
     .join('\n');
 }

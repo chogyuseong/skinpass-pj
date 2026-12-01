@@ -43,6 +43,16 @@
 
 D1 쪽이 맞다면 `src/shared/data/seedData.ts`의 바코드를 고치고 `npm run seed:generate`로 다시 만듭니다. 그대로 두면 `db/seed.sql`을 적용할 때마다 그 상품에서 멈추고, 그 뒤의 상품과 메뉴가 적용되지 않습니다.
 
+## 시드나 검수 SQL이 NOT NULL 오류로 멈출 때
+
+`NOT NULL constraint failed: products.name`은 일부러 내는 오류입니다. "우유 있음"으로 확인한 행의 **바코드를 다른 값으로 바꾸려 했다**는 뜻입니다. 그대로 두면 원래 바코드를 비췄을 때 우유 있음을 찾지 못합니다.
+
+1. 행을 확인합니다: `SELECT id, barcode, milk_on_label, verified_on, updated_at FROM products WHERE milk_on_label = 1`
+2. 시드(`src/shared/data/seedData.ts`)나 검수한 바코드와 다른 행을 찾고, 포장지로 어느 바코드가 맞는지 확인합니다.
+3. D1 쪽이 맞으면 시드의 바코드를 고치고 `npm run seed:generate`로 다시 만듭니다.
+4. 둘 다 실제로 있는 바코드라면 백업한 뒤 그 행의 ID를 `b-<그 행의 바코드>`로 바꿉니다. 우유 있음이 그 바코드에 그대로 남고, SQL은 시드 ID의 행을 새로 만듭니다.
+5. D1의 바코드가 틀렸다면 백업한 뒤 그 행의 바코드를 고칩니다. `milk_on_label`은 지우지 않습니다.
+
 ## 검수 SQL을 적용한 뒤 확인하기
 
 `npm run data:apply`는 파일 두 개와 실행할 명령 두 줄을 출력합니다. 이름의 번호가 실행 순서입니다.

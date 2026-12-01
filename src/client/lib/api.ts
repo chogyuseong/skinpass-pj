@@ -7,7 +7,7 @@
 
 import { FRANCHISE_MENUS, PRODUCTS } from '../../shared/data/seedData.ts';
 import { normalizeBarcode } from '../../shared/engine/barcode.ts';
-import { newerProduct } from '../../shared/engine/productAnalysis.ts';
+import { isDairyBlocked, newerProduct } from '../../shared/engine/productAnalysis.ts';
 import { matchProducts } from '../../shared/engine/search.ts';
 import { z } from 'zod';
 import { extractedFoodSchema, menuSchema, productSchema, type DairyStatus, type ExtractedFoodPayload, type FranchiseMenu, type Product, type SkinProfile } from '../../shared/types/domain.ts';
@@ -45,9 +45,22 @@ export const reconcile = (p: Product): Product => newerProduct(p, PRODUCTS.find(
 
 const hitSchema = z.object({ product: productSchema, alternatives: z.array(z.unknown()) });
 
-/** 목록에서 형식이 맞는 상품만 남긴다. 한 행이 잘못됐다고 나머지(특히 '우유 있음' 검수)를 버리지 않는다. */
-const validProducts = (rows: readonly unknown[]): Product[] =>
-  rows.flatMap((row) => { const parsed = productSchema.safeParse(row); return parsed.success ? [reconcile(parsed.data)] : []; });
+/**
+ * 목록에서 형식이 맞는 상품만 남긴다. 한 행이 잘못됐다고 나머지(특히 '우유 있음' 검수)를 버리지 않는다.
+ * 서버의 두 행이 reconcile을 거쳐 같은 상품이 되면 한 번만 남긴다. 우유 있음, 그다음 유제품이 확인된 쪽을 남긴다(독립 리뷰 14-8).
+ */
+const validProducts = (rows: readonly unknown[]): Product[] => {
+  const strictness = (p: Product) => (p.milkOnLabel === true ? 2 : isDairyBlocked(p) ? 1 : 0);
+  const byId = new Map<string, Product>();
+  for (const row of rows) {
+    const parsed = productSchema.safeParse(row);
+    if (!parsed.success) continue;
+    const product = reconcile(parsed.data);
+    const kept = byId.get(product.id);
+    if (!kept || strictness(product) > strictness(kept)) byId.set(product.id, product);
+  }
+  return [...byId.values()];
+};
 
 async function requestHit(path: string): Promise<ProductHit> {
   const parsed = hitSchema.safeParse(await request<unknown>(path, { cache: 'no-store' }));

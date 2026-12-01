@@ -9,7 +9,7 @@ import { isEan } from '../../src/shared/engine/barcode.ts';
 import { analyzeProduct } from '../../src/shared/engine/productAnalysis.ts';
 import { analyzeFoodSkinLoad, splitIngredients } from '../../src/shared/engine/skinLoadEngine.ts';
 import { DEFAULT_PROFILE, type Product } from '../../src/shared/types/domain.ts';
-import { literal, mergeDuplicate } from '../seedSql.ts';
+import { guardMilkBarcode, literal, mergeDuplicate } from '../seedSql.ts';
 
 const grams = z.number().finite().nonnegative().nullable();
 
@@ -152,7 +152,7 @@ export function buildUpdateSql(items: readonly ReviewItem[], existing: readonly 
       warnings.push(`${item.barcode} ${item.name}: 등록된 정보의 날짜(${old.updatedAt})와 같거나 더 오래된 검수라 반영되지 않을 수 있습니다. 적용한 뒤 값을 확인하고, 그대로라면 다른 날 다시 확인하세요.`);
     }
     // 내장 상품이면 그 ID가 기준이므로 D1의 행도 그 ID로 맞춘다. 시드에 없는 상품의 임시 ID(b-바코드)로는 기존 행의 ID를 바꾸지 않는다.
-    const upsert = `${mergeDuplicate(String(row.id), item.barcode, old !== undefined)}\nINSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates} ${guard} ON CONFLICT (barcode) DO UPDATE SET ${updates} ${guard};`;
+    const upsert = `${mergeDuplicate(String(row.id), item.barcode, old !== undefined)}\n${guardMilkBarcode(String(row.id), item.barcode, item.reviewedOn!)}\nINSERT INTO products (${keys.join(', ')}) VALUES (${keys.map((k) => literal(row[k])).join(', ')}) ON CONFLICT (id) DO UPDATE SET ${updates} ${guard} ON CONFLICT (barcode) DO UPDATE SET ${updates} ${guard};`;
     // '우유 있음' 검수는 적용한 뒤에 실제로 남았는지 확인한다(아래 checkSql). 날짜 비교에서 지면 INSERT가 오류 없이 아무 일도 하지 않는다.
     if (item.milkOnLabel) checks.push(item.barcode);
     return row.milk_on_label === null ? `${upsert}\n${retract(item.barcode)}` : upsert;

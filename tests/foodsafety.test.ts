@@ -299,6 +299,26 @@ describe('두 번 확인', () => {
       const { sql } = buildUpdateSql([item({ barcode: TREVI, ...milk, labelIngredients: '정제수, 이산화탄소, 레몬향', reviewedOn: '2026-12-20' })], PRODUCTS, '2026-12-31');
       expect(() => d.exec(sql)).toThrow(/UNIQUE/);
     });
+    // 우유 있음은 그 바코드의 포장지를 보고 확인한 것이다. 행의 바코드를 바꾸면 그 바코드를 비췄을 때 우유 있음을 찾지 못한다(독립 리뷰 14-5).
+    test.each([
+      ['시드: 바코드가 다른 경우', idRow('2026-01-01', 1, '8801000000005'), '8801000000005', buildSeedSql],
+      ['시드: 시드에 바코드가 없는 경우', idRow('2026-01-01', 1, '8801000000005').replace('p-trevi', 'p-almond-breeze'), '8801000000005', buildSeedSql],
+      ['시드: 다른 내장 상품의 바코드인 경우', idRow('2026-01-01', 1, TREVI).replace('p-trevi', 'p-maeil-soy'), TREVI, buildSeedSql],
+      ['검수: 우유 있음', idRow('2026-01-01', 1, '8801000000005'), '8801000000005', () => buildUpdateSql([item({ barcode: TREVI, ...milk })], PRODUCTS, '2026-12-31').sql],
+      ['검수: 유제품이 빠졌다고 확인', idRow('2026-01-01', 1, '8801000000005'), '8801000000005', () => buildUpdateSql([item({ barcode: TREVI, confirmDairyRemoved: true })], PRODUCTS, '2026-12-31').sql],
+    ])('우유 있음이 붙은 바코드를 덮지 않고 멈춘다. %s', (_, existing, code, build) => {
+      const d = start();
+      d.exec(existing);
+      expect(build()).not.toBe('');
+      expect(() => d.exec(build())).toThrow(/NOT NULL/);
+      expect(d.prepare(`SELECT milk_on_label m FROM products WHERE barcode = '${code}'`).get()).toEqual({ m: 1 });
+    });
+    it('날짜에서 져서 덮지 않을 때는 멈추지 않는다', () => {
+      const d = start();
+      d.exec(idRow('2027-06-01', 1, '8801000000005'));
+      expect(() => d.exec(buildSeedSql())).not.toThrow();
+      expect(d.prepare("SELECT milk_on_label m FROM products WHERE barcode = '8801000000005'").get()).toEqual({ m: 1 });
+    });
     it('우유 있음 검수가 어느 행에도 반영되지 않으면 조용히 넘어가지 않고 멈춘다(독립 리뷰 10-2)', () => {
       // 시드 ID의 행이 다른 바코드로 더 새로운 날짜에 있고, 이 바코드의 행은 없는 경우. INSERT는 날짜에서 져서 아무 일도 하지 않는다.
       const d = start();

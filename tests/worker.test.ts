@@ -2,8 +2,12 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { D1Database } from '@cloudflare/workers-types';
 import { afterEach, describe, expect, it, test, vi } from 'vitest';
+import { reconcile, searchProducts } from '../src/client/lib/api.ts';
 import { PRODUCTS } from '../src/shared/data/seedData.ts';
-import { DEFAULT_PROFILE } from '../src/shared/types/domain.ts';
+import { dairyVerdict, todayInKorea } from '../src/shared/engine/dairyVerdict.ts';
+import { analyzeProduct, cleanOnly, isDairyBlocked } from '../src/shared/engine/productAnalysis.ts';
+import { matchProductsByInitials } from '../src/shared/engine/search.ts';
+import { DEFAULT_PROFILE, productSchema, type Product } from '../src/shared/types/domain.ts';
 import app, { type Env } from '../src/worker/index.ts';
 
 const sql = (name: string) => readFileSync(new URL(`../db/${name}.sql`, import.meta.url), 'utf8');
@@ -299,5 +303,111 @@ describe('같은 상품이 D1에서 두 행으로 나뉜 경우', () => {
     const env = { DB: fakeD1(sql('schema'), sql('seed'), "UPDATE products SET milk_on_label = 1, verified_on = '2026-11-30' WHERE id = 'p-maeil-soy'") };
     expect((await (await get('/api/products/id/p-trevi', env)).json() as { product: Found }).product.milkOnLabel).toBeNull();
     expect((await (await get('/api/products/id/p-almond', env)).json() as { product: Found }).product.milkOnLabel).toBeNull();
+  });
+});
+
+// 열네 번째 독립 리뷰. 조회 결과를 앱이 받는 것과 같은 길(reconcile, dairyVerdict)로 확인한다.
+describe('나뉜 행: ID와 바코드가 서로 다른 상품을 가리키거나 검수 값이 섞인 경우(독립 리뷰 14)', () => {
+  const CODE = '8801056055202'; // 트레비(p-trevi)
+  const SOY = '8801121768440'; // 매일두유(p-maeil-soy)
+  const OTHER = '8801000000005'; // 내장 상품이 아닌 바코드
+  const today = todayInKorea();
+  const strict = { ...DEFAULT_PROFILE, strictDairyFree: true };
+  const row = (id: string, barcode: string | null, milk: number | null, o: { name?: string; allergy?: string; on?: string; updated?: string } = {}) =>
+    `INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, allergy_statement, source_note, milk_on_label, verified_on, updated_at) VALUES ('${id}', ${barcode ? `'${barcode}'` : 'NULL'}, '${o.name ?? '트레비 레몬'}', '롯데', 'beverage', '정제수', '${o.allergy ?? ''}', '', ${milk ?? 'NULL'}, ${milk === null ? 'NULL' : `'${o.on ?? today}'`}, '${o.updated ?? today}');`;
+  const make = (...rows: string[]): Env => ({ DB: fakeD1(sql('schema'), sql('seed'), "DELETE FROM products WHERE id IN ('p-trevi', 'p-maeil-soy', 'p-almond-breeze', 'p-almond');", ...rows) });
+  const read = async (path: string, env: Env) => {
+    const res = await get(path, env);
+    return { status: res.status, body: await res.json() as { product: Product; products: Product[]; alternatives: Product[] } };
+  };
+  const scan = async (env: Env) => reconcile((await read(`/api/products/barcode/${CODE}`, env)).body.product);
+  const search = async (q: string, env: Env) => (await read(`/api/products/search?q=${encodeURIComponent(q)}`, env)).body.products;
+  const status = (p: Product) => dairyVerdict(analyzeProduct(p, strict), p, { profile: strict, byBarcode: p.barcode === CODE }).status;
+
+  it('시드 ID의 행이 다른 내장 상품의 바코드를 가져도 우유 있음을 놓치지 않는다', async () =>
+    expect(status(await scan(make(row('p-trevi', SOY, 1), row(`b-${CODE}`, CODE, 0))))).toBe('present'));
+  it('바코드의 행이 바코드 없는 내장 상품의 ID를 가져도 우유 있음을 놓치지 않는다', async () =>
+    expect(status(await scan(make(row('p-trevi', null, 1), row('p-almond-breeze', CODE, 0))))).toBe('present'));
+  it('그런 상품을 대체품으로 추천하지 않는다', async () => {
+    const env = make(row('p-trevi', SOY, 0), row(`b-${CODE}`, CODE, 1), "UPDATE products SET clean_alternative_ids = '[\"p-trevi\"]' WHERE id = 'p-maxim-mocha'");
+    const { alternatives } = (await read('/api/products/id/p-maxim-mocha', env)).body;
+    expect(alternatives).toHaveLength(1);
+    expect(cleanOnly(alternatives.map(reconcile), strict)).toEqual([]);
+  });
+  it('두 행의 어떤 조합에서도 우유 있음이 남는다(전수 확인)', async () => {
+    const missed: string[] = [];
+    let count = 0;
+    for (const a of ['p-trevi', 'p-maeil-soy', 'p-almond-breeze', 'b-x']) for (const b of ['p-trevi', 'p-maeil-soy', 'p-almond-breeze', 'b-x'])
+      for (const x of [null, CODE, SOY, OTHER]) for (const y of [null, CODE, SOY, OTHER]) for (const milk of [null, 0]) {
+        // 두 행 모두 트레비를 가리키는 조합만 본다.
+        if (a === b || (x !== null && x === y) || !(a === 'p-trevi' || x === CODE) || !(b === 'p-trevi' || y === CODE)) continue;
+        const env = make(row(a, x, 1), row(b, y, milk));
+        for (const path of [`/api/products/barcode/${CODE}`, '/api/products/id/p-trevi', '/api/products/search?q=trevi']) {
+          const { status: code, body } = await read(path, env);
+          const list = code === 200 ? (body.products ?? [body.product]) : [];
+          count += 1;
+          if (!list.some((p) => p.milkOnLabel === true)) missed.push(`${a} ${x} | ${b} ${y} ${milk} ${path}`);
+        }
+      }
+    expect(count).toBeGreaterThan(30);
+    expect(missed).toEqual([]);
+  });
+  it('검색에서 유제품이 적힌 행을 숨기지 않는다', async () => {
+    const found = await search('트레비', make(row('p-trevi', null, null, { allergy: '우유 함유' }), row(`b-${CODE}`, CODE, null)));
+    expect(found.map(reconcile).some(isDairyBlocked)).toBe(true);
+  });
+  it('다른 행에 유제품이 적혀 있으면 우유 없음 검수를 인정하지 않는다', async () =>
+    expect(status(await scan(make(row('p-trevi', null, null, { allergy: '우유 함유' }), row(`b-${CODE}`, CODE, 0))))).toBe('unverified'));
+  it('다른 행에 유제품이 없으면 우유 없음 검수를 그대로 둔다', async () =>
+    expect(status(await scan(make(row('p-trevi', null, null), row(`b-${CODE}`, CODE, 0))))).toBe('absent'));
+  it('옮겨 온 우유 있음의 날짜도 함께 옮긴다', async () =>
+    expect((await scan(make(row('p-trevi', null, 1, { on: '2026-11-20' }), row(`b-${CODE}`, CODE, null)))).verifiedOn).toBe('2026-11-20'));
+  test.each([['옮겨 온 행', null], ['그 행 자신', CODE]])('검수 날짜의 형식이 틀려도 앱이 응답을 버리지 않는다: %s', async (_, barcode) => {
+    const rows = [row('p-trevi', barcode, 1, { on: '2026.12.01' }), ...(barcode ? [] : [row(`b-${CODE}`, CODE, null)])];
+    const { product } = (await read(`/api/products/barcode/${CODE}`, make(...rows))).body;
+    expect(productSchema.safeParse(product).success).toBe(true);
+    expect(product).toMatchObject({ milkOnLabel: true, verifiedOn: null });
+  });
+  it('이름과 별칭으로 함께 찾은 같은 상품은 한 번만 나온다', async () =>
+    expect((await search('trevi', make(row('p-trevi', null, null), row(`b-${CODE}`, CODE, 1, { name: 'Trevi Lemon' })))).map((p) => p.id)).toEqual([`b-${CODE}`]));
+  it('ID와 바코드 양쪽으로 찾은 행은 한 번만 나온다', async () => {
+    const env = make(row('p-almond-breeze', CODE, null, { name: '아몬드브리즈' }), row('p-maeil-soy', SOY, null));
+    for (const q of ['ㅂㄹ', 'ㅅㅇ']) {
+      const ids = (await search(q, env)).map((p) => p.id);
+      expect(new Set(ids).size).toBe(ids.length);
+    }
+  });
+  it('이름과 별칭 양쪽에 걸린 같은 행은 한 번만 나온다', async () =>
+    expect((await search('trevi', make(row('p-trevi', CODE, null, { name: 'Trevi Lemon' })))).map((p) => p.id)).toEqual(['p-trevi']));
+  it('이름으로 찾은 행이 별칭으로 찾은 행보다 앞에 나온다', async () => {
+    const ids = (await search('almond', make(row('p-almond', null, null, { name: '로스티드' }), row('b-y', OTHER, null, { name: 'Almond Bar' })))).map((p) => p.id);
+    expect(ids).toEqual(['b-y', 'p-almond']);
+  });
+  it('여러 상품 중 일부만 다른 ID로 저장돼 있어도 모두 찾는다', async () => {
+    // 'ㅁㅇ'은 매일두유에, 'ㄹㅁ'은 트레비 레몬에 걸린다. 둘 다 걸리는 초성을 골라 한쪽만 b-바코드로 저장한다.
+    const both = [...'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ'].flatMap((x, _, all) => all.map((y) => x + y)).find((q) => {
+      const ids = matchProductsByInitials(PRODUCTS, q).map((p) => p.id);
+      return ids.length > 1 && ids.includes('p-trevi');
+    })!;
+    expect(both).toBeDefined();
+    const found = await search(both, make(row(`b-${CODE}`, CODE, 1, { name: 'x' })));
+    expect(found.find((p) => p.barcode === CODE)?.milkOnLabel).toBe(true);
+    expect(found.length).toBeGreaterThan(1);
+  });
+  it('시드에 없는 상품은 서로 무관하므로 바코드가 없어도 검색에서 숨기지 않는다', async () =>
+    expect((await search('트레비', make(row('x-1', null, null), row('x-2', OTHER, null)))).map((p) => p.id).sort()).toEqual(['x-1', 'x-2']));
+  it('바코드 없는 행이 하나뿐이면 검색에서 숨기지 않는다', async () =>
+    expect((await search('트레비', make(row('p-trevi', null, null)))).map((p) => p.id)).toEqual(['p-trevi']));
+  it('바코드로 찾은 행이 다른 내장 상품이면 그 상품으로 바꿔 보여 주지 않는다', async () =>
+    expect((await read('/api/products/id/p-trevi', make(row('p-almond', CODE, null, { name: '로스티드 아몬드' })))).status).toBe(404));
+  it('그 행에 우유 있음이 있으면 내용은 내장 상품 그대로 두고 우유 있음만 전한다', async () => {
+    const { product } = (await read('/api/products/id/p-trevi', make(row('p-almond', CODE, 1, { name: '로스티드 아몬드' })))).body;
+    expect(product).toMatchObject({ id: 'p-trevi', name: '트레비 레몬', milkOnLabel: true, verifiedOn: today });
+  });
+  it.each([[1, 0], [0, 1]])('앱의 검색 결과에서 같은 상품으로 합쳐진 행은 한 번만, 우유 있음 쪽으로 나온다(%i, %i)', async (a, b) => {
+    const same = { ...PRODUCTS.find((p) => p.id === 'p-trevi')!, updatedAt: today };
+    const rows = [{ ...same, milkOnLabel: a === 1 ? true : null, verifiedOn: null }, { ...same, milkOnLabel: b === 1 ? true : null, verifiedOn: null }];
+    vi.stubGlobal('fetch', async () => Response.json({ products: rows }));
+    expect((await searchProducts('트레비')).products.map((p) => [p.id, p.milkOnLabel])).toEqual([['p-trevi', true]]);
   });
 });
