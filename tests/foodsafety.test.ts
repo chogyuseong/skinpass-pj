@@ -342,11 +342,50 @@ describe('두 번 확인', () => {
       expect(d.prepare("SELECT milk_on_label m FROM products WHERE barcode = '8801000000005'").get()).toEqual({ m: 1 });
     });
     // 시드가 ID를 맞추면 서버는 더 이상 그 행이 다른 상품에 걸쳐 있다는 것을 알 수 없다(독립 리뷰 16-2).
-    test.each([[0, null, null], [1, 1, '2026-12-05'], [null, null, null]])('다른 내장 상품의 ID를 가진 행의 ID를 시드가 바꿀 때 우유 없음 검수만 비운다: %j', (milkValue, m, v) => {
+    test.each([[0, null, null], [null, null, null]])('다른 내장 상품의 ID를 가진 행의 ID를 시드가 바꿀 때 우유 없음 검수만 비운다: %j', (milkValue, m, v) => {
       const d = start();
       d.exec(idRow('2026-12-05', milkValue, TREVI).replace('p-trevi', 'p-almond'));
       d.exec(buildSeedSql());
       expect(trevi(d)).toEqual([{ id: 'p-trevi', m, v }]);
+    });
+    // 그 행의 우유 있음은 서버가 두 내장 상품 모두에 전한다. ID를 바꾸면 원래 ID의 상품이 우유 있음을 잃는다(독립 리뷰 17-2).
+    test.each(['2026-12-05', '2026-01-02'])('다른 내장 상품의 ID를 가진 우유 있음 행은 ID를 바꾸지 않고 멈춘다(17-2): %s', (date) => {
+      const d = start();
+      d.exec(idRow(date, 1, TREVI).replace('p-trevi', 'p-almond'));
+      expect(() => d.exec(buildSeedSql())).toThrow(/NOT NULL/);
+      expect(d.prepare(`SELECT id, milk_on_label m FROM products WHERE barcode = '${TREVI}'`).all()).toEqual([{ id: 'p-almond', m: 1 }]);
+    });
+    // docs/operations.md "UNIQUE 오류로 멈출 때"의 "둘 다 실제로 있는 바코드인 경우"를 그대로 실행한다(독립 리뷰 17-1).
+    it('17-1: ID를 b-바코드로 바꿀 때 우유 없음 검수를 비우면 다른 상품의 포장지일 수 있는 검수가 이어지지 않는다', () => {
+      const d = start();
+      const soy = PRODUCTS.find((p) => p.id === 'p-maeil-soy')!.barcode!;
+      d.exec(idRow('2026-12-02', 0, TREVI).replace('p-trevi', 'p-maeil-soy'));
+      d.exec(idRow('2026-01-02', null, soy).replace('p-trevi', `b-${soy}`));
+      expect(() => d.exec(buildSeedSql())).toThrow(/UNIQUE/);
+      d.exec(`UPDATE products SET id = 'b-${TREVI}', milk_on_label = CASE WHEN milk_on_label = 1 THEN 1 END, verified_on = CASE WHEN milk_on_label = 1 THEN verified_on END WHERE id = 'p-maeil-soy'`);
+      d.exec(buildSeedSql());
+      expect(trevi(d)).toEqual([{ id: 'p-trevi', m: null, v: null }]);
+    });
+    // docs/operations.md "다른 내장 상품의 ID를 가진 행인 경우"의 문장을 그대로 실행한다. 문서를 고치면 여기도 고친다.
+    it.each([
+      ['B의 포장지를 본 것', [`UPDATE products SET id = 'p-trevi' WHERE id = 'p-almond'`], { almond: null, trevi: 1 }],
+      ['어느 쪽인지 모르는 경우', [`UPDATE products SET id = 'p-trevi' WHERE id = 'p-almond'`, `INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, source_note, milk_on_label, verified_on, updated_at) SELECT 'p-almond', NULL, name, brand, category, raw_ingredients, source_note, 1, verified_on, '2000-01-01' FROM products WHERE id = 'p-trevi'`], { almond: 1, trevi: 1 }],
+    ] as const)('17-2의 복구 절차대로 하면 시드가 적용되고 우유 있음이 남는다: %s', (_, fix, want) => {
+      const d = start();
+      d.exec(idRow('2026-01-02', 1, TREVI).replace('p-trevi', 'p-almond'));
+      for (const sql of fix) d.exec(sql);
+      d.exec(buildSeedSql());
+      const milkOf = (id: string) => d.prepare('SELECT milk_on_label m FROM products WHERE id = ?').get(id)?.m;
+      expect({ almond: milkOf('p-almond'), trevi: milkOf('p-trevi') }).toEqual(want);
+      expect(d.prepare(`SELECT id FROM products WHERE barcode = '${TREVI}'`).get()).toEqual({ id: 'p-trevi' });
+      expect(d.prepare("SELECT name FROM products WHERE id = 'p-almond'").get()?.name).toBe(PRODUCTS.find((p) => p.id === 'p-almond')!.name);
+    });
+    it('검수가 ID를 맞출 때도 다른 내장 상품의 우유 있음 행은 ID를 바꾸지 않고 멈춘다(17-2)', () => {
+      const d = start();
+      d.exec(idRow('2026-01-02', 1, TREVI).replace('p-trevi', 'p-almond'));
+      const { sql } = buildUpdateSql([item({ barcode: TREVI, ...milk })], PRODUCTS, '2026-12-31');
+      expect(() => d.exec(sql)).toThrow(/NOT NULL/);
+      expect(d.prepare('SELECT id, milk_on_label m FROM products').all()).toEqual([{ id: 'p-almond', m: 1 }]);
     });
     it('검수가 ID를 맞출 때도 다른 내장 상품의 우유 없음 검수를 잇지 않는다(16-2)', () => {
       const d = start();

@@ -26,6 +26,7 @@ const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}
  *    남은 행이 다른 ID면 그 조회가 404가 되어 '우유 있음'이 화면에 전달되지 않는다.
  *    남은 행이 다른 내장 상품의 ID를 갖고 있었다면 '우유 없음' 검수를 비운다. 어느 상품의 포장지를 본 것인지 알 수 없는데,
  *    ID를 맞추고 나면 서버(twins.ts의 isCrossed)가 그 사실을 알아낼 수 없어 "우유 표시 없음"이 나온다(독립 리뷰 16-2).
+ *    그 행이 '우유 있음'이면 ID를 바꾸지 않고 NOT NULL 오류로 멈춘다. 바꾸면 원래 ID의 상품이 우유 있음을 잃는다(독립 리뷰 17-2).
  *    검수 도구가 시드에 없는 상품에 임시로 붙인 ID(b-바코드)는 권위가 없으므로 rekey를 false로 둔다.
  *
  * 이 ID의 행이 '다른 바코드'를 갖고 있고 이 바코드의 행도 따로 있으면 손대지 않고 멈춘다. 그 행의 검수는 그 바코드의
@@ -49,7 +50,10 @@ export function mergeDuplicate(id: string, barcode: string, rekey = false): stri
     `UPDATE products SET verified_on = CASE WHEN milk_on_label = 1 THEN nullif(max(coalesce(verified_on, ''), coalesce(${from('verified_on')}, '')), '') ELSE ${from('verified_on')} END, updated_at = max(updated_at, ${from('updated_at')}), milk_on_label = 1 WHERE ${other} AND EXISTS (SELECT 1 FROM products WHERE id = ${i} AND barcode IS NULL AND milk_on_label = 1);`,
     `DELETE FROM products WHERE id = ${i} AND barcode IS NULL AND EXISTS (SELECT 1 FROM products WHERE ${other});`,
   ];
-  if (rekey) statements.push(`UPDATE products SET id = ${i}, milk_on_label = ${unlessForeign('milk_on_label')}, verified_on = ${unlessForeign('verified_on')} WHERE ${other} AND NOT EXISTS (SELECT 1 FROM products WHERE id = ${i});`);
+  // 다른 내장 상품의 ID를 가진 행이 '우유 있음'이면 ID를 바꾸지 않고 일부러 NOT NULL 오류로 멈춘다. 서버는 그 우유 있음을
+  // 두 내장 상품 모두에 전하는데(twins.ts), ID를 바꾸면 원래 ID의 상품이 그것을 잃는다(독립 리뷰 17-2). 대처는 docs/operations.md.
+  if (rekey) statements.push(`UPDATE products SET name = NULL WHERE ${other} AND milk_on_label = 1 AND id IN (${foreign}) AND NOT EXISTS (SELECT 1 FROM products WHERE id = ${i});`);
+  if (rekey) statements.push(`UPDATE products SET id = ${i},milk_on_label = ${unlessForeign('milk_on_label')}, verified_on = ${unlessForeign('verified_on')} WHERE ${other} AND NOT EXISTS (SELECT 1 FROM products WHERE id = ${i});`);
   return statements.join('\n');
 }
 
