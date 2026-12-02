@@ -53,7 +53,7 @@
 1. 행을 확인합니다: `SELECT id, barcode, milk_on_label, verified_on, updated_at FROM products WHERE milk_on_label = 1`
 2. 시드(`src/shared/data/seedData.ts`)나 검수한 바코드와 다른 행을 찾고, 포장지로 어느 바코드가 맞는지 확인합니다.
 3. D1 쪽이 맞으면 시드의 바코드를 고치고 `npm run seed:generate`로 다시 만듭니다. 시드에 바코드가 없는 상품이면 D1의 바코드를 시드에 적습니다. 검수 SQL이 멈췄던 것이면 **예전 파일을 다시 적용하지 말고** `npm run data:apply`로 다시 만듭니다(예전 파일에는 바꾸기 전의 ID가 적혀 있어 또 멈춥니다).
-4. 둘 다 실제로 있는 바코드라면 백업한 뒤 그 행의 ID를 `b-<그 행의 바코드>`로 바꿉니다. 우유 있음이 그 바코드에 그대로 남고, SQL은 시드 ID의 행을 새로 만듭니다. 시드에 바코드가 없는 상품에는 쓰지 않습니다(새 시드 ID 행이 우유 있음을 잇지 못합니다). 3을 따릅니다.
+4. 둘 다 실제로 있는 바코드라면 백업한 뒤 그 행의 ID를 `b-<그 행의 바코드>`로 바꿉니다. 우유 있음이 그 바코드에 그대로 남고, SQL은 시드 ID의 행을 새로 만듭니다. 시드에 바코드가 없는 상품에는 쓰지 않습니다(새 시드 ID 행이 우유 있음을 잇지 못합니다). 3을 따릅니다. **그 행의 ID가 시드의 한 상품 것이고 바코드는 시드의 다른 상품 것이면 이 단계를 쓰지 말고 아래 "다른 내장 상품의 ID를 가진 행인 경우"를 따릅니다.** ID를 `b-바코드`로 바꾸면 원래 ID의 상품이 우유 있음을 잃습니다(독립 리뷰 18-3).
 5. D1의 바코드가 틀렸다면 백업한 뒤 그 행의 바코드를 고칩니다. `milk_on_label`은 지우지 않습니다. `data/review/pending.json`에 틀린 바코드의 항목이 남아 있으면 다음 `data:apply`에서 다시 멈추므로 그 항목의 바코드도 고칩니다.
 
 해결하기 전에도 앱에서는 원래 바코드와 시드의 바코드 모두 "유제품 차단"으로 나옵니다.
@@ -62,9 +62,15 @@
 
 1의 결과에서 **ID는 시드의 한 상품(A)의 것인데 바코드는 시드의 다른 상품(B)의 것인** 우유 있음 행이 있으면, SQL이 그 행의 ID를 B로 바꾸려다 멈춘 것입니다. 서버는 이 우유 있음을 A와 B 모두에 전하고 있는데, ID를 B로 바꾸면 A가 우유 있음을 잃기 때문입니다(독립 리뷰 17-2). 백업한 뒤 포장지로 확인해 맞는 경우를 따릅니다.
 
+먼저 **B의 ID로 바코드가 빈 행**이 따로 있는지 봅니다: `SELECT id, barcode, milk_on_label, verified_on, updated_at FROM products WHERE id = '<B의 ID>'`. 있으면 아래 두 문장을 한 파일로 실행해 그 행을 A의 행에 합칩니다. 그대로 두면 아래 복구문이 ID 중복으로 실패합니다(독립 리뷰 18-2). 그 행의 우유 있음 검수일과 더 새로운 날짜를 A의 행으로 옮깁니다(A의 행은 이미 우유 있음입니다).
+
+    UPDATE products SET verified_on = max(coalesce(verified_on, ''), coalesce((SELECT verified_on FROM products WHERE id = '<B의 ID>' AND barcode IS NULL AND milk_on_label = 1), '')), updated_at = max(updated_at, coalesce((SELECT updated_at FROM products WHERE id = '<B의 ID>' AND barcode IS NULL), '')) WHERE id = '<A의 ID>';
+    DELETE FROM products WHERE id = '<B의 ID>' AND barcode IS NULL;
+
+
 - **B의 포장지를 본 것(바코드가 맞음)**: `UPDATE products SET id = '<B의 ID>' WHERE id = '<A의 ID>'`. A는 시드가 새로 만듭니다.
 - **A의 포장지를 본 것(바코드가 틀림)**: 위의 5와 같이 그 행의 바코드를 A의 실제 바코드로 고칩니다(시드에 A의 바코드가 없으면 `NULL`).
-- **어느 쪽인지 모르는 경우**: 두 상품 모두에 우유 있음을 남깁니다. 아래 두 문장을 한 파일로 실행합니다. 새 A 행의 날짜를 `2000-01-01`로 두어 시드가 A의 이름과 원재료를 채우게 합니다(우유 있음과 `verified_on`은 시드가 지우지 못합니다).
+- **어느 쪽인지 모르는 경우**: 두 상품 모두에 우유 있음을 남깁니다. 아래 두 문장을 한 파일로 실행합니다. 새 A 행의 날짜를 `2000-01-01`로 두어 시드가 A의 이름과 원재료를 채우게 합니다(우유 있음과 `verified_on`은 시드가 지우지 못하고, 날짜는 시드가 `verified_on`보다 낮지 않게 올립니다. 독립 리뷰 18-1). 시드를 적용하기 전에는 A의 날짜가 낮은 상태이므로 **검수 SQL보다 시드를 먼저** 적용합니다.
 
       UPDATE products SET id = '<B의 ID>' WHERE id = '<A의 ID>';
       INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, source_note, milk_on_label, verified_on, updated_at) SELECT '<A의 ID>', NULL, name, brand, category, raw_ingredients, source_note, 1, verified_on, '2000-01-01' FROM products WHERE id = '<B의 ID>';

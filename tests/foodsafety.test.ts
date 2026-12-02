@@ -387,6 +387,45 @@ describe('두 번 확인', () => {
       expect(() => d.exec(sql)).toThrow(/NOT NULL/);
       expect(d.prepare('SELECT id, milk_on_label m FROM products').all()).toEqual([{ id: 'p-almond', m: 1 }]);
     });
+    // "어느 쪽인지 모르는 경우"의 새 A 행은 날짜가 2000-01-01이라, 시드가 날짜를 시드 날짜로만 올리면 우유 있음 검수일보다
+    // 오래된 날짜가 남는다. 그러면 그보다 오래된 "유제품이 빠졌다" 검수가 우유 있음을 덮는다(독립 리뷰 18-1).
+    it('18-1: 모를 때의 복구 뒤 시드가 우유 있음 행의 날짜를 검수일보다 낮게 두지 않는다', () => {
+      const d = start();
+      const soy = PRODUCTS.find((p) => p.id === 'p-maeil-soy')!.barcode!;
+      d.exec(idRow('2026-12-05', 1, TREVI).replace('p-trevi', 'p-maeil-soy'));
+      expect(() => d.exec(buildSeedSql())).toThrow(/NOT NULL/);
+      d.exec(`UPDATE products SET id = 'p-trevi' WHERE id = 'p-maeil-soy'`);
+      d.exec(`INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, source_note, milk_on_label, verified_on, updated_at) SELECT 'p-maeil-soy', NULL, name, brand, category, raw_ingredients, source_note, 1, verified_on, '2000-01-01' FROM products WHERE id = 'p-trevi'`);
+      d.exec(buildSeedSql());
+      expect(d.prepare("SELECT barcode b, milk_on_label m, updated_at >= verified_on ok FROM products WHERE id = 'p-maeil-soy'").get()).toEqual({ b: soy, m: 1, ok: 1 });
+      apply(d, item({ barcode: soy, reviewedOn: '2026-12-04', firstCheck: { on: '2026-12-03', ...entry }, confirmDairyRemoved: true }));
+      expect(d.prepare("SELECT milk_on_label m, verified_on v FROM products WHERE id = 'p-maeil-soy'").get()).toEqual({ m: 1, v: '2026-12-05' });
+    });
+    // B의 ID 행(바코드 없음)의 우유 있음을 시드가 옮겨 넣은 행은 원래 A의 우유 있음이 아니다. 멈출 이유가 없다(독립 리뷰 18-2).
+    test.each([0, null])('18-2: B의 ID 행에서 옮겨 온 우유 있음 때문에는 멈추지 않는다: %s', (milkValue) => {
+      const d = start();
+      d.exec(idRow('2026-12-05', 1));
+      d.exec(idRow('2026-12-05', milkValue, TREVI).replace("'p-trevi'", "'p-almond'"));
+      expect(() => d.exec(buildSeedSql())).not.toThrow();
+      expect(trevi(d)).toEqual([{ id: 'p-trevi', m: 1, v: '2026-12-05' }]);
+    });
+    // B의 ID 행이 바코드 없이 따로 남아 있으면 17-2의 복구문이 ID 중복으로 실패했다. 문서의 앞 단계를 먼저 실행한다(독립 리뷰 18-2).
+    it.each([
+      ['B의 포장지를 본 것', [`UPDATE products SET id = 'p-trevi' WHERE id = 'p-almond'`], { almond: null, trevi: 1 }],
+      ['어느 쪽인지 모르는 경우', [`UPDATE products SET id = 'p-trevi' WHERE id = 'p-almond'`, `INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, source_note, milk_on_label, verified_on, updated_at) SELECT 'p-almond', NULL, name, brand, category, raw_ingredients, source_note, 1, verified_on, '2000-01-01' FROM products WHERE id = 'p-trevi'`], { almond: 1, trevi: 1 }],
+    ] as const)('18-2: B의 ID 행이 따로 있어도 문서대로 복구된다: %s', (_, fix, want) => {
+      const d = start();
+      d.exec(idRow('2026-12-07', 1));
+      d.exec(idRow('2026-12-05', 1, TREVI).replace("'p-trevi'", "'p-almond'"));
+      expect(() => d.exec(buildSeedSql())).toThrow(/NOT NULL/);
+      d.exec(`UPDATE products SET verified_on = max(coalesce(verified_on, ''), coalesce((SELECT verified_on FROM products WHERE id = 'p-trevi' AND barcode IS NULL AND milk_on_label = 1), '')), updated_at = max(updated_at, coalesce((SELECT updated_at FROM products WHERE id = 'p-trevi' AND barcode IS NULL), '')) WHERE id = 'p-almond'`);
+      d.exec(`DELETE FROM products WHERE id = 'p-trevi' AND barcode IS NULL`);
+      for (const sql of fix) d.exec(sql);
+      d.exec(buildSeedSql());
+      const milkOf = (id: string) => d.prepare('SELECT milk_on_label m FROM products WHERE id = ?').get(id)?.m;
+      expect({ almond: milkOf('p-almond'), trevi: milkOf('p-trevi') }).toEqual(want);
+      expect(trevi(d)).toEqual([{ id: 'p-trevi', m: 1, v: '2026-12-07' }]);
+    });
     it('검수가 ID를 맞출 때도 다른 내장 상품의 우유 없음 검수를 잇지 않는다(16-2)', () => {
       const d = start();
       d.exec(idRow('2026-12-20', 0, TREVI).replace('p-trevi', 'p-almond'));

@@ -26,7 +26,8 @@ const snake = (key: string) => key.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}
  *    남은 행이 다른 ID면 그 조회가 404가 되어 '우유 있음'이 화면에 전달되지 않는다.
  *    남은 행이 다른 내장 상품의 ID를 갖고 있었다면 '우유 없음' 검수를 비운다. 어느 상품의 포장지를 본 것인지 알 수 없는데,
  *    ID를 맞추고 나면 서버(twins.ts의 isCrossed)가 그 사실을 알아낼 수 없어 "우유 표시 없음"이 나온다(독립 리뷰 16-2).
- *    그 행이 '우유 있음'이면 ID를 바꾸지 않고 NOT NULL 오류로 멈춘다. 바꾸면 원래 ID의 상품이 우유 있음을 잃는다(독립 리뷰 17-2).
+ *    그 행이 원래 '우유 있음'이면 ID를 바꾸지 않고 NOT NULL 오류로 멈춘다. 바꾸면 원래 ID의 상품이 우유 있음을 잃는다(독립 리뷰 17-2).
+ *    1에서 옮겨 온 우유 있음은 원래 이 ID의 것이므로 멈추지 않는다(독립 리뷰 18-2).
  *    검수 도구가 시드에 없는 상품에 임시로 붙인 ID(b-바코드)는 권위가 없으므로 rekey를 false로 둔다.
  *
  * 이 ID의 행이 '다른 바코드'를 갖고 있고 이 바코드의 행도 따로 있으면 손대지 않고 멈춘다. 그 행의 검수는 그 바코드의
@@ -45,15 +46,19 @@ export function mergeDuplicate(id: string, barcode: string, rekey = false): stri
   // 남은 행의 ID가 다른 내장 상품의 것이면 '우유 있음'만 남기고 '우유 없음' 검수는 비운다.
   const foreign = PRODUCTS.filter((p) => p.id !== id).map((p) => literal(p.id)).join(', ');
   const unlessForeign = (column: string) => `CASE WHEN milk_on_label = 1 OR id NOT IN (${foreign}) THEN ${column} END`;
+  // 다른 내장 상품의 ID를 가진 행이 '우유 있음'이면 ID를 바꾸지 않고 일부러 NOT NULL 오류로 멈춘다. 서버는 그 우유 있음을
+  // 두 내장 상품 모두에 전하는데(twins.ts), ID를 바꾸면 원래 ID의 상품이 그것을 잃는다(독립 리뷰 17-2). 대처는 docs/operations.md.
+  // 우유 있음을 옮기는 문장보다 앞에 둔다. 뒤에 두면 이 ID의 바코드 없는 행에서 옮겨 온 우유 있음까지 A의 것으로 보고
+  // 필요 없이 파일 전체를 멈춘다(독립 리뷰 18-2). ID가 바뀌는 조건은 "바코드가 있는 이 ID의 행이 없음"과 같다:
+  // 바코드가 없는 이 ID의 행은 아래 DELETE가 지우고, 다른 바코드를 가진 행이면 conflict가 먼저 멈춘다.
+  const guard = rekey ? [`UPDATE products SET name = NULL WHERE ${other} AND milk_on_label = 1 AND id IN (${foreign}) AND NOT EXISTS (SELECT 1 FROM products WHERE id = ${i} AND barcode IS NOT NULL);`] : [];
   const statements = [
     conflict,
+    ...guard,
     `UPDATE products SET verified_on = CASE WHEN milk_on_label = 1 THEN nullif(max(coalesce(verified_on, ''), coalesce(${from('verified_on')}, '')), '') ELSE ${from('verified_on')} END, updated_at = max(updated_at, ${from('updated_at')}), milk_on_label = 1 WHERE ${other} AND EXISTS (SELECT 1 FROM products WHERE id = ${i} AND barcode IS NULL AND milk_on_label = 1);`,
     `DELETE FROM products WHERE id = ${i} AND barcode IS NULL AND EXISTS (SELECT 1 FROM products WHERE ${other});`,
   ];
-  // 다른 내장 상품의 ID를 가진 행이 '우유 있음'이면 ID를 바꾸지 않고 일부러 NOT NULL 오류로 멈춘다. 서버는 그 우유 있음을
-  // 두 내장 상품 모두에 전하는데(twins.ts), ID를 바꾸면 원래 ID의 상품이 그것을 잃는다(독립 리뷰 17-2). 대처는 docs/operations.md.
-  if (rekey) statements.push(`UPDATE products SET name = NULL WHERE ${other} AND milk_on_label = 1 AND id IN (${foreign}) AND NOT EXISTS (SELECT 1 FROM products WHERE id = ${i});`);
-  if (rekey) statements.push(`UPDATE products SET id = ${i},milk_on_label = ${unlessForeign('milk_on_label')}, verified_on = ${unlessForeign('verified_on')} WHERE ${other} AND NOT EXISTS (SELECT 1 FROM products WHERE id = ${i});`);
+  if (rekey) statements.push(`UPDATE products SET id = ${i}, milk_on_label = ${unlessForeign('milk_on_label')}, verified_on = ${unlessForeign('verified_on')} WHERE ${other} AND NOT EXISTS (SELECT 1 FROM products WHERE id = ${i});`);
   return statements.join('\n');
 }
 
@@ -83,6 +88,9 @@ function insert(table: string, rows: readonly object[], keepNewer = false): stri
       const keepMilk: Record<string, string> = {
         milk_on_label: `CASE WHEN ${table}.milk_on_label = 1 THEN 1 ELSE excluded.milk_on_label END`,
         verified_on: `CASE WHEN ${table}.milk_on_label = 1 THEN ${table}.verified_on ELSE excluded.verified_on END`,
+        // 남기는 우유 있음 행의 날짜는 그 검수일보다 낮추지 않는다. 낮으면 그보다 오래된 "유제품이 빠졌다" 검수가
+        // 날짜 비교를 통과해 우유 있음을 덮는다(독립 리뷰 18-1, 복구 절차가 2000-01-01로 만든 행에서 생김).
+        updated_at: `CASE WHEN ${table}.milk_on_label = 1 THEN max(excluded.updated_at, coalesce(${table}.verified_on, '')) ELSE excluded.updated_at END`,
       };
       const updates = columns.filter((c) => c !== 'id').map((c) => `${c} = ${keepMilk[c] ?? `excluded.${c}`}`).join(', ');
       const { id, barcode, updatedAt } = row as { id: string; barcode: string | null; updatedAt: string };
