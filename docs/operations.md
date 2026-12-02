@@ -62,9 +62,9 @@
 
 1의 결과에서 **ID는 시드의 한 상품(A)의 것인데 바코드는 시드의 다른 상품(B)의 것인** 우유 있음 행이 있으면, SQL이 그 행의 ID를 B로 바꾸려다 멈춘 것입니다. 서버는 이 우유 있음을 A와 B 모두에 전하고 있는데, ID를 B로 바꾸면 A가 우유 있음을 잃기 때문입니다(독립 리뷰 17-2). 백업한 뒤 포장지로 확인해 맞는 경우를 따릅니다.
 
-먼저 **B의 ID로 바코드가 빈 행**이 따로 있는지 봅니다: `SELECT id, barcode, milk_on_label, verified_on, updated_at FROM products WHERE id = '<B의 ID>'`. 있으면 아래 두 문장을 한 파일로 실행해 그 행을 A의 행에 합칩니다. 그대로 두면 아래 복구문이 ID 중복으로 실패합니다(독립 리뷰 18-2). 그 행의 우유 있음 검수일과 더 새로운 날짜를 A의 행으로 옮깁니다(A의 행은 이미 우유 있음입니다).
+**"B의 포장지"나 "어느 쪽인지 모르는 경우"를 따를 때만**, 먼저 **B의 ID로 바코드가 빈 행**이 따로 있는지 봅니다: `SELECT id, barcode, milk_on_label, verified_on, updated_at FROM products WHERE id = '<B의 ID>'`. 있으면 아래 두 문장을 한 파일로 실행해 그 행을 A의 행에 합칩니다. 그대로 두면 두 경우의 복구문이 ID 중복으로 실패합니다(독립 리뷰 18-2). 그 행의 우유 있음 검수일과 더 새로운 날짜를 A의 행으로 옮깁니다(A의 행은 이미 우유 있음입니다). **"A의 포장지"를 따를 때는 이 단계를 하지 않습니다.** 그 행은 B 자신의 우유 있음이라, 지우면 B가 "유제품 차단"에서 "확인되지 않음"으로 약해집니다(독립 리뷰 19-1).
 
-    UPDATE products SET verified_on = max(coalesce(verified_on, ''), coalesce((SELECT verified_on FROM products WHERE id = '<B의 ID>' AND barcode IS NULL AND milk_on_label = 1), '')), updated_at = max(updated_at, coalesce((SELECT updated_at FROM products WHERE id = '<B의 ID>' AND barcode IS NULL), '')) WHERE id = '<A의 ID>';
+    UPDATE products SET verified_on = nullif(max(coalesce(verified_on, ''), coalesce((SELECT verified_on FROM products WHERE id = '<B의 ID>' AND barcode IS NULL AND milk_on_label = 1), '')), ''), updated_at = max(updated_at, coalesce((SELECT updated_at FROM products WHERE id = '<B의 ID>' AND barcode IS NULL), '')) WHERE id = '<A의 ID>';
     DELETE FROM products WHERE id = '<B의 ID>' AND barcode IS NULL;
 
 

@@ -90,7 +90,9 @@ function insert(table: string, rows: readonly object[], keepNewer = false): stri
         verified_on: `CASE WHEN ${table}.milk_on_label = 1 THEN ${table}.verified_on ELSE excluded.verified_on END`,
         // 남기는 우유 있음 행의 날짜는 그 검수일보다 낮추지 않는다. 낮으면 그보다 오래된 "유제품이 빠졌다" 검수가
         // 날짜 비교를 통과해 우유 있음을 덮는다(독립 리뷰 18-1, 복구 절차가 2000-01-01로 만든 행에서 생김).
-        updated_at: `CASE WHEN ${table}.milk_on_label = 1 THEN max(excluded.updated_at, coalesce(${table}.verified_on, '')) ELSE excluded.updated_at END`,
+        // 형식이 틀리거나 미래인 검수일은 쓰지 않는다. 문자열 비교에서 어떤 날짜보다도 커져, 그 뒤로 시드와 검수가 이 행을
+        // 고치지 못하는데 알려 주는 것이 없다(독립 리뷰 19-3). 그런 검수일은 scripts/ops-report.sh가 같은 조건으로 알린다.
+        updated_at: `CASE WHEN ${table}.milk_on_label = 1 AND ${table}.verified_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' AND ${table}.verified_on <= date('now', '+1 day') THEN max(excluded.updated_at, ${table}.verified_on) ELSE excluded.updated_at END`,
       };
       const updates = columns.filter((c) => c !== 'id').map((c) => `${c} = ${keepMilk[c] ?? `excluded.${c}`}`).join(', ');
       const { id, barcode, updatedAt } = row as { id: string; barcode: string | null; updatedAt: string };
