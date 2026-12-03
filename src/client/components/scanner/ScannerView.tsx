@@ -18,6 +18,7 @@ import { features } from '../../features.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import type { Inspection } from '../result/ResultDrawer.tsx';
+import { CheckinReminder } from '../log/CheckinReminder.tsx';
 import { UnknownProductSheet } from './UnknownProductSheet.tsx';
 import { useCamera } from './useCamera.ts';
 
@@ -148,6 +149,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
     <div className="flex h-full min-h-[440px] flex-col">
       <h2 className="sr-only">바코드 스캔</h2>
       <LoadStrip />
+      <CheckinReminder />
       <section aria-label="카메라" className={`relative flex min-h-[220px] flex-1 items-center justify-center overflow-hidden ${live ? 'bg-ink text-white' : 'bg-canvas text-ink'} border-y border-hairline`}>
         <video ref={videoRef} muted playsInline autoPlay className={`absolute inset-0 size-full object-cover ${live ? '' : 'hidden'}`} aria-label="카메라 화면" />
         <div className="relative flex h-[46%] min-h-44 w-[78%] items-center justify-center">

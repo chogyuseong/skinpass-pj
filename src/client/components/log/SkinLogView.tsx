@@ -1,14 +1,18 @@
 /**
  * 피부 로그: 오늘 부하, 아침 체크인, 트리거 리포트, 식단 기록.
+ *
+ * 지난 기록 고치기(고객 불편 분석 4번): 체크인은 최근 7일 중 날을 골라 넣고, 식단 기록은 시각을 눌러 바꾼다.
+ * 기간과 검증은 store의 BACKFILL_DAYS, setLogTime, checkIn이 정한다. 확인할 테스트: tests/logging.test.tsx
  */
 
-import { Trash2 } from 'lucide-react';
+import { ChevronDown, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { MIN_CHECKINS, analyzeCorrelation } from '../../../shared/engine/correlationEngine.ts';
 import type { ConsumptionLog, SkinStatus } from '../../../shared/types/domain.ts';
 import { STATUS_LABEL, dayKey, dayLabel, timeLabel } from '../../lib/format.ts';
 import { buildPreview } from '../../lib/previewData.ts';
-import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { backfillDays, useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { Sheet } from '../ui/Sheet.tsx';
 import { LoadStrip } from '../scanner/ScannerView.tsx';
 import { TriggerChart } from './TriggerChart.tsx';
 
@@ -55,12 +59,54 @@ function Report() {
   );
 }
 
+// datetime-local 입력의 값(기기 시간대, 분 단위)
+const localInput = (d: Date) => `${dayKey(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+/** 먹은 시각을 바꾸는 창. 받을 수 없는 시각이면 창을 닫지 않고 이유를 알린다. */
+function LogTimeSheet({ log, onClose }: { log: ConsumptionLog; onClose: () => void }) {
+  const setLogTime = useSkinPassStore((s) => s.setLogTime);
+  const [value, setValue] = useState(() => localInput(new Date(log.consumedAt)));
+  const [error, setError] = useState(false);
+  const now = new Date();
+  const oldest = new Date(now);
+  oldest.setDate(now.getDate() - 6);
+  oldest.setHours(0, 0, 0, 0);
+  function save() {
+    // datetime-local 값은 시간대가 없어 기기 시간대로 읽힌다.
+    const at = new Date(value);
+    if (setLogTime(log.id, at.toISOString())) onClose();
+    else setError(true);
+  }
+  return (
+    <Sheet label="먹은 시각 바꾸기" onClose={onClose}>
+      <div className="p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
+        <div className="flex items-start justify-between gap-4">
+          <h2 className="text-lg font-semibold">{log.name}</h2>
+          <button type="button" onClick={onClose} aria-label="닫기" className="-mr-3 -mt-2 grid size-11 shrink-0 place-items-center"><X size={20} strokeWidth={1.5} /></button>
+        </div>
+        <label className="mt-3 block text-sm font-semibold" htmlFor="log-time">먹은 시각</label>
+        <input id="log-time" type="datetime-local" value={value} min={localInput(oldest)} max={localInput(now)} onChange={(e) => { setValue(e.target.value); setError(false); }}
+          className="mt-1 h-12 w-full border border-hairline px-3" />
+        <p className="mt-1 text-sm text-ink-secondary">최근 7일 안의 지난 시각으로 바꿀 수 있습니다. 피부 트리거 분석은 먹은 시각을 기준으로 합니다.</p>
+        {error && <p role="alert" className="mt-2 text-sm text-high">최근 7일 안의 지난 시각을 골라 주세요.</p>}
+        <button type="button" onClick={save} className="mt-4 h-12 w-full bg-ink font-semibold text-white">저장</button>
+      </div>
+    </Sheet>
+  );
+}
+
 export function SkinLogView() {
   const logs = useSkinPassStore((s) => s.logs);
   const checkins = useSkinPassStore((s) => s.checkins);
   const checkIn = useSkinPassStore((s) => s.checkIn);
   const removeLog = useSkinPassStore((s) => s.removeLog);
-  const today = checkins.find((c) => dayKey(c.checkedAt) === dayKey(new Date()))?.status;
+  const days = backfillDays();
+  const [day, setDay] = useState(days[0]!);
+  const checked = new Map(checkins.map((c) => [dayKey(c.checkedAt), c.status]));
+  const status = checked.get(day);
+  const isToday = day === days[0];
+  const label = dayLabel(day);
+  const [editing, setEditing] = useState<ConsumptionLog | null>(null);
   const groups = useMemo(() => {
     const map = new Map<string, ConsumptionLog[]>();
     for (const log of [...logs].sort((a, b) => b.consumedAt.localeCompare(a.consumedAt))) {
@@ -73,14 +119,24 @@ export function SkinLogView() {
     <div className="divide-y divide-hairline">
       <LoadStrip />
       <section className="px-4 py-5" aria-labelledby="checkin-title">
-        <h2 id="checkin-title" className="font-semibold">오늘 아침 피부는 어떤가요</h2>
-        <div className="mt-3 grid grid-cols-4 border border-hairline" role="group" aria-labelledby="checkin-title">
-          {STATUSES.map((s) => (
-            <button key={s} type="button" aria-pressed={today === s} onClick={() => checkIn(s)}
-              className={`min-h-12 border-r border-hairline px-1 text-sm last:border-r-0 ${today === s ? 'bg-ink font-semibold text-white' : ''}`}>{STATUS_LABEL[s]}</button>
+        <h2 id="checkin-title" className="font-semibold">{isToday ? '오늘 아침 피부는 어떤가요' : `${label} 아침 피부는 어땠나요`}</h2>
+        {/* 빠뜨린 날을 채울 수 있게 최근 7일 중 날을 고른다. 체크인한 날은 이름 아래에 표시한다. */}
+        <div className="-mx-4 mt-3 flex overflow-x-auto px-4" role="group" aria-label="체크인할 날">
+          {days.map((key) => (
+            <button key={key} type="button" aria-pressed={day === key} onClick={() => setDay(key)}
+              className={`flex min-h-12 shrink-0 flex-col items-center justify-center border-b-2 px-3 text-sm ${day === key ? 'border-ink font-semibold' : 'border-transparent text-ink-secondary'}`}>
+              {dayLabel(key)}
+              {checked.has(key) && <span className="text-xs text-ink-muted"><span className="sr-only"> </span>체크인함</span>}
+            </button>
           ))}
         </div>
-        {today && <p className="mt-2 text-sm text-ink-muted" role="status">오늘 체크인을 저장했습니다. 다시 누르면 바꿀 수 있습니다.</p>}
+        <div className="mt-3 grid grid-cols-4 border border-hairline" role="group" aria-labelledby="checkin-title">
+          {STATUSES.map((s) => (
+            <button key={s} type="button" aria-pressed={status === s} onClick={() => checkIn(s, isToday ? undefined : day)}
+              className={`min-h-12 border-r border-hairline px-1 text-sm last:border-r-0 ${status === s ? 'bg-ink font-semibold text-white' : ''}`}>{STATUS_LABEL[s]}</button>
+          ))}
+        </div>
+        {status && <p className="mt-2 text-sm text-ink-muted" role="status">{label} 체크인을 저장했습니다. 다시 누르면 바꿀 수 있습니다.</p>}
       </section>
       <Report />
       <section className="py-5" aria-labelledby="log-title">
@@ -92,7 +148,13 @@ export function SkinLogView() {
             <ul className="divide-y divide-hairline border-y border-hairline">
               {items.map((log) => (
                 <li key={log.id} className="flex min-h-14 items-center gap-3 pl-4">
-                  <span className="min-w-0 flex-1"><span className="block">{log.name}</span><span className="text-sm text-ink-muted">{timeLabel(log.consumedAt)}</span></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block">{log.name}</span>
+                    {/* 시각을 눌러 먹은 시각을 바꾼다. 나중에 기록한 식사도 실제 시각으로 분석하기 위해서다. */}
+                    <button type="button" onClick={() => setEditing(log)} aria-label={`${log.name} 먹은 시각 바꾸기`} className="inline-flex min-h-11 items-center gap-1 text-sm text-ink-muted underline underline-offset-4">
+                      {timeLabel(log.consumedAt)}<ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
+                    </button>
+                  </span>
                   <span className="font-semibold">{log.totalScore}</span>
                   <button type="button" onClick={() => removeLog(log.id)} aria-label={`${log.name} 기록 삭제`} className="grid size-11 place-items-center text-ink-muted"><Trash2 size={20} strokeWidth={1.5} /></button>
                 </li>
@@ -101,6 +163,7 @@ export function SkinLogView() {
           </div>
         ))}
       </section>
+      {editing && <LogTimeSheet log={editing} onClose={() => setEditing(null)} />}
     </div>
   );
 }

@@ -33,6 +33,9 @@ interface State {
   tab: TabKey;
   focusMenuId: string | null;
   toast: Toast | null;
+  /** 스캔 화면의 아침 체크인 안내를 닫았는지. 저장하지 않아 앱을 다시 열면 다시 보인다. */
+  checkinReminderHidden: boolean;
+  hideCheckinReminder(): void;
   /** 차단처럼 놓치면 안 되는 알림. 일반 알림에 밀려나지 않으며 직접 닫을 때까지 남는다. */
   notice: string | null;
   setTab(tab: TabKey, focusMenuId?: string | null): void;
@@ -42,7 +45,10 @@ interface State {
   addLog(entry: { name: string; axes: AxisScores; totalScore: number }): string;
   updateLog(id: string, patch: { axes: AxisScores; totalScore: number }): void;
   removeLog(id: string): void;
-  checkIn(status: SkinStatus): void;
+  /** 먹은 시각을 바꾼다. 최근 7일 안의 지난 시각만 받는다. 받았으면 true. */
+  setLogTime(id: string, iso: string): boolean;
+  /** day(YYYY-MM-DD)를 주면 그날 아침 9시로 지난 체크인을 남긴다. 오늘을 포함한 최근 7일만 받는다. */
+  checkIn(status: SkinStatus, day?: string): void;
   addRecent(productId: string): void;
   showToast(message: string, undo?: () => void, important?: boolean): void;
   dismissToast(): void;
@@ -100,6 +106,14 @@ export function readOnboarded(saved: unknown): boolean {
   if (typeof saved !== 'object' || saved === null) return false;
   const value = (saved as { onboarded?: unknown }).onboarded;
   return typeof value === 'boolean' ? value : true;
+}
+
+/** 지난 기록을 고치거나 넣을 수 있는 기간(오늘 포함 일수). 72시간 분석에 쓰려고 넉넉히 잡았다. */
+export const BACKFILL_DAYS = 7;
+
+/** 오늘(0)부터 BACKFILL_DAYS-1일 전까지의 날짜 키. 체크인 날짜 고르기에 쓴다. */
+export function backfillDays(now = new Date()): string[] {
+  return Array.from({ length: BACKFILL_DAYS }, (_, i) => { const d = new Date(now); d.setDate(d.getDate() - i); return dayKey(d); });
 }
 
 const EMPTY = { profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [] };
@@ -198,6 +212,8 @@ export const useSkinPassStore = create<State>()(
       focusMenuId: null,
       toast: null,
       notice: null,
+      checkinReminderHidden: false,
+      hideCheckinReminder: () => set({ checkinReminderHidden: true }),
       setTab: (tab, focusMenuId = null) => set({ tab, focusMenuId }),
       // ── 동작 ── 저장할 값을 바꾸는 동작은 반드시 pullOtherTab()으로 시작한다.
       updateProfile: (patch) => { pullOtherTab(); set((s) => ({ profile: { ...s.profile, ...patch } })); },
@@ -225,12 +241,30 @@ export const useSkinPassStore = create<State>()(
           set((s) => ({ logs: [...s.logs, removed].sort((a, b) => a.consumedAt.localeCompare(b.consumedAt)) }));
         });
       },
-      // 하루에 하나만 남긴다. 같은 날 다시 누르면 바뀐다.
-      checkIn: (status) => {
-        pullOtherTab();
+      setLogTime: (id, iso) => {
+        const at = Date.parse(iso);
         const now = new Date();
-        const entry: SkinCheckin = { id: newId(), checkedAt: now.toISOString(), status };
-        set((s) => ({ checkins: [...s.checkins.filter((c) => dayKey(c.checkedAt) !== dayKey(now)), entry] }));
+        // 1분은 기기와 입력의 시각 차이를 봐준다. 7일 전 0시보다 이르면 받지 않는다.
+        const oldest = new Date(now);
+        oldest.setDate(now.getDate() - (BACKFILL_DAYS - 1));
+        oldest.setHours(0, 0, 0, 0);
+        if (Number.isNaN(at) || at > now.getTime() + 60_000 || at < oldest.getTime()) return false;
+        pullOtherTab();
+        if (!get().logs.some((l) => l.id === id)) return false;
+        set((s) => ({ logs: s.logs.map((l) => (l.id === id ? { ...l, consumedAt: new Date(at).toISOString() } : l)) }));
+        return true;
+      },
+      // 하루에 하나만 남긴다. 같은 날 다시 누르면 바뀐다.
+      // 지난 날은 그날 아침 9시로 남긴다. 72시간 분석(correlationEngine.ts)이 체크인 시각을 기준으로 앞의 식단을 보기 때문이다.
+      checkIn: (status, day) => {
+        const now = new Date();
+        const today = dayKey(now);
+        if (day !== undefined && !backfillDays(now).includes(day)) return;
+        pullOtherTab();
+        const [y, m, d] = (day ?? today).split('-').map(Number);
+        const at = day === undefined || day === today ? now : new Date(y!, m! - 1, d!, 9);
+        const entry: SkinCheckin = { id: newId(), checkedAt: at.toISOString(), status };
+        set((s) => ({ checkins: [...s.checkins.filter((c) => dayKey(c.checkedAt) !== dayKey(at)), entry].sort((a, b) => a.checkedAt.localeCompare(b.checkedAt)) }));
       },
       addRecent: (id) => { pullOtherTab(); set((s) => ({ recentProductIds: [id, ...s.recentProductIds.filter((r) => r !== id)].slice(0, 8) })); },
       showToast: (message, undo, important = false) => set(important ? { notice: message } : { toast: { id: counter++, message, ...(undo ? { undo } : {}) } }),
@@ -246,7 +280,7 @@ export const useSkinPassStore = create<State>()(
       resetAll: () => {
         lastOwn = null;
         try { localStorage.removeItem(DAMAGED_KEY); } catch { /* 저장소를 쓸 수 없으면 지울 것도 없다 */ }
-        set({ ...EMPTY, onboarded: false, toast: null, notice: null });
+        set({ ...EMPTY, onboarded: false, checkinReminderHidden: false, toast: null, notice: null });
       },
     }),
     {
