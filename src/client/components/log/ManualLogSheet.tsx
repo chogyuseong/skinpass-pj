@@ -1,0 +1,57 @@
+/**
+ * 등록되지 않은 음식을 직접 기록하는 창. 이름과 들어 있던 것을 고르면 어림 점수로 기록한다(lib/manualLog.ts).
+ * 먹은 시각은 지금으로 남기고, 바꾸려면 기록 목록에서 시각을 누른다. 확인할 테스트: tests/manualLog.test.tsx
+ */
+
+import { X } from 'lucide-react';
+import { useState } from 'react';
+import type { AxisKey } from '../../../shared/types/domain.ts';
+import { MANUAL_CHOICES, estimateManual } from '../../lib/manualLog.ts';
+import { scalePortion, type Portion } from '../../lib/portion.ts';
+import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { PortionPicker } from '../ui/PortionPicker.tsx';
+import { Sheet } from '../ui/Sheet.tsx';
+
+export function ManualLogSheet({ onClose }: { onClose: () => void }) {
+  const addLog = useSkinPassStore((s) => s.addLog);
+  const [name, setName] = useState('');
+  const [selected, setSelected] = useState<AxisKey[]>([]);
+  const [portion, setPortion] = useState<Portion>(1);
+  const [missing, setMissing] = useState(false);
+  const eaten = scalePortion(estimateManual(selected), portion);
+  const toggle = (axis: AxisKey) => setSelected((s) => (s.includes(axis) ? s.filter((a) => a !== axis) : [...s, axis]));
+  function save() {
+    const trimmed = name.trim();
+    if (!trimmed) return setMissing(true);
+    addLog({ name: `${trimmed} (직접 기록)`, ...eaten, ...(portion === 1 ? {} : { portion }) });
+    onClose();
+  }
+  return (
+    <Sheet label="직접 기록" onClose={onClose}>
+      <div className="space-y-4 p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
+        <div className="flex items-start justify-between gap-4">
+          <h2 className="text-lg font-semibold">직접 기록</h2>
+          <button type="button" onClick={onClose} aria-label="닫기" className="-mr-3 -mt-2 grid size-11 shrink-0 place-items-center"><X size={20} strokeWidth={1.5} /></button>
+        </div>
+        <div>
+          <label htmlFor="manual-name" className="block text-sm font-semibold">음식 이름</label>
+          <input id="manual-name" data-autofocus type="text" maxLength={40} value={name} onChange={(e) => { setName(e.target.value); setMissing(false); }}
+            placeholder="예: 집에서 만든 떡볶이" className="mt-1 h-12 w-full border border-hairline px-3" />
+          {missing && <p role="alert" className="mt-1 text-sm text-high">음식 이름을 적어 주세요.</p>}
+        </div>
+        <fieldset>
+          <legend className="mb-2 text-sm font-semibold">들어 있던 것(여러 개 고를 수 있음)</legend>
+          <div className="grid gap-px border border-hairline bg-hairline">
+            {MANUAL_CHOICES.map(([axis, label]) => (
+              <button key={axis} type="button" aria-pressed={selected.includes(axis)} onClick={() => toggle(axis)}
+                className={`min-h-12 px-3 text-left text-sm ${selected.includes(axis) ? 'bg-ink font-semibold text-white' : 'bg-surface'}`}>{label}</button>
+            ))}
+          </div>
+        </fieldset>
+        <PortionPicker value={portion} onChange={setPortion} />
+        <p className="text-sm text-ink-secondary">원재료를 모르는 음식이라 고른 항목으로 어림잡은 점수입니다.</p>
+        <button type="button" onClick={save} className="h-12 w-full bg-ink font-semibold text-white">기록 (+{eaten.totalScore}pt)</button>
+      </div>
+    </Sheet>
+  );
+}

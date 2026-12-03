@@ -16,6 +16,7 @@ import { backfillDays, useSkinPassStore } from '../../store/useSkinPassStore.ts'
 import { Sheet } from '../ui/Sheet.tsx';
 import { LoadStrip } from '../scanner/ScannerView.tsx';
 import { TriggerChart } from './TriggerChart.tsx';
+import { ManualLogSheet } from './ManualLogSheet.tsx';
 
 const STATUSES = Object.keys(STATUS_LABEL) as SkinStatus[];
 
@@ -108,6 +109,7 @@ export function SkinLogView() {
   const isToday = day === days[0];
   const label = dayLabel(day);
   const [editing, setEditing] = useState<ConsumptionLog | null>(null);
+  const [manual, setManual] = useState(false);
   const groups = useMemo(() => {
     const map = new Map<string, ConsumptionLog[]>();
     for (const log of [...logs].sort((a, b) => b.consumedAt.localeCompare(a.consumedAt))) {
@@ -141,8 +143,12 @@ export function SkinLogView() {
       </section>
       <Report />
       <section className="py-5" aria-labelledby="log-title">
-        <h2 id="log-title" className="px-4 font-semibold">식단 기록</h2>
-        {groups.length === 0 && <p className="px-4 pt-3 text-ink-secondary">아직 기록이 없습니다. 상품을 스캔하거나 메뉴를 골라 첫 식단을 남겨 보세요.</p>}
+        <div className="flex items-center justify-between pl-4 pr-2">
+          <h2 id="log-title" className="font-semibold">식단 기록</h2>
+          {/* 바코드나 메뉴로 찾을 수 없는 음식(집밥 등)도 기록을 이어갈 수 있게 한다. */}
+          <button type="button" onClick={() => setManual(true)} className="min-h-11 px-2 text-sm font-semibold underline underline-offset-4">직접 기록</button>
+        </div>
+        {groups.length === 0 && <p className="px-4 pt-3 text-ink-secondary">아직 기록이 없습니다. 상품을 스캔하거나 메뉴를 골라 첫 식단을 남겨 보세요. 집밥처럼 찾을 수 없는 음식은 "직접 기록"으로 남깁니다.</p>}
         {groups.map(([key, items]) => (
           <div key={key} className="mt-3">
             <h3 className="flex justify-between px-4 py-1 text-sm text-ink-muted"><span>{dayLabel(key)}</span><span>{items.reduce((s, l) => s + l.totalScore, 0)}pt</span></h3>
@@ -164,6 +170,7 @@ export function SkinLogView() {
           </div>
         ))}
       </section>
+      {manual && <ManualLogSheet onClose={() => setManual(false)} />}
       {editing && <LogTimeSheet log={editing} onClose={() => setEditing(null)} />}
     </div>
   );
