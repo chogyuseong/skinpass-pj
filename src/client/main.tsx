@@ -8,6 +8,8 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { ErrorBoundary } from './components/ui/ErrorBoundary.tsx';
 import { reportError } from './lib/errorReport.ts';
+// 설치 이벤트는 앱을 불러올 때 한 번만 오므로, 화면을 그리기 전에 받을 준비를 한다.
+import './lib/install.ts';
 import './index.css';
 
 window.addEventListener('error', (e) => reportError(e.error));

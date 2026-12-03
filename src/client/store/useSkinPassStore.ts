@@ -1,7 +1,8 @@
 /**
  * 앱의 상태와 기기 저장(localStorage). 로그인이 없으므로 사용자의 기록은 여기에만 있다.
  *
- * 저장하는 값은 partialize에 적힌 4개뿐이다. 탭이나 알림은 저장하지 않는다.
+ * 저장하는 값은 partialize에 적힌 5개뿐이다. 탭이나 알림은 저장하지 않는다.
+ * onboarded(시작 안내를 마쳤는지)는 기록이 아니라 기기의 상태라서 내보내기 파일(Saved)에는 넣지 않는다.
  *
  * 저장할 값을 추가하려면
  *   1. State와 EMPTY에 더한다
@@ -27,6 +28,8 @@ interface State {
   logs: ConsumptionLog[];
   checkins: SkinCheckin[];
   recentProductIds: string[];
+  /** 처음 여는 사람에게 묻는 시작 안내를 마쳤는지(components/onboarding/WelcomeSheet.tsx) */
+  onboarded: boolean;
   tab: TabKey;
   focusMenuId: string | null;
   toast: Toast | null;
@@ -34,6 +37,8 @@ interface State {
   notice: string | null;
   setTab(tab: TabKey, focusMenuId?: string | null): void;
   updateProfile(patch: Partial<SkinProfile>): void;
+  /** 시작 안내에서 고른 설정을 저장하고 다시 묻지 않는다. 고르지 않은 값은 그대로 둔다. */
+  finishOnboarding(patch: Partial<SkinProfile>): void;
   addLog(entry: { name: string; axes: AxisScores; totalScore: number }): string;
   updateLog(id: string, patch: { axes: AxisScores; totalScore: number }): void;
   removeLog(id: string): void;
@@ -84,6 +89,17 @@ export function restore(saved: unknown): Pick<State, 'profile' | 'logs' | 'check
     checkins: list(checkinSchema, data.checkins),
     recentProductIds: list(z.string(), data.recentProductIds),
   };
+}
+
+/**
+ * 저장된 값에서 시작 안내를 마쳤는지 읽는다. 저장된 것이 없으면 새로 설치한 기기라 묻는다.
+ * 이 값이 생기기 전의 버전을 쓰던 기기는 이미 설정을 골랐을 수 있으므로 다시 묻지 않는다.
+ * 확인할 테스트: tests/onboarding.test.tsx의 "시작 안내 저장"
+ */
+export function readOnboarded(saved: unknown): boolean {
+  if (typeof saved !== 'object' || saved === null) return false;
+  const value = (saved as { onboarded?: unknown }).onboarded;
+  return typeof value === 'boolean' ? value : true;
 }
 
 const EMPTY = { profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [] };
@@ -164,7 +180,8 @@ function pullOtherTab(): void {
       next.profile.strictDairyFree ||= profile.strictDairyFree;
       next.profile.strictCrossContamination ||= profile.strictCrossContamination;
     }
-    useSkinPassStore.setState(next);
+    // 다른 탭에서 시작 안내를 마쳤으면 이 탭에서도 다시 묻지 않는다.
+    useSkinPassStore.setState(readOnboarded(state) ? { ...next, onboarded: true } : next);
   } catch {
     // 읽을 수 없는 값은 무시하고 현재 상태를 유지한다.
   }
@@ -176,6 +193,7 @@ export const useSkinPassStore = create<State>()(
   persist(
     (set, get) => ({
       ...EMPTY,
+      onboarded: false,
       tab: 'scan',
       focusMenuId: null,
       toast: null,
@@ -183,6 +201,7 @@ export const useSkinPassStore = create<State>()(
       setTab: (tab, focusMenuId = null) => set({ tab, focusMenuId }),
       // ── 동작 ── 저장할 값을 바꾸는 동작은 반드시 pullOtherTab()으로 시작한다.
       updateProfile: (patch) => { pullOtherTab(); set((s) => ({ profile: { ...s.profile, ...patch } })); },
+      finishOnboarding: (patch) => { pullOtherTab(); set((s) => ({ profile: { ...s.profile, ...patch }, onboarded: true })); },
       // 기록하고 되돌리기 알림을 띄운다. 최근 2000개만 남긴다. 반환값은 나중에 점수를 고칠 때 쓴다.
       addLog: (entry) => {
         pullOtherTab();
@@ -222,11 +241,12 @@ export const useSkinPassStore = create<State>()(
         set((s) => merge(s));
       },
       // lastOwn을 비워야 값이 같아도 반드시 저장된다.
+      // 유제품 차단도 처음 값(꺼짐)으로 돌아가므로 시작 안내를 다시 보여 준다.
       // 따로 보관해 둔 손상된 값도 이 기기의 기록이므로 함께 지운다(개인정보 안내의 약속).
       resetAll: () => {
         lastOwn = null;
         try { localStorage.removeItem(DAMAGED_KEY); } catch { /* 저장소를 쓸 수 없으면 지울 것도 없다 */ }
-        set({ ...EMPTY, toast: null, notice: null });
+        set({ ...EMPTY, onboarded: false, toast: null, notice: null });
       },
     }),
     {
@@ -234,8 +254,8 @@ export const useSkinPassStore = create<State>()(
       version: 1,
       storage: createJSONStorage(() => storage),
       // 기기에 저장하는 값. 여기에 없으면 새로고침할 때 사라진다.
-      partialize: ({ profile, logs, checkins, recentProductIds }) => ({ profile, logs, checkins, recentProductIds }),
-      merge: (saved, current) => ({ ...current, ...restore(saved) }),
+      partialize: ({ profile, logs, checkins, recentProductIds, onboarded }) => ({ profile, logs, checkins, recentProductIds, onboarded }),
+      merge: (saved, current) => ({ ...current, ...restore(saved), onboarded: readOnboarded(saved) }),
     },
   ),
 );

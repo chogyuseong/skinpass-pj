@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+// 처음 여는 사람을 위한 시작 안내(components/onboarding/WelcomeSheet.tsx)와 그 저장(store/useSkinPassStore.ts의 onboarded).
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from '../src/client/App.tsx';
+import { ProfileView } from '../src/client/components/profile/ProfileView.tsx';
+import { readOnboarded, useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
+
+const store = () => useSkinPassStore.getState();
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+  HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
+  vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+  localStorage.clear();
+  store().resetAll();
+  store().setTab('scan');
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); Reflect.deleteProperty(navigator, 'mediaDevices'); });
+
+const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })}><App /></QueryClientProvider>);
+const welcome = () => screen.getByRole('dialog', { name: '스킨패스 시작하기' });
+
+describe('시작 안내 저장', () => {
+  it('새로 설치한 기기는 시작 안내가 필요하다', () => expect(readOnboarded(undefined)).toBe(false));
+  it('이전 버전을 쓰던 기기는 다시 묻지 않는다', () => expect(readOnboarded({ profile: { strictDairyFree: true }, logs: [] })).toBe(true));
+  it('저장된 값을 그대로 읽는다', () => {
+    expect(readOnboarded({ onboarded: false, profile: {} })).toBe(false);
+    expect(readOnboarded({ onboarded: true })).toBe(true);
+  });
+  it('마친 것을 기기에 저장한다', () => {
+    store().finishOnboarding({ strictDairyFree: true });
+    expect(JSON.parse(localStorage.getItem('skinpass') ?? '{}').state.onboarded).toBe(true);
+  });
+  it('모든 기록을 지우면 다시 묻는다(차단 설정도 처음으로 돌아가기 때문)', () => {
+    store().finishOnboarding({});
+    store().resetAll();
+    expect(store().onboarded).toBe(false);
+  });
+});
+
+describe('시작 안내 화면', () => {
+  it('처음 열면 시작 안내가 뜨고, 닫기 전에는 카메라를 켜지 않는다', async () => {
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [] }) as unknown as MediaStream);
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+    mount();
+    expect(welcome()).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(getUserMedia).not.toHaveBeenCalled();
+    fireEvent.click(within(welcome()).getByRole('button', { name: '아니요' }));
+    fireEvent.click(within(welcome()).getByRole('button', { name: '시작하기' }));
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+  });
+
+  it('우유를 피한다고 고르면 유제품 완전 차단을 켠다', () => {
+    mount();
+    fireEvent.click(within(welcome()).getByRole('button', { name: '네, 우유를 피해요' }));
+    expect(within(welcome()).getByText(/포장지/)).toBeTruthy();
+    fireEvent.click(within(welcome()).getByRole('button', { name: '지성·여드름' }));
+    fireEvent.click(within(welcome()).getByRole('button', { name: '시작하기' }));
+    expect(store().profile.strictDairyFree).toBe(true);
+    expect(store().profile.skinType).toBe('OILY_ACNE');
+    expect(store().onboarded).toBe(true);
+    expect(screen.queryByRole('dialog', { name: '스킨패스 시작하기' })).toBeNull();
+  });
+
+  it('우유를 피해야 하는지 답하지 않으면 시작하지 않고 묻는다', () => {
+    mount();
+    fireEvent.click(within(welcome()).getByRole('button', { name: '시작하기' }));
+    expect(within(welcome()).getByRole('alert').textContent).toContain('우유를 피해야 하는지');
+    expect(store().onboarded).toBe(false);
+  });
+
+  it('창을 닫으면 설정은 그대로 두고 다시 묻지 않는다', () => {
+    mount();
+    fireEvent(welcome(), new Event('cancel', { cancelable: true }));
+    expect(store().onboarded).toBe(true);
+    expect(store().profile.strictDairyFree).toBe(false);
+  });
+
+  it('피부 타입은 점수에 쓰지 않는다고 알린다', () => {
+    mount();
+    expect(within(welcome()).getByText(/점수에는 쓰지 않습니다/)).toBeTruthy();
+  });
+
+  it('홈 화면에 추가하라고 안내하고, 기록이 이 기기에만 있다는 이유를 말한다', () => {
+    mount();
+    expect(within(welcome()).getByText('홈 화면에 추가해 두세요')).toBeTruthy();
+    expect(within(welcome()).getByText(/이 기기에만 저장/)).toBeTruthy();
+  });
+
+  it('이미 홈 화면 앱으로 열었으면 설치 안내를 하지 않는다', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(display-mode: standalone)', addEventListener() {}, removeEventListener() {} }));
+    mount();
+    expect(within(welcome()).queryByText('홈 화면에 추가해 두세요')).toBeNull();
+  });
+
+  it('마친 뒤에는 다시 열어도 뜨지 않는다', () => {
+    store().finishOnboarding({});
+    mount();
+    expect(screen.queryByRole('dialog', { name: '스킨패스 시작하기' })).toBeNull();
+  });
+});
+
+describe('프로필의 설치 안내', () => {
+  it('홈 화면 앱이 아니면 프로필에도 설치 안내가 있다', () => {
+    render(<ProfileView />);
+    expect(screen.getByText('홈 화면에 추가해 두세요')).toBeTruthy();
+  });
+});

@@ -14,6 +14,7 @@ import { toPayload, tryAnalyzeProduct } from '../shared/engine/productAnalysis.t
 import type { PersonalTrigger } from '../shared/engine/skinLoadEngine.ts';
 import type { Product } from '../shared/types/domain.ts';
 import { AppShell } from './components/layout/AppShell.tsx';
+import { WelcomeSheet } from './components/onboarding/WelcomeSheet.tsx';
 import { DiningExplorer } from './components/dining/DiningExplorer.tsx';
 import { SkinLogView } from './components/log/SkinLogView.tsx';
 import { ProfileView } from './components/profile/ProfileView.tsx';
@@ -27,6 +28,8 @@ export function App() {
   const logs = useSkinPassStore((s) => s.logs);
   const checkins = useSkinPassStore((s) => s.checkins);
   const addRecent = useSkinPassStore((s) => s.addRecent);
+  // 시작 안내를 마치기 전에는 카메라 권한 창이 안내 뒤에서 뜨지 않게 스캔을 멈춘다.
+  const onboarded = useSkinPassStore((s) => s.onboarded);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [searching, setSearching] = useState(false);
   // 검색에 입력한 바코드 숫자. 스캔 화면이 받아서 카메라로 읽은 것과 같은 길로 조회한다.
@@ -86,11 +89,12 @@ export function App() {
   return (
     <>
       <AppShell searching={searching} setSearching={setSearching} onProduct={showProduct} onBarcode={(code) => { setTab('scan'); setTypedCode(code); }}>
-        {tab === 'scan' && <ScannerView paused={inspection !== null || searching} onProduct={showProduct} onBarcode={(found) => show(found.hit, found.refresh, found.code)} onInspect={inspect} onSearch={() => setSearching(true)} typedCode={typedCode} onTypedCodeHandled={() => setTypedCode(null)} />}
+        {tab === 'scan' && <ScannerView paused={inspection !== null || searching || !onboarded} onProduct={showProduct} onBarcode={(found) => show(found.hit, found.refresh, found.code)} onInspect={inspect} onSearch={() => setSearching(true)} typedCode={typedCode} onTypedCodeHandled={() => setTypedCode(null)} />}
         {tab === 'dining' && <DiningExplorer />}
         {tab === 'log' && <SkinLogView />}
         {tab === 'profile' && <ProfileView />}
       </AppShell>
+      {!onboarded && <WelcomeSheet />}
       {inspection && (
         <ResultDrawer key={inspection.key} inspection={inspection} trigger={trigger} onClose={() => inspect(null)}
           onLogged={(logId) => logged.current.set(viewId.current, logId)} onProduct={showProduct} />
