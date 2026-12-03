@@ -54,10 +54,10 @@ iPhone은 홈 화면에 추가한 앱에서만 알림을 받습니다. 실제 �
 요청이 많은 상품은 D1의 `product_requests`에서 볼 수 있습니다.
 
 ## 운영
-백업, 복원, 오류 확인은 [docs/operations.md](docs/operations.md)를 봅니다. 매일 자동 점검(`.github/workflows/ops.yml`)은 저장소 시크릿에 Cloudflare 토큰을 넣어야 동작하고, 지금은 건너뜁니다. 법률 문서는 [docs/legal](docs/legal)의 초안이며 검토 전입니다.
+백업, 복원, 오류 확인은 [docs/operations.md](docs/operations.md)를 봅니다. 운영 점검(`scripts/ops-report.sh <DB> [환경]`)은 최근 7일 사용 횟수도 함께 보여 줍니다. 매일 자동 점검(`.github/workflows/ops.yml`)은 저장소 시크릿에 Cloudflare 토큰을 넣어야 동작하고, 지금은 건너뜁니다. 법률 문서는 [docs/legal](docs/legal)의 초안이며 검토 전입니다.
 
 ## 배포
-`wrangler.toml`의 배포 순서를 따릅니다. `npm run seed:generate`로 `db/seed.sql`을 갱신합니다. 새 D1에는 `db/schema.sql`만 적용하면 되고, `db/migrations/`는 이미 있는 D1을 바꿀 때 씁니다. 없는 주소에는 `public/404.html`이 404로 나갑니다.
+`wrangler.toml`의 배포 순서를 따릅니다. `npm run seed:generate`로 `db/seed.sql`을 갱신합니다. 새 D1에는 `db/schema.sql`만 적용하면 되고, `db/migrations/`는 이미 있는 D1을 바꿀 때 씁니다. `schema.sql`은 여러 번 적용해도 안전하므로 배포할 때마다 먼저 적용합니다(새 표 `usage_events`도 이것으로 만들어집니다). 없는 주소에는 `public/404.html`이 404로 나갑니다.
 
 ## 주의
 - 점수의 배점에는 아직 출처가 없습니다([점수 근거](docs/scoring-rationale.md)). 예방·치료 효과를 말하지 마세요.
