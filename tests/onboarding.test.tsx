@@ -43,6 +43,8 @@ describe('시작 안내 화면', () => {
   it('처음 열면 시작 안내가 뜨고, 닫기 전에는 카메라를 켜지 않는다', async () => {
     const getUserMedia = vi.fn(async () => ({ getTracks: () => [] }) as unknown as MediaStream);
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+    // jsdom의 play()는 Promise를 돌려주지 않는다. 카메라가 켜진 뒤 useCamera가 play().catch를 부르므로 바꿔 둔다.
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
     mount();
     expect(welcome()).toBeTruthy();
     await new Promise((r) => setTimeout(r, 50));
