@@ -15,6 +15,8 @@ import { AXIS_LABEL, GRADE } from '../../lib/format.ts';
 import { ApiError, reportLabel } from '../../lib/api.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
+import { PortionPicker } from '../ui/PortionPicker.tsx';
+import { scalePortion, type Portion } from '../../lib/portion.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 
 export interface Inspection {
@@ -89,6 +91,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
     }
   }, [payload, profile, trigger]);
   const [reported, setReported] = useState(false);
+  const [portion, setPortion] = useState<Portion>(1);
   const [reportMessage, setReportMessage] = useState('');
   // 신고하면 전송 결과와 상관없이 이 화면에서는 검수를 인정하지 않는다.
   const verification = inspection.product && reported ? { ...inspection.product, verifiedOn: null } : inspection.product;
@@ -125,6 +128,8 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
   const g = verdict?.status === 'absent' ? { ...GRADE.CLEAN, label: '우유 표시 없음', summary: '먹기 전에 포장지를 확인하세요' }
     : verdict?.status === 'unverified' ? { label: '확인되지 않음', summary: '포장지를 먼저 확인하세요', text: 'text-ink', tint: 'bg-canvas' }
     : GRADE[grade];
+  // 고른 양만큼 곱한 점수. 기록과 오늘 합계에 쓴다(결과 화면의 큰 점수는 1개 기준).
+  const eaten = scalePortion(result, portion);
   // 대체품은 현재 설정으로 다시 채점해 CLEAN만 보여준다.
   const swaps = cleanOnly(inspection.alternatives, profile);
   return (
@@ -211,13 +216,14 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
         <span className="block">{BRAND.disclaimer}</span>
       </p>
       <div className="sticky bottom-0 border-t border-hairline bg-surface p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
-        <p className="mb-2 text-center text-sm text-ink-secondary">
-          기록하면 오늘 합계 {loadToday + result.totalScore} / {profile.dailyLoadBudget}pt
-          {loadToday + result.totalScore > profile.dailyLoadBudget && <b className="font-semibold text-high"> · 하루 한도를 넘습니다</b>}
+        <PortionPicker value={portion} onChange={setPortion} />
+        <p className="my-2 text-center text-sm text-ink-secondary">
+          기록하면 오늘 합계 {loadToday + eaten.totalScore} / {profile.dailyLoadBudget}pt
+          {loadToday + eaten.totalScore > profile.dailyLoadBudget && <b className="font-semibold text-high"> · 하루 한도를 넘습니다</b>}
         </p>
         <button type="button" className="h-12 w-full bg-ink font-semibold text-white"
-          onClick={() => { onLogged(addLog({ name: payload.productName || '이름 없는 상품', axes: result.axes, totalScore: result.totalScore })); onClose(); }}>
-          오늘 식단에 기록 (+{result.totalScore}pt)
+          onClick={() => { onLogged(addLog({ name: payload.productName || '이름 없는 상품', ...eaten, ...(portion === 1 ? {} : { portion }) })); onClose(); }}>
+          오늘 식단에 기록 (+{eaten.totalScore}pt)
         </button>
       </div>
     </Sheet>

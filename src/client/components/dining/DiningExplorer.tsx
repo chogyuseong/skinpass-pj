@@ -12,6 +12,8 @@ import { fetchMenus } from '../../lib/api.ts';
 import { menuAxes, menuGrade, needsDairyCheck } from '../../lib/menu.ts';
 import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { ScorePill } from '../ui/ScorePill.tsx';
+import { PortionPicker } from '../ui/PortionPicker.tsx';
+import { scalePortion, type Portion } from '../../lib/portion.ts';
 
 const CATEGORIES: readonly [FranchiseCategory | null, string][] = [[null, '전체'], ['cafe', '카페'], ['chicken', '치킨'], ['bunsik', '분식'], ['bakery', '베이커리']];
 
@@ -20,6 +22,8 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
   const addLog = useSkinPassStore((s) => s.addLog);
   const focusId = useSkinPassStore((s) => s.focusMenuId);
   const ref = useRef<HTMLLIElement>(null);
+  const [portion, setPortion] = useState<Portion>(1);
+  const eaten = scalePortion({ axes: menuAxes(menu), totalScore: menu.totalScore }, portion);
   useEffect(() => { if (focusId === menu.id) ref.current?.scrollIntoView?.({ block: 'center' }); }, [focusId, menu.id]);
   const details: [string, string | null][] = [['숨은 함정', menu.hiddenTrapNote], ['안전하게 주문하기', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];
   return (
@@ -45,9 +49,10 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
           {profile.strictDairyFree && menu.cleanSwapMenu && <p className="mt-3 text-sm">대신 고를 메뉴도 우유 성분을 매장에 확인한 뒤 주문하세요.</p>}
           {menu.dairyStatus === 'unverified' && <p className="mt-3 text-sm">우유 성분 여부가 확인되지 않은 메뉴입니다. 알레르기가 있다면 매장에 먼저 확인하세요.</p>}
           <p className="mt-3 text-xs text-ink-muted">{menu.officialSourceNote}</p>
-          <button type="button" className="mt-3 h-11 w-full border border-ink bg-surface text-sm font-semibold"
-            onClick={() => addLog({ name: `${menu.brandName} ${menu.menuName}`, axes: menuAxes(menu), totalScore: menu.totalScore })}>
-            이 메뉴 먹었어요 (+{menu.totalScore}pt)
+          <div className="mt-3"><PortionPicker value={portion} onChange={setPortion} /></div>
+          <button type="button" className="mt-2 h-11 w-full border border-ink bg-surface text-sm font-semibold"
+            onClick={() => addLog({ name: `${menu.brandName} ${menu.menuName}`, ...eaten, ...(portion === 1 ? {} : { portion }) })}>
+            이 메뉴 먹었어요 (+{eaten.totalScore}pt)
           </button>
         </div>
       )}

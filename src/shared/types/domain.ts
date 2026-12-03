@@ -74,6 +74,8 @@ export interface ConsumptionLog {
   consumedAt: string;
   axes: AxisScores;
   totalScore: number;
+  /** 먹은 양(client/lib/portion.ts의 PORTIONS). 없으면 1개. axes와 totalScore는 이미 양을 곱한 값이다. */
+  portion?: number;
 }
 
 export interface SkinCheckin {

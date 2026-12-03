@@ -19,6 +19,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { DEFAULT_PROFILE, skinProfileSchema, type AxisScores, type ConsumptionLog, type SkinCheckin, type SkinProfile, type SkinStatus } from '../../shared/types/domain.ts';
 import { dayKey } from '../lib/format.ts';
+import { MAX_PORTION, PORTIONS, scalePortion } from '../lib/portion.ts';
 
 export type TabKey = 'scan' | 'dining' | 'log' | 'profile';
 export interface Toast { id: number; message: string; undo?: () => void }
@@ -42,7 +43,8 @@ interface State {
   updateProfile(patch: Partial<SkinProfile>): void;
   /** 시작 안내에서 고른 설정을 저장하고 다시 묻지 않는다. 고르지 않은 값은 그대로 둔다. */
   finishOnboarding(patch: Partial<SkinProfile>): void;
-  addLog(entry: { name: string; axes: AxisScores; totalScore: number }): string;
+  addLog(entry: { name: string; axes: AxisScores; totalScore: number; portion?: number }): string;
+  /** 최신 정보로 다시 계산한 1개 기준 점수를 넣는다. 기록의 양만큼 곱해서 저장한다. */
   updateLog(id: string, patch: { axes: AxisScores; totalScore: number }): void;
   removeLog(id: string): void;
   /** 먹은 시각을 바꾼다. 최근 7일 안의 지난 시각만 받는다. 받았으면 true. */
@@ -62,12 +64,13 @@ let counter = 0;
 const newId = () => `${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 // ── 저장된 값 검증 ──
-// 축의 상한은 skinLoadEngine.ts의 AXIS_LIMITS와 같아야 한다.
-const score = (max: number) => z.number().min(0).max(max);
+// 축의 상한은 skinLoadEngine.ts의 AXIS_LIMITS에 먹은 양의 최대(MAX_PORTION배)를 곱한 값이다.
+const score = (max: number) => z.number().min(0).max(max * MAX_PORTION);
 const iso = z.string().refine((s) => !Number.isNaN(Date.parse(s)));
 const logSchema = z.object({
   id: z.string(), name: z.string(), consumedAt: iso, totalScore: score(100),
   axes: z.object({ dairy: score(35), sugar: score(35), carb: score(20), fat: score(20) }),
+  portion: z.number().refine((p) => PORTIONS.some(([v]) => v === p)).optional(),
 });
 const checkinSchema = z.object({ id: z.string(), checkedAt: iso, status: z.enum(['CLEAR', 'OILY_CONGESTED', 'INFLAMED_ACNE', 'REDNESS']) });
 
@@ -229,7 +232,7 @@ export const useSkinPassStore = create<State>()(
       // 최신 정보가 왔을 때 점수만 고친다. 이미 되돌린 기록은 되살리지 않는다.
       updateLog: (id, patch) => {
         pullOtherTab();
-        set((s) => ({ logs: s.logs.map((l) => (l.id === id ? { ...l, ...patch } : l)) }));
+        set((s) => ({ logs: s.logs.map((l) => (l.id === id ? { ...l, ...scalePortion(patch, l.portion ?? 1) } : l)) }));
       },
       removeLog: (id) => {
         pullOtherTab();
