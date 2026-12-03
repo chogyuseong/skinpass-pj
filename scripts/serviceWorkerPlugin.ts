@@ -15,9 +15,12 @@ import type { Plugin } from 'vite';
 export const PUSH_WORKER_SOURCE = `self.addEventListener('push', (e) => e.waitUntil(self.registration.showNotification('스킨패스', { body: '오늘 아침 피부는 어떤가요? 체크인을 남겨 주세요.', icon: '/icon-192.png', tag: 'checkin' })));
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+  // 열린 창을 옮기지 못하면(이 서비스 워커가 맡지 않은 창 등) 새 창을 연다. 옮기기의 결과를 기다려야 실패를 안다.
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (list) => {
     const open = list.find((c) => 'focus' in c);
-    if (open) { open.navigate('/#checkin'); return open.focus(); }
+    if (open) {
+      try { await open.navigate('/#checkin'); return await open.focus(); } catch (error) { /* 아래에서 새로 연다 */ }
+    }
     return self.clients.openWindow('/#checkin');
   }));
 });

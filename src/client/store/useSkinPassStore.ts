@@ -21,7 +21,8 @@ import { DEFAULT_PROFILE, skinProfileSchema, type AxisScores, type ConsumptionLo
 import { dayKey } from '../lib/format.ts';
 import { MAX_PORTION, PORTIONS, scalePortion } from '../lib/portion.ts';
 
-export interface ProductRequest { code: string; at: string }
+/** 등록 요청. checkedAt은 마지막으로 등록 여부를 물은 시각이며, 오래 묻지 않은 것부터 묻는다(독립 리뷰 21-5). */
+export interface ProductRequest { code: string; at: string; checkedAt?: string }
 const MAX_REQUESTS = 20;
 
 export type TabKey = 'scan' | 'dining' | 'log' | 'profile';
@@ -54,8 +55,8 @@ interface State {
   finishOnboarding(patch: Partial<SkinProfile>): void;
   addRequest(code: string): void;
   setReminderHour(hour: number | null): void;
-  /** 확인한 날을 남기고, 등록되었거나 오래된 요청(done)을 뺀다. */
-  markRequestsChecked(day: string, done: readonly string[]): void;
+  /** 확인한 날을 남기고, 등록되었거나 오래된 요청(done)을 뺀다. asked에 적힌 요청은 물은 시각(at)을 남긴다. */
+  markRequestsChecked(day: string, done: readonly string[], asked?: readonly string[], at?: string): void;
   addLog(entry: { name: string; axes: AxisScores; totalScore: number; portion?: number }): string;
   /** 최신 정보로 다시 계산한 1개 기준 점수를 넣는다. 기록의 양만큼 곱해서 저장한다. */
   updateLog(id: string, patch: { axes: AxisScores; totalScore: number }): void;
@@ -132,7 +133,8 @@ export function backfillDays(now = new Date()): string[] {
   return Array.from({ length: BACKFILL_DAYS }, (_, i) => { const d = new Date(now); d.setDate(d.getDate() - i); return dayKey(d); });
 }
 
-const requestSchema = z.object({ code: z.string().regex(/^\d{8,14}$/), at: z.string().refine((s) => !Number.isNaN(Date.parse(s))) });
+const isoText = z.string().refine((s) => !Number.isNaN(Date.parse(s)));
+const requestSchema = z.object({ code: z.string().regex(/^\d{8,14}$/), at: isoText, checkedAt: isoText.optional() });
 
 /** 저장된 등록 요청을 읽는다. 이 값이 생기기 전의 저장값이나 잘못된 항목은 버린다. */
 export function readRequests(saved: unknown): ProductRequest[] {
@@ -262,9 +264,9 @@ export const useSkinPassStore = create<State>()(
         pullOtherTab();
         set((s) => ({ requests: [...s.requests.filter((r) => r.code !== code), { code, at: new Date().toISOString() }].slice(-MAX_REQUESTS) }));
       },
-      markRequestsChecked: (day, done) => {
+      markRequestsChecked: (day, done, asked = [], at = new Date().toISOString()) => {
         pullOtherTab();
-        set((s) => ({ requestsCheckedOn: day, requests: s.requests.filter((r) => !done.includes(r.code)) }));
+        set((s) => ({ requestsCheckedOn: day, requests: s.requests.filter((r) => !done.includes(r.code)).map((r) => (asked.includes(r.code) ? { ...r, checkedAt: at } : r)) }));
       },
       finishOnboarding: (patch) => { pullOtherTab(); set((s) => ({ profile: { ...s.profile, ...patch }, onboarded: true })); },
       // 기록하고 되돌리기 알림을 띄운다. 최근 2000개만 남긴다. 반환값은 나중에 점수를 고칠 때 쓴다.

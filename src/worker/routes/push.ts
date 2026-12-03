@@ -10,14 +10,18 @@ import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import type { Env } from '../env.ts';
-import { isAllowedPushEndpoint } from '../push/morning.ts';
+import { BATCH, isAllowedPushEndpoint } from '../push/morning.ts';
 import { isForeignOrigin, isLimited } from '../security.ts';
 
 /** 고를 수 있는 시각(한국 시각). 앱의 선택지(client/lib/push.ts의 REMINDER_HOURS)와 같아야 한다. */
 export const MIN_HOUR = 5;
 export const MAX_HOUR = 11;
-// 저장할 구독의 최대 개수. 악의적인 요청으로 DB가 커지는 것을 막는다.
-const MAX_ROWS = 50_000;
+/**
+ * 한 시각에 받는 구독의 최대 개수. 그 시각에 보낼 수 있는 만큼(10분마다 BATCH개, 6번)이다.
+ * 표 전체가 아니라 그 시각의 행만(시각 인덱스로) 세므로 요청 하나가 읽는 행이 이 수를 넘지 않는다(독립 리뷰 21-2).
+ * 7개 시각을 모두 채워도 1,680행이라 DB가 커지지 않는다.
+ */
+export const MAX_PER_HOUR = BATCH * 6;
 
 const endpoint = z.string().max(1000).refine(isAllowedPushEndpoint);
 const subscribeSchema = z.object({ endpoint, hour: z.number().int().min(MIN_HOUR).max(MAX_HOUR) });
@@ -37,10 +41,10 @@ export const push = new Hono<{ Bindings: Env }>()
       `INSERT INTO push_subscriptions (endpoint, hour, created_on, last_sent_on)
        SELECT ?1, ?2, ?3, NULL
        WHERE EXISTS (SELECT 1 FROM push_subscriptions WHERE endpoint = ?1)
-          OR (SELECT count(*) FROM push_subscriptions) < ${MAX_ROWS}
+          OR (SELECT count(*) FROM push_subscriptions WHERE hour = ?2) < ${MAX_PER_HOUR}
        ON CONFLICT (endpoint) DO UPDATE SET hour = ?2`,
     ).bind(body.data.endpoint, body.data.hour, today).run();
-    if (saved.meta.changes === 0) return c.json({ message: '지금은 알림을 쓸 수 없습니다.' }, 503);
+    if (saved.meta.changes === 0) return c.json({ message: '이 시각은 알림 신청이 가득 찼습니다. 다른 시각을 골라 주세요.' }, 503);
     return c.json({ ok: true });
   })
   .post('/unsubscribe', async (c) => {

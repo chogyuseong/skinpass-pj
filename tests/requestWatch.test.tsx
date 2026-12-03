@@ -79,6 +79,16 @@ describe('하루 한 번 확인', () => {
     await checkRequests({ lookup });
     expect(lookup).toHaveBeenCalledTimes(MAX_CHECKS_PER_DAY);
   });
+  it('21-5 하루에 다 묻지 못한 요청은 다음 날 먼저 묻는다(돌아가며 확인)', async () => {
+    for (let i = 0; i < MAX_CHECKS_PER_DAY + 1; i++) store().addRequest(`88010000000${String(i).padStart(2, '0')}`);
+    const asked: string[] = [];
+    const lookup = vi.fn((code: string) => { asked.push(code); return notFound(); });
+    await checkRequests({ lookup, now: new Date() });
+    await checkRequests({ lookup, now: new Date(Date.now() + 86_400_000) });
+    const last = `88010000000${String(MAX_CHECKS_PER_DAY).padStart(2, '0')}`;
+    expect(asked.slice(0, MAX_CHECKS_PER_DAY)).not.toContain(last);
+    expect(asked[MAX_CHECKS_PER_DAY]).toBe(last);
+  });
   it('요청이 없으면 아무것도 하지 않는다', async () => {
     const lookup = vi.fn(notFound);
     await checkRequests({ lookup });

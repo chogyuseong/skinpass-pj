@@ -5,20 +5,22 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
 import { ProfileView } from '../src/client/components/profile/ProfileView.tsx';
-import { disableReminder, enableReminder, pushSupport } from '../src/client/lib/push.ts';
+import { disableReminder, enableReminder, pushSupport, syncReminder } from '../src/client/lib/push.ts';
 import { readReminderHour, useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
 
 const store = () => useSkinPassStore.getState();
 const ENDPOINT = 'https://fcm.googleapis.com/fcm/send/abc';
 const KEY = 'BNJjBRaF6wpm20_STjkOHx9KCGyR-6NoKdciCtHnOqgtZxT8tzF9wHzLXBcnUOgnhdgKMnhdSAKX84_b-b1WlVA';
 
-function installPush({ permission = 'granted' as NotificationPermission, existing = null as { endpoint: string; unsubscribe: () => Promise<boolean> } | null } = {}) {
+type Existing = { endpoint: string; unsubscribe: () => Promise<boolean>; options?: { applicationServerKey: ArrayBuffer | null } };
+const keyBuffer = (k: string) => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer;
+function installPush({ permission = 'granted' as NotificationPermission, existing = null as Existing | null } = {}) {
   const unsubscribe = vi.fn(async () => true);
   const subscribe = vi.fn(async () => ({ endpoint: ENDPOINT, unsubscribe }));
   const reg = { pushManager: { getSubscription: vi.fn(async () => existing), subscribe } };
   Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { ready: Promise.resolve(reg) } });
   vi.stubGlobal('PushManager', function PushManager() {});
-  vi.stubGlobal('Notification', { permission: 'default', requestPermission: vi.fn(async () => permission) });
+  vi.stubGlobal('Notification', { permission, requestPermission: vi.fn(async () => permission) });
   const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(url.endsWith('/key') ? { publicKey: KEY } : { ok: true }), { status: 200, headers: { 'content-type': 'application/json' } }));
   vi.stubGlobal('fetch', fetchMock);
   return { subscribe, unsubscribe, fetchMock, reg };
@@ -82,6 +84,49 @@ describe('켜기와 끄기', () => {
     await disableReminder();
     expect(unsubscribe).toHaveBeenCalled();
     expect(store().reminderHour).toBeNull();
+  });
+});
+
+describe('스물한 번째 리뷰', () => {
+  it('21-3 키가 바뀐 옛 구독은 끊고 새 키로 다시 만든다', async () => {
+    const unsubscribe = vi.fn(async () => true);
+    const old = new Uint8Array(65).fill(4).buffer;
+    const { subscribe } = installPush({ existing: { endpoint: 'https://fcm.googleapis.com/fcm/send/old', unsubscribe, options: { applicationServerKey: old } } });
+    await enableReminder(8);
+    expect(unsubscribe).toHaveBeenCalled();
+    expect(subscribe).toHaveBeenCalled();
+  });
+  it('21-3 키가 같은 구독은 그대로 쓴다', async () => {
+    const unsubscribe = vi.fn(async () => true);
+    const { subscribe } = installPush({ existing: { endpoint: ENDPOINT, unsubscribe, options: { applicationServerKey: keyBuffer(KEY) } } });
+    await enableReminder(8);
+    expect(unsubscribe).not.toHaveBeenCalled();
+    expect(subscribe).not.toHaveBeenCalled();
+  });
+  it('21-4 앱을 열면 구독을 다시 서버에 맞춘다(서버가 지운 구독을 되살림)', async () => {
+    const { fetchMock } = installPush({ existing: { endpoint: ENDPOINT, unsubscribe: async () => true, options: { applicationServerKey: keyBuffer(KEY) } } });
+    useSkinPassStore.setState({ reminderHour: 8 });
+    await syncReminder();
+    expect(posts(fetchMock)).toEqual([['/api/push', { endpoint: ENDPOINT, hour: 8 }]]);
+  });
+  it('21-4 브라우저의 구독이 없어졌으면 새로 만들어 맞춘다', async () => {
+    const { subscribe, fetchMock } = installPush();
+    useSkinPassStore.setState({ reminderHour: 9 });
+    await syncReminder();
+    expect(subscribe).toHaveBeenCalled();
+    expect(posts(fetchMock)).toEqual([['/api/push', { endpoint: ENDPOINT, hour: 9 }]]);
+  });
+  it('21-4 알림 허락을 거둬들였으면 꺼진 것으로 보여 준다', async () => {
+    const { fetchMock } = installPush({ permission: 'denied' });
+    useSkinPassStore.setState({ reminderHour: 8 });
+    await syncReminder();
+    expect(store().reminderHour).toBeNull();
+    expect(posts(fetchMock)).toEqual([]);
+  });
+  it('알림이 꺼져 있으면 아무것도 하지 않는다', async () => {
+    const { fetchMock } = installPush();
+    await syncReminder();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

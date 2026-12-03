@@ -30,4 +30,13 @@ createRoot(root).render(
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => undefined));
+  // 새 버전의 서비스 워커가 맡으면 이 창도 새 코드로 다시 연다. 옛 코드가 남아 있으면 새 형식의 기록(예: 2개를 먹은 점수)을
+  // 읽지 못해 버릴 수 있다(독립 리뷰 21-6). 보고 있는 화면을 갑자기 바꾸지 않도록 숨겨져 있을 때만 다시 연다.
+  // 처음 설치할 때(맡은 서비스 워커가 없던 창)는 다시 열지 않는다.
+  if (navigator.serviceWorker.controller) {
+    let pending = false;
+    const reloadWhenHidden = () => { if (pending && document.hidden) location.reload(); };
+    navigator.serviceWorker.addEventListener('controllerchange', () => { pending = true; reloadWhenHidden(); });
+    document.addEventListener('visibilitychange', reloadWhenHidden);
+  }
 }

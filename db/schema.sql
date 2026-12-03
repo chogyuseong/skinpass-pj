@@ -59,7 +59,10 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   endpoint TEXT PRIMARY KEY,
   hour INTEGER NOT NULL CHECK (hour BETWEEN 5 AND 11),
   created_on TEXT NOT NULL,
-  last_sent_on TEXT
+  last_sent_on TEXT,
+  -- 마지막으로 보내 본 날(한국 날짜). 실패해도 적어 같은 날 다시 뽑지 않는다. 연속 실패가 3번이면 지운다(독립 리뷰 21-1).
+  last_attempt_on TEXT,
+  fail_count INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_push_hour ON push_subscriptions (hour);
 

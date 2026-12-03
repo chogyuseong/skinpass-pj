@@ -23,6 +23,7 @@ import { ScannerView } from './components/scanner/ScannerView.tsx';
 import { fetchProduct, localAlternatives, type ProductHit } from './lib/api.ts';
 import { useSkinPassStore } from './store/useSkinPassStore.ts';
 import { checkRequests } from './lib/requestWatch.ts';
+import { syncReminder } from './lib/push.ts';
 
 export function App() {
   const tab = useSkinPassStore((s) => s.tab);
@@ -41,6 +42,8 @@ export function App() {
     };
     open();
     window.addEventListener('hashchange', open);
+    // 알림 설정을 브라우저·서버와 맞춘다(lib/push.ts). 앱을 열 때 한 번이면 된다.
+    void syncReminder();
     return () => window.removeEventListener('hashchange', open);
   }, []);
   useEffect(() => {

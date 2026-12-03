@@ -6,6 +6,7 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import app, { type Env } from '../src/worker/index.ts';
 import { BATCH, isAllowedPushEndpoint, sendMorningReminders } from '../src/worker/push/morning.ts';
+import { MAX_PER_HOUR } from '../src/worker/routes/push.ts';
 import { vapidAuthorization } from '../src/worker/push/vapid.ts';
 import { PUSH_WORKER_SOURCE } from '../scripts/serviceWorkerPlugin.ts';
 
@@ -105,7 +106,8 @@ describe('매시간 보내기', () => {
   // 2026-12-02T23:00Z는 한국 시각 12월 3일 오전 8시
   const at8 = new Date('2026-12-02T23:00:00Z');
   const seed = (db: DatabaseSync, rows: [string, number, string | null][]) => {
-    for (const [endpoint, hour, sent] of rows) db.prepare('INSERT INTO push_subscriptions (endpoint, hour, created_on, last_sent_on) VALUES (?, ?, ?, ?)').run(endpoint, hour, '2026-12-01', sent);
+    // 보낸 날이 있는 행은 그날 시도도 한 것이다(morning.ts가 보내기 전에 last_attempt_on을 적는다).
+    for (const [endpoint, hour, sent] of rows) db.prepare('INSERT INTO push_subscriptions (endpoint, hour, created_on, last_sent_on, last_attempt_on) VALUES (?, ?, ?, ?, ?)').run(endpoint, hour, '2026-12-01', sent, sent);
   };
   it('한국 시각으로 그 시각을 고른 구독에만, 오늘 보내지 않은 것만 보낸다', async () => {
     const db = freshDb();
@@ -119,7 +121,7 @@ describe('매시간 보내기', () => {
     expect(init.method).toBe('POST');
     expect(headers.get('authorization')).toMatch(/^vapid t=/);
     expect(headers.get('ttl')).toBeTruthy();
-    expect(init.body ?? null).toBeNull();
+    expect(init.body).toBe('');
     expect(db.prepare("SELECT endpoint FROM push_subscriptions WHERE last_sent_on = '2026-12-03' ORDER BY endpoint").all()).toEqual([{ endpoint: `${ENDPOINT}/a` }, { endpoint: `${ENDPOINT}/c` }, { endpoint: `${ENDPOINT}/d` }]);
   });
   it('받는 서비스가 없어졌다고 답하면(404, 410) 구독을 지운다', async () => {
@@ -156,6 +158,56 @@ describe('매시간 보내기', () => {
   it('서버의 시작점이 예약 실행을 받는다', () => expect(typeof (app as unknown as { scheduled?: unknown }).scheduled).toBe('function'));
 });
 
+describe('스물한 번째 리뷰: 실패한 구독이 알림을 막지 않음', () => {
+  const at8 = new Date('2026-12-02T23:00:00Z');
+  const seed = (db: DatabaseSync, endpoints: string[], hour = 8) => {
+    for (const e of endpoints) db.prepare('INSERT INTO push_subscriptions (endpoint, hour, created_on) VALUES (?, ?, ?)').run(e, hour, '2026-12-01');
+  };
+  it('21-1 실패한 구독 40개가 있어도 같은 시각의 다음 실행이 나머지에 보낸다', async () => {
+    const db = freshDb();
+    seed(db, Array.from({ length: BATCH }, (_, i) => `https://web.push.apple.com/bad${i}`));
+    seed(db, [`${ENDPOINT}/good`]);
+    const fetchMock = vi.fn(async (u: string) => new Response(null, { status: u.includes('/bad') ? 403 : 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await sendMorningReminders(envWith(db), at8);
+    await sendMorningReminders(envWith(db), new Date(at8.getTime() + 10 * 60_000));
+    expect(fetchMock.mock.calls.map(([u]) => String(u))).toContain(`${ENDPOINT}/good`);
+    expect(fetchMock).toHaveBeenCalledTimes(BATCH + 1);
+  });
+  it('21-1 같은 구독이 3일 실패하면 지우고, 성공하면 실패 횟수를 되돌린다', async () => {
+    const db = freshDb();
+    seed(db, [`${ENDPOINT}/bad`, `${ENDPOINT}/flaky`]);
+    let flakyOk = false;
+    vi.stubGlobal('fetch', vi.fn(async (u: string) => new Response(null, { status: u.endsWith('/bad') || !flakyOk ? 400 : 201 })));
+    const day = (n: number) => new Date(at8.getTime() + n * 86_400_000);
+    await sendMorningReminders(envWith(db), day(0));
+    await sendMorningReminders(envWith(db), day(1));
+    flakyOk = true;
+    await sendMorningReminders(envWith(db), day(2));
+    expect(db.prepare('SELECT endpoint, fail_count FROM push_subscriptions ORDER BY endpoint').all()).toEqual([{ endpoint: `${ENDPOINT}/flaky`, fail_count: 0 }]);
+  });
+  it('보낼 때 리다이렉트를 따라가지 않고, 길이가 0인 본문을 붙인다', async () => {
+    const db = freshDb();
+    seed(db, [`${ENDPOINT}/a`]);
+    const fetchMock = vi.fn(async (_u: string, _init?: RequestInit) => new Response(null, { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await sendMorningReminders(envWith(db), at8);
+    const init = fetchMock.mock.calls[0]![1]!;
+    expect(init.redirect).toBe('manual');
+    expect(init.body).toBe('');
+    expect(init.signal).toBeTruthy();
+  });
+  it('21-2 한 시각의 구독은 보낼 수 있는 만큼(240)만 받고, 있는 구독의 시각 바꾸기는 받는다', async () => {
+    const db = freshDb();
+    seed(db, Array.from({ length: MAX_PER_HOUR }, (_, i) => `${ENDPOINT}/full${i}`));
+    const res = await post('/api/push', { endpoint: `${ENDPOINT}/new`, hour: 8 }, envWith(db));
+    expect(res.status).toBe(503);
+    expect((await res.json()).message).toContain('다른 시각');
+    expect((await post('/api/push', { endpoint: `${ENDPOINT}/new`, hour: 9 }, envWith(db))).status).toBe(200);
+    expect((await post('/api/push', { endpoint: `${ENDPOINT}/full0`, hour: 8 }, envWith(db))).status).toBe(200);
+  });
+});
+
 describe('서비스 워커의 알림 처리', () => {
   it('알림을 받으면 정해 둔 문구로 보여 주고, 누르면 체크인 화면을 연다', async () => {
     const listeners: Record<string, (e: unknown) => void> = {};
@@ -173,5 +225,23 @@ describe('서비스 워커의 알림 처리', () => {
     await Promise.all(waits);
     expect(shown).toEqual([{ title: '스킨패스', options: expect.objectContaining({ body: expect.stringContaining('체크인'), tag: 'checkin' }) }]);
     expect(opened).toEqual(['/#checkin']);
+  });
+  it('열린 창이 있으면 그 창을 체크인으로 옮기고, 옮기지 못하면 새로 연다', async () => {
+    const listeners: Record<string, (e: unknown) => void> = {};
+    const opened: string[] = [];
+    const focused: string[] = [];
+    const win = (ok: boolean) => ({ focus: async () => { focused.push('focus'); }, navigate: async (u: string) => { if (!ok) throw new TypeError('not controlled'); opened.push(`navigate ${u}`); } });
+    for (const ok of [true, false]) {
+      const self = {
+        addEventListener: (type: string, fn: (e: unknown) => void) => { listeners[type] = fn; },
+        registration: { showNotification: async () => {} },
+        clients: { matchAll: async () => [win(ok)], openWindow: async (u: string) => { opened.push(`open ${u}`); } },
+      };
+      new Function('self', PUSH_WORKER_SOURCE)(self);
+      const waits: Promise<unknown>[] = [];
+      listeners.notificationclick!({ notification: { close() {} }, waitUntil: (p: Promise<unknown>) => waits.push(p) });
+      await Promise.all(waits);
+    }
+    expect(opened).toEqual(['navigate /#checkin', 'open /#checkin']);
   });
 });
