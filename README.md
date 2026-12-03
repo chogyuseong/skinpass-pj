@@ -7,7 +7,14 @@
 ## 주요 기능
 - 바코드 스캔. 카메라를 쓸 수 없으면 검색에 바코드 숫자를 입력합니다.
 - 이름, 초성(`ㅅㄹㅁ`), 영문(`almond`) 검색. 초성과 영문은 내장 상품과 메뉴만 찾습니다. 상품이나 메뉴를 추가하면 `src/shared/data/searchAliases.ts`에도 한 줄 더합니다.
-- 피부 부하 점수, 유제품 완전 차단, 카페·외식 메뉴, 식단 기록과 72시간 트리거 분석. 기록은 기기에만 저장합니다.
+- 피부 부하 점수, 유제품 완전 차단, 카페·외식 메뉴, 식단 기록과 72시간 트리거 분석. 점수의 뜻과 "확인되지 않음"의 이유를 화면에서 설명합니다.
+- 먹은 양(절반·1개·1.5개·2개)을 고르면 점수를 그만큼 곱해 기록합니다(`src/client/lib/portion.ts`).
+- 등록되지 않은 음식은 이름과 들어 있던 것을 골라 어림 점수로 직접 기록합니다(`src/client/lib/manualLog.ts`).
+- 지난 7일까지 기록 시각과 체크인을 고칠 수 있습니다.
+- 등록 요청한 바코드를 기기에 남겨 두고, 하루 한 번 확인해 등록되면 알립니다(`src/client/lib/requestWatch.ts`).
+- 아침 체크인 푸시 알림(7~10시 중 선택). 아래 "알림"을 봅니다.
+- 처음 열면 시작 안내를 보여 주고, 홈 화면에 설치하는 방법을 알립니다.
+- 기록은 기기에만 저장합니다. 서버에 남는 것은 등록 요청한 바코드, 그리고 알림을 켠 경우의 알림 주소와 시각뿐입니다.
 - 오프라인에서는 내장 정보로 동작합니다.
 
 ## 실행
@@ -26,6 +33,13 @@
 ## 사진 판독
 기본으로 꺼져 있습니다. Gemini API 약관이 18세 미만이 이용할 가능성이 큰 서비스를 제한합니다. 켜려면 빌드할 때 `VITE_PHOTO_SCAN=on`, Worker에 `PHOTO_SCAN=on`을 모두 설정합니다.
 
+## 알림
+아침 체크인 알림은 내용 없는 웹 푸시입니다. 10분마다 도는 예약 실행(`wrangler.toml`의 `[triggers]`)이 고른 시각의 구독에 보냅니다(`src/worker/push/`). 한 시각에 240명까지 받습니다.
+
+켜려면 VAPID 키 쌍이 필요합니다. 공개키와 `VAPID_SUBJECT`(https 주소나 mailto:)는 `wrangler.toml`의 vars에, 개인키(JWK)는 `npx wrangler secret put VAPID_PRIVATE_KEY`로 넣습니다. 키가 없으면 알림을 보내지 않고 나머지 기능은 그대로 동작합니다. 개인키를 잃으면 새 키로 바꾸고, 사용자가 앱을 열 때 구독이 새 키로 다시 만들어집니다. 자세한 절차는 [배포 이어하기](배포이어하기.md) 5절과 [운영 안내](docs/operations.md)의 "아침 체크인 알림"을 봅니다.
+
+iPhone은 홈 화면에 추가한 앱에서만 알림을 받습니다. 실제 휴대폰에서 받아 보는 확인은 아직 하지 않았습니다.
+
 ## 상품 데이터 채우기
 1. `FOODSAFETY_API_KEY=... npm run data:collect -- 바코드목록.txt` 로 식품안전나라 정보를 `data/review/pending.json`에 모읍니다.
    키가 없으면 2번부터 시작합니다. `npm run data:review`의 화면에서 새 상품을 직접 추가할 수 있습니다.
@@ -40,7 +54,7 @@
 백업, 복원, 오류 확인은 [docs/operations.md](docs/operations.md)를 봅니다. 매일 자동 점검(`.github/workflows/ops.yml`)은 저장소 시크릿에 Cloudflare 토큰을 넣어야 동작하고, 지금은 건너뜁니다. 법률 문서는 [docs/legal](docs/legal)의 초안이며 검토 전입니다.
 
 ## 배포
-`wrangler.toml`의 배포 순서를 따릅니다. `npm run seed:generate`로 `db/seed.sql`을 갱신합니다. 없는 주소에는 `public/404.html`이 404로 나갑니다.
+`wrangler.toml`의 배포 순서를 따릅니다. `npm run seed:generate`로 `db/seed.sql`을 갱신합니다. 새 D1에는 `db/schema.sql`만 적용하면 되고, `db/migrations/`는 이미 있는 D1을 바꿀 때 씁니다. 없는 주소에는 `public/404.html`이 404로 나갑니다.
 
 ## 주의
 - 앱은 내장 정보를 먼저 보여주고 D1 정보로 갱신합니다. `updated_at`이 앱보다 오래된 D1 정보는 무시하므로, D1을 고칠 때는 `updated_at`도 갱신하세요. 시드를 고치면 `UPDATED` 날짜를 올리고 D1에 다시 적용하세요.
