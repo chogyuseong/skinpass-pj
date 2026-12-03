@@ -31,6 +31,14 @@ invocation_logs = false
 
 [vars]
 GEMINI_MODEL = "gemini-2.5-flash"
+# 아침 체크인 알림(src/worker/push/). 운영 환경을 만들 때 환경마다 새 키 쌍을 만들어 공개키와 연락처를 여기에,
+# 개인키는 npx wrangler secret put VAPID_PRIVATE_KEY 로 넣는다(배포이어하기.md 5절). 비어 있으면 알림을 보내지 않는다.
+# VAPID_PUBLIC_KEY = ""
+# VAPID_SUBJECT = "https://<운영 주소>"
+
+# 아침 체크인 알림을 10분마다 확인해 보낸다(키가 없으면 아무것도 하지 않음).
+[triggers]
+crons = ["*/10 * * * *"]
 
 [[ratelimits]]
 name = "REQUEST_LIMITER"
@@ -50,7 +58,11 @@ simple = { limit = 120, period = 60 }
 
 # 검증용 환경: npm run build && npx wrangler deploy --env staging
 [env.staging]
-vars = { GEMINI_MODEL = "gemini-2.5-flash" }
+# VAPID 개인키는 npx wrangler secret put VAPID_PRIVATE_KEY --env staging 으로 넣었다(공개키와 짝).
+vars = { GEMINI_MODEL = "gemini-2.5-flash", VAPID_PUBLIC_KEY = "BNJjBRaF6wpm20_STjkOHx9KCGyR-6NoKdciCtHnOqgtZxT8tzF9wHzLXBcnUOgnhdgKMnhdSAKX84_b-b1WlVA", VAPID_SUBJECT = "https://skinpass-staging.guseong-family.workers.dev" }
+
+[env.staging.triggers]
+crons = ["*/10 * * * *"]
 
 [[env.staging.d1_databases]]
 binding = "DB"

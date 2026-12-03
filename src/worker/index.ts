@@ -11,6 +11,8 @@ import type { Env } from './env.ts';
 import { errors } from './routes/errors.ts';
 import { franchises } from './routes/franchises.ts';
 import { products } from './routes/products.ts';
+import { push } from './routes/push.ts';
+import { sendMorningReminders } from './push/morning.ts';
 import { reports } from './routes/reports.ts';
 import { requests } from './routes/requests.ts';
 import { scan } from './routes/scan.ts';
@@ -27,10 +29,17 @@ app.route('/api/scan', scan);
 app.route('/api/requests', requests);
 app.route('/api/reports', reports);
 app.route('/api/errors', errors);
+app.route('/api/push', push);
 app.notFound((c) => c.json({ message: '요청한 정보를 찾을 수 없습니다.' }, 404));
 app.onError((error, c) => {
   console.error(error);
   return c.json({ message: '잠시 후 다시 시도해 주세요.' }, 500);
 });
 
-export default app;
+// 매시 정각의 예약 실행(wrangler.toml의 triggers)에서 아침 체크인 알림을 보낸다.
+// 테스트가 app.request를 그대로 쓰도록 app에 scheduled를 붙여 내보낸다.
+export default Object.assign(app, {
+  scheduled(event: { scheduledTime: number }, env: Env, ctx: { waitUntil(promise: Promise<unknown>): void }) {
+    ctx.waitUntil(sendMorningReminders(env, new Date(event.scheduledTime)));
+  },
+});

@@ -1,8 +1,8 @@
 /**
  * 앱의 상태와 기기 저장(localStorage). 로그인이 없으므로 사용자의 기록은 여기에만 있다.
  *
- * 저장하는 값은 partialize에 적힌 7개뿐이다. 탭이나 알림은 저장하지 않는다.
- * onboarded(시작 안내를 마쳤는지), requests·requestsCheckedOn(등록 요청한 바코드, lib/requestWatch.ts)은 기록이 아니라 기기의 상태라서 내보내기 파일(Saved)에는 넣지 않는다.
+ * 저장하는 값은 partialize에 적힌 8개뿐이다. 탭이나 알림은 저장하지 않는다.
+ * onboarded(시작 안내를 마쳤는지), requests·requestsCheckedOn(등록 요청한 바코드, lib/requestWatch.ts), reminderHour(아침 알림 시각, lib/push.ts)은 기록이 아니라 기기의 상태라서 내보내기 파일(Saved)에는 넣지 않는다.
  *
  * 저장할 값을 추가하려면
  *   1. State와 EMPTY에 더한다
@@ -38,6 +38,8 @@ interface State {
   requests: ProductRequest[];
   /** 등록 여부를 마지막으로 확인한 날(YYYY-MM-DD). 하루 한 번만 묻는다. */
   requestsCheckedOn: string | null;
+  /** 아침 체크인 알림을 받는 시각(한국 시각). 끄면 null */
+  reminderHour: number | null;
   tab: TabKey;
   focusMenuId: string | null;
   toast: Toast | null;
@@ -51,6 +53,7 @@ interface State {
   /** 시작 안내에서 고른 설정을 저장하고 다시 묻지 않는다. 고르지 않은 값은 그대로 둔다. */
   finishOnboarding(patch: Partial<SkinProfile>): void;
   addRequest(code: string): void;
+  setReminderHour(hour: number | null): void;
   /** 확인한 날을 남기고, 등록되었거나 오래된 요청(done)을 뺀다. */
   markRequestsChecked(day: string, done: readonly string[]): void;
   addLog(entry: { name: string; axes: AxisScores; totalScore: number; portion?: number }): string;
@@ -142,6 +145,12 @@ const readCheckedOn = (saved: unknown): string | null => {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 };
 
+/** 저장된 알림 시각을 읽는다. 고를 수 있는 시각(5~11시)이 아니면 꺼진 것으로 본다. */
+export function readReminderHour(saved: unknown): number | null {
+  const value = typeof saved === 'object' && saved !== null ? (saved as { reminderHour?: unknown }).reminderHour : null;
+  return typeof value === 'number' && Number.isInteger(value) && value >= 5 && value <= 11 ? value : null;
+}
+
 const EMPTY = { profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [] };
 
 // ── 기기 저장 ──
@@ -222,7 +231,7 @@ function pullOtherTab(): void {
     }
     // 다른 탭에서 시작 안내를 마쳤으면 이 탭에서도 다시 묻지 않는다.
     // 다른 탭이 남긴 등록 요청과 확인한 날도 받는다(같은 날 두 탭이 함께 묻지 않게).
-    const shared = { requests: readRequests(state), requestsCheckedOn: readCheckedOn(state) };
+    const shared = { requests: readRequests(state), requestsCheckedOn: readCheckedOn(state), reminderHour: readReminderHour(state) };
     useSkinPassStore.setState(readOnboarded(state) ? { ...next, ...shared, onboarded: true } : { ...next, ...shared });
   } catch {
     // 읽을 수 없는 값은 무시하고 현재 상태를 유지한다.
@@ -238,6 +247,7 @@ export const useSkinPassStore = create<State>()(
       onboarded: false,
       requests: [],
       requestsCheckedOn: null,
+      reminderHour: null,
       tab: 'scan',
       focusMenuId: null,
       toast: null,
@@ -247,6 +257,7 @@ export const useSkinPassStore = create<State>()(
       setTab: (tab, focusMenuId = null) => set({ tab, focusMenuId }),
       // ── 동작 ── 저장할 값을 바꾸는 동작은 반드시 pullOtherTab()으로 시작한다.
       updateProfile: (patch) => { pullOtherTab(); set((s) => ({ profile: { ...s.profile, ...patch } })); },
+      setReminderHour: (hour) => { pullOtherTab(); set({ reminderHour: hour }); },
       addRequest: (code) => {
         pullOtherTab();
         set((s) => ({ requests: [...s.requests.filter((r) => r.code !== code), { code, at: new Date().toISOString() }].slice(-MAX_REQUESTS) }));
@@ -318,7 +329,7 @@ export const useSkinPassStore = create<State>()(
       resetAll: () => {
         lastOwn = null;
         try { localStorage.removeItem(DAMAGED_KEY); } catch { /* 저장소를 쓸 수 없으면 지울 것도 없다 */ }
-        set({ ...EMPTY, onboarded: false, requests: [], requestsCheckedOn: null, checkinReminderHidden: false, toast: null, notice: null });
+        set({ ...EMPTY, onboarded: false, requests: [], requestsCheckedOn: null, reminderHour: null, checkinReminderHidden: false, toast: null, notice: null });
       },
     }),
     {
@@ -326,8 +337,8 @@ export const useSkinPassStore = create<State>()(
       version: 1,
       storage: createJSONStorage(() => storage),
       // 기기에 저장하는 값. 여기에 없으면 새로고침할 때 사라진다.
-      partialize: ({ profile, logs, checkins, recentProductIds, onboarded, requests, requestsCheckedOn }) => ({ profile, logs, checkins, recentProductIds, onboarded, requests, requestsCheckedOn }),
-      merge: (saved, current) => ({ ...current, ...restore(saved), onboarded: readOnboarded(saved), requests: readRequests(saved), requestsCheckedOn: readCheckedOn(saved) }),
+      partialize: ({ profile, logs, checkins, recentProductIds, onboarded, requests, requestsCheckedOn, reminderHour }) => ({ profile, logs, checkins, recentProductIds, onboarded, requests, requestsCheckedOn, reminderHour }),
+      merge: (saved, current) => ({ ...current, ...restore(saved), onboarded: readOnboarded(saved), requests: readRequests(saved), requestsCheckedOn: readCheckedOn(saved), reminderHour: readReminderHour(saved) }),
     },
   ),
 );

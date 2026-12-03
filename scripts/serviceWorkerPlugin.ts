@@ -7,6 +7,22 @@ import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
 import type { Plugin } from 'vite';
 
+/**
+ * 아침 체크인 알림(src/worker/push/morning.ts)을 받는 부분. 알림에 내용이 없으므로 문구는 여기서 정한다.
+ * 누르면 열린 앱 창을 앞으로 가져오거나 새로 열고, 주소의 #checkin으로 피부 로그를 연다(client/App.tsx).
+ * 확인할 테스트: tests/push.test.ts의 "서비스 워커의 알림 처리"
+ */
+export const PUSH_WORKER_SOURCE = `self.addEventListener('push', (e) => e.waitUntil(self.registration.showNotification('스킨패스', { body: '오늘 아침 피부는 어떤가요? 체크인을 남겨 주세요.', icon: '/icon-192.png', tag: 'checkin' })));
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    const open = list.find((c) => 'focus' in c);
+    if (open) { open.navigate('/#checkin'); return open.focus(); }
+    return self.clients.openWindow('/#checkin');
+  }));
+});
+`;
+
 /** 빌드 결과 파일 목록을 담은 서비스 워커를 만든다. API 응답은 저장하지 않는다. */
 export function serviceWorker(): Plugin {
   return {
@@ -45,7 +61,7 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)));
   }
 });
-`,
+${PUSH_WORKER_SOURCE}`,
       });
     },
   };

@@ -32,6 +32,17 @@ export function App() {
   // 시작 안내를 마치기 전에는 카메라 권한 창이 안내 뒤에서 뜨지 않게 스캔을 멈춘다.
   const onboarded = useSkinPassStore((s) => s.onboarded);
   // 등록 요청한 상품이 등록되었는지 하루 한 번 확인한다. 앱을 오래 켜 두는 경우를 위해 화면으로 돌아올 때도 묻는다.
+  // 아침 체크인 알림을 눌러 열면 주소가 /#checkin이다(서비스 워커). 피부 로그를 열고 주소를 되돌린다.
+  useEffect(() => {
+    const open = () => {
+      if (location.hash !== '#checkin') return;
+      useSkinPassStore.getState().setTab('log');
+      history.replaceState(null, '', location.pathname + location.search);
+    };
+    open();
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, []);
   useEffect(() => {
     const check = () => { if (!document.hidden) void checkRequests(); };
     check();

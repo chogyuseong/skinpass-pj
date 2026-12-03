@@ -16,6 +16,15 @@
 - 같은 이유로 D1 백업은 자동화하지 않았습니다. `scripts/backup.sh`를 로컬에서 돌립니다.
 - 운영 환경이 생기면 파일의 `OPS_DATABASE`, `OPS_ENV`를 바꿉니다.
 
+## 아침 체크인 알림
+    npx wrangler d1 execute <DB> --remote --command "SELECT hour, count(*) AS n, sum(last_sent_on = date('now', '+9 hours')) AS sent_today FROM push_subscriptions GROUP BY hour"
+
+시각별 구독 수와 오늘 보낸 수를 봅니다. 10분마다 도는 예약 실행(Cron Trigger)이 보내며, 한 번에 40개씩이라 한 시각에 240개를 넘으면 늦게 가거나 빠집니다(`src/worker/push/morning.ts`의 `BATCH`). 보내기 오류는 Worker 로그(observability)에 남습니다.
+
+- 키가 없으면(`VAPID_PUBLIC_KEY`, `VAPID_SUBJECT`, 비밀값 `VAPID_PRIVATE_KEY`) 아무것도 보내지 않습니다.
+- 키를 바꾸면 모든 구독이 쓸 수 없게 됩니다. 테이블을 비우고(`DELETE FROM push_subscriptions`) 사용자에게 다시 켜 달라고 알립니다.
+- 개인키가 새었다면 바로 새 키로 바꿉니다. 알림에는 내용이 없지만, 키가 있으면 남이 이 앱의 이름으로 알림을 보낼 수 있습니다.
+
 ## 오류 확인
     npx wrangler d1 execute <DB> --remote --command "SELECT * FROM error_events ORDER BY day DESC, event_count DESC LIMIT 20"
 

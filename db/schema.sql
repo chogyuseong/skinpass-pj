@@ -53,6 +53,16 @@ CREATE TABLE IF NOT EXISTS product_requests (
   last_requested_on TEXT NOT NULL
 );
 
+-- 아침 체크인 알림의 구독. 푸시 주소와 받을 시각(한국 시각)만 저장한다(src/worker/routes/push.ts).
+-- 알림을 끄거나 받는 서비스가 구독이 없어졌다고 답하면 지운다.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  endpoint TEXT PRIMARY KEY,
+  hour INTEGER NOT NULL CHECK (hour BETWEEN 5 AND 11),
+  created_on TEXT NOT NULL,
+  last_sent_on TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_push_hour ON push_subscriptions (hour);
+
 -- 화면 오류의 날짜별 횟수. 메시지와 사용자 정보는 저장하지 않는다.
 CREATE TABLE IF NOT EXISTS error_events (
   day TEXT NOT NULL,

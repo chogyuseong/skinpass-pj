@@ -10,6 +10,8 @@ import { features } from '../../features.ts';
 import { MAX_BACKUP_BYTES, buildBackup, mergeBackup, parseBackup } from '../../lib/backup.ts';
 import { InstallHint } from '../onboarding/InstallHint.tsx';
 import { PrivacySheet } from './PrivacySheet.tsx';
+import { ReminderSettings } from './ReminderSettings.tsx';
+import { disableReminder } from '../../lib/push.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 
 const SKIN_TYPES: readonly [SkinType, string][] = [['OILY_ACNE', '지성·여드름'], ['COMBINATION', '복합성'], ['DRY_SENSITIVE', '건성·민감'], ['NORMAL', '중성']];
@@ -74,9 +76,10 @@ export function ProfileView() {
         </Switch>
       </section>
       <Choices label="하루 피부 부하 한도" options={BUDGETS.map((b) => [b, `${b}pt`] as const)} value={dailyLoadBudget} onChange={(v) => update({ dailyLoadBudget: v })} columns="grid-cols-3" />
+      <ReminderSettings />
       <section className="px-4 py-5">
         <h2 className="font-semibold">내 데이터</h2>
-        <p className="mt-1 text-sm text-ink-secondary">설정과 기록은 이 기기에만 저장됩니다.{features.photoScan && ' 라벨을 촬영하면 사진이 판독을 위해 Google Gemini로 전송됩니다.'}</p>
+        <p className="mt-1 text-sm text-ink-secondary">설정과 기록은 이 기기에만 저장됩니다. 아침 체크인 알림을 켜면 알림 주소와 받을 시각만 서버에 저장됩니다.{features.photoScan && ' 라벨을 촬영하면 사진이 판독을 위해 Google Gemini로 전송됩니다.'}</p>
         <div className="mt-3"><InstallHint /></div>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button type="button" onClick={exportFile} className="min-h-11 border border-hairline text-sm font-semibold">기록 내보내기</button>
@@ -101,7 +104,11 @@ export function ProfileView() {
             <div className="mt-4 grid grid-cols-2 gap-2">
               {/* 되돌릴 수 없는 동작이므로 처음 포커스는 안전한 쪽(취소)에 둔다(ui/Sheet.tsx가 data-autofocus를 읽는다). */}
               <button type="button" data-autofocus onClick={() => setConfirming(false)} className="h-12 border border-hairline font-semibold">취소</button>
-              <button type="button" onClick={() => { reset(); setConfirming(false); showToast('모든 기록을 지웠습니다'); }} className="h-12 bg-high font-semibold text-white">모두 지우기</button>
+              <button type="button" onClick={() => {
+                // 알림이 켜져 있으면 서버의 구독도 지운다. 그대로 두면 기록을 지운 뒤에도 알림이 온다.
+                if (useSkinPassStore.getState().reminderHour !== null) void disableReminder();
+                reset(); setConfirming(false); showToast('모든 기록을 지웠습니다');
+              }} className="h-12 bg-high font-semibold text-white">모두 지우기</button>
             </div>
           </div>
         </Sheet>

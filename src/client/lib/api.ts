@@ -96,6 +96,13 @@ export async function lookupBarcode(code: string): Promise<BarcodeResult> {
 export const reportLabel = (barcode: string) =>
   request<{ ok: true }>('/api/reports', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ barcode }) });
 
+// 아침 체크인 알림(lib/push.ts). 서버에는 푸시 주소와 시각만 보낸다.
+export const fetchPushKey = () => request<{ publicKey: string }>('/api/push/key');
+export const savePushSubscription = (endpoint: string, hour: number) =>
+  request<{ ok: true }>('/api/push', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint, hour }) });
+export const removePushSubscription = (endpoint: string) =>
+  request<{ ok: true }>('/api/push/unsubscribe', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint }) });
+
 export const requestProduct = (barcode: string) =>
   request<{ ok: true }>('/api/requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ barcode }) });
 
