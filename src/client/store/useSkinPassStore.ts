@@ -1,8 +1,8 @@
 /**
  * 앱의 상태와 기기 저장(localStorage). 로그인이 없으므로 사용자의 기록은 여기에만 있다.
  *
- * 저장하는 값은 partialize에 적힌 5개뿐이다. 탭이나 알림은 저장하지 않는다.
- * onboarded(시작 안내를 마쳤는지)는 기록이 아니라 기기의 상태라서 내보내기 파일(Saved)에는 넣지 않는다.
+ * 저장하는 값은 partialize에 적힌 7개뿐이다. 탭이나 알림은 저장하지 않는다.
+ * onboarded(시작 안내를 마쳤는지), requests·requestsCheckedOn(등록 요청한 바코드, lib/requestWatch.ts)은 기록이 아니라 기기의 상태라서 내보내기 파일(Saved)에는 넣지 않는다.
  *
  * 저장할 값을 추가하려면
  *   1. State와 EMPTY에 더한다
@@ -21,6 +21,9 @@ import { DEFAULT_PROFILE, skinProfileSchema, type AxisScores, type ConsumptionLo
 import { dayKey } from '../lib/format.ts';
 import { MAX_PORTION, PORTIONS, scalePortion } from '../lib/portion.ts';
 
+export interface ProductRequest { code: string; at: string }
+const MAX_REQUESTS = 20;
+
 export type TabKey = 'scan' | 'dining' | 'log' | 'profile';
 export interface Toast { id: number; message: string; undo?: () => void }
 
@@ -31,6 +34,10 @@ interface State {
   recentProductIds: string[];
   /** 처음 여는 사람에게 묻는 시작 안내를 마쳤는지(components/onboarding/WelcomeSheet.tsx) */
   onboarded: boolean;
+  /** 등록 요청한 바코드와 요청한 시각. 등록되면 알리려고 남긴다(lib/requestWatch.ts). */
+  requests: ProductRequest[];
+  /** 등록 여부를 마지막으로 확인한 날(YYYY-MM-DD). 하루 한 번만 묻는다. */
+  requestsCheckedOn: string | null;
   tab: TabKey;
   focusMenuId: string | null;
   toast: Toast | null;
@@ -43,6 +50,9 @@ interface State {
   updateProfile(patch: Partial<SkinProfile>): void;
   /** 시작 안내에서 고른 설정을 저장하고 다시 묻지 않는다. 고르지 않은 값은 그대로 둔다. */
   finishOnboarding(patch: Partial<SkinProfile>): void;
+  addRequest(code: string): void;
+  /** 확인한 날을 남기고, 등록되었거나 오래된 요청(done)을 뺀다. */
+  markRequestsChecked(day: string, done: readonly string[]): void;
   addLog(entry: { name: string; axes: AxisScores; totalScore: number; portion?: number }): string;
   /** 최신 정보로 다시 계산한 1개 기준 점수를 넣는다. 기록의 양만큼 곱해서 저장한다. */
   updateLog(id: string, patch: { axes: AxisScores; totalScore: number }): void;
@@ -118,6 +128,19 @@ export const BACKFILL_DAYS = 7;
 export function backfillDays(now = new Date()): string[] {
   return Array.from({ length: BACKFILL_DAYS }, (_, i) => { const d = new Date(now); d.setDate(d.getDate() - i); return dayKey(d); });
 }
+
+const requestSchema = z.object({ code: z.string().regex(/^\d{8,14}$/), at: z.string().refine((s) => !Number.isNaN(Date.parse(s))) });
+
+/** 저장된 등록 요청을 읽는다. 이 값이 생기기 전의 저장값이나 잘못된 항목은 버린다. */
+export function readRequests(saved: unknown): ProductRequest[] {
+  const value = typeof saved === 'object' && saved !== null ? (saved as { requests?: unknown }).requests : undefined;
+  return Array.isArray(value) ? value.flatMap((item) => { const r = requestSchema.safeParse(item); return r.success ? [r.data] : []; }).slice(-MAX_REQUESTS) : [];
+}
+
+const readCheckedOn = (saved: unknown): string | null => {
+  const value = typeof saved === 'object' && saved !== null ? (saved as { requestsCheckedOn?: unknown }).requestsCheckedOn : null;
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+};
 
 const EMPTY = { profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [] };
 
@@ -198,7 +221,9 @@ function pullOtherTab(): void {
       next.profile.strictCrossContamination ||= profile.strictCrossContamination;
     }
     // 다른 탭에서 시작 안내를 마쳤으면 이 탭에서도 다시 묻지 않는다.
-    useSkinPassStore.setState(readOnboarded(state) ? { ...next, onboarded: true } : next);
+    // 다른 탭이 남긴 등록 요청과 확인한 날도 받는다(같은 날 두 탭이 함께 묻지 않게).
+    const shared = { requests: readRequests(state), requestsCheckedOn: readCheckedOn(state) };
+    useSkinPassStore.setState(readOnboarded(state) ? { ...next, ...shared, onboarded: true } : { ...next, ...shared });
   } catch {
     // 읽을 수 없는 값은 무시하고 현재 상태를 유지한다.
   }
@@ -211,6 +236,8 @@ export const useSkinPassStore = create<State>()(
     (set, get) => ({
       ...EMPTY,
       onboarded: false,
+      requests: [],
+      requestsCheckedOn: null,
       tab: 'scan',
       focusMenuId: null,
       toast: null,
@@ -220,6 +247,14 @@ export const useSkinPassStore = create<State>()(
       setTab: (tab, focusMenuId = null) => set({ tab, focusMenuId }),
       // ── 동작 ── 저장할 값을 바꾸는 동작은 반드시 pullOtherTab()으로 시작한다.
       updateProfile: (patch) => { pullOtherTab(); set((s) => ({ profile: { ...s.profile, ...patch } })); },
+      addRequest: (code) => {
+        pullOtherTab();
+        set((s) => ({ requests: [...s.requests.filter((r) => r.code !== code), { code, at: new Date().toISOString() }].slice(-MAX_REQUESTS) }));
+      },
+      markRequestsChecked: (day, done) => {
+        pullOtherTab();
+        set((s) => ({ requestsCheckedOn: day, requests: s.requests.filter((r) => !done.includes(r.code)) }));
+      },
       finishOnboarding: (patch) => { pullOtherTab(); set((s) => ({ profile: { ...s.profile, ...patch }, onboarded: true })); },
       // 기록하고 되돌리기 알림을 띄운다. 최근 2000개만 남긴다. 반환값은 나중에 점수를 고칠 때 쓴다.
       addLog: (entry) => {
@@ -283,7 +318,7 @@ export const useSkinPassStore = create<State>()(
       resetAll: () => {
         lastOwn = null;
         try { localStorage.removeItem(DAMAGED_KEY); } catch { /* 저장소를 쓸 수 없으면 지울 것도 없다 */ }
-        set({ ...EMPTY, onboarded: false, checkinReminderHidden: false, toast: null, notice: null });
+        set({ ...EMPTY, onboarded: false, requests: [], requestsCheckedOn: null, checkinReminderHidden: false, toast: null, notice: null });
       },
     }),
     {
@@ -291,8 +326,8 @@ export const useSkinPassStore = create<State>()(
       version: 1,
       storage: createJSONStorage(() => storage),
       // 기기에 저장하는 값. 여기에 없으면 새로고침할 때 사라진다.
-      partialize: ({ profile, logs, checkins, recentProductIds, onboarded }) => ({ profile, logs, checkins, recentProductIds, onboarded }),
-      merge: (saved, current) => ({ ...current, ...restore(saved), onboarded: readOnboarded(saved) }),
+      partialize: ({ profile, logs, checkins, recentProductIds, onboarded, requests, requestsCheckedOn }) => ({ profile, logs, checkins, recentProductIds, onboarded, requests, requestsCheckedOn }),
+      merge: (saved, current) => ({ ...current, ...restore(saved), onboarded: readOnboarded(saved), requests: readRequests(saved), requestsCheckedOn: readCheckedOn(saved) }),
     },
   ),
 );

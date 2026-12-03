@@ -279,7 +279,7 @@ describe('등록되지 않은 바코드', () => {
     const calls = () => vi.mocked(fetch).mock.calls.filter(([u]) => String(u).endsWith('/api/requests'));
     expect(calls()).toHaveLength(0);
     fireEvent.click(within(dialog).getByRole('button', { name: '등록 요청하기' }));
-    expect(await within(dialog).findByText('등록 요청을 보냈습니다')).toBeTruthy();
+    expect(await within(dialog).findByText(/^등록 요청을 보냈습니다/)).toBeTruthy();
     expect(calls()).toHaveLength(1);
     expect(JSON.parse(String(calls()[0]![1]!.body))).toEqual({ barcode: '8800000000001' });
   });

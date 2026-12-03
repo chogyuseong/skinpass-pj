@@ -8,7 +8,7 @@
  *   4. 그사이 식단에 기록했다면 기록의 점수도 고친다
  */
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { analyzeCorrelation } from '../shared/engine/correlationEngine.ts';
 import { toPayload, tryAnalyzeProduct } from '../shared/engine/productAnalysis.ts';
 import type { PersonalTrigger } from '../shared/engine/skinLoadEngine.ts';
@@ -22,6 +22,7 @@ import { ResultDrawer, type Inspection } from './components/result/ResultDrawer.
 import { ScannerView } from './components/scanner/ScannerView.tsx';
 import { fetchProduct, localAlternatives, type ProductHit } from './lib/api.ts';
 import { useSkinPassStore } from './store/useSkinPassStore.ts';
+import { checkRequests } from './lib/requestWatch.ts';
 
 export function App() {
   const tab = useSkinPassStore((s) => s.tab);
@@ -30,6 +31,13 @@ export function App() {
   const addRecent = useSkinPassStore((s) => s.addRecent);
   // 시작 안내를 마치기 전에는 카메라 권한 창이 안내 뒤에서 뜨지 않게 스캔을 멈춘다.
   const onboarded = useSkinPassStore((s) => s.onboarded);
+  // 등록 요청한 상품이 등록되었는지 하루 한 번 확인한다. 앱을 오래 켜 두는 경우를 위해 화면으로 돌아올 때도 묻는다.
+  useEffect(() => {
+    const check = () => { if (!document.hidden) void checkRequests(); };
+    check();
+    document.addEventListener('visibilitychange', check);
+    return () => document.removeEventListener('visibilitychange', check);
+  }, []);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [searching, setSearching] = useState(false);
   // 검색에 입력한 바코드 숫자. 스캔 화면이 받아서 카메라로 읽은 것과 같은 길로 조회한다.
