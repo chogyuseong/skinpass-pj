@@ -75,6 +75,14 @@ CREATE TABLE IF NOT EXISTS error_events (
   PRIMARY KEY (day, name, source)
 );
 
+-- 사용 횟수의 날짜별 합계(src/worker/routes/usage.ts). 이름은 정해진 목록만 받고, 누가 보냈는지는 저장하지 않는다.
+CREATE TABLE IF NOT EXISTS usage_events (
+  day TEXT NOT NULL,
+  name TEXT NOT NULL,
+  event_count INTEGER NOT NULL,
+  PRIMARY KEY (day, name)
+);
+
 -- "포장지와 달라요" 신고. 검수 날짜와 같거나 나중이면 '우유 표시 없음'을 거둔다.
 CREATE TABLE IF NOT EXISTS label_reports (
   barcode TEXT PRIMARY KEY,

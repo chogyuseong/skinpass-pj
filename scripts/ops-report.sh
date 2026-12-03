@@ -18,6 +18,11 @@ errors=$(query "SELECT day, name, source, event_count FROM error_events WHERE da
 echo "최근 이틀의 화면 오류: $errors"
 [ "$errors" = '[]' ] || status=2
 
+# 사용 횟수(정보만 보여 주고 종료 코드에는 반영하지 않는다). 지표의 뜻은 docs/metrics.md에 있다.
+# 표가 아직 없어도(마이그레이션 전) 점검 전체를 실패로 만들지 않는다.
+usage=$(query "SELECT day, name, event_count FROM usage_events WHERE day >= date('now', '+9 hours', '-7 days') ORDER BY day DESC, name" 2>/dev/null) || usage='(조회하지 못함: usage_events 표가 있는지 확인)'
+echo "최근 7일 사용 횟수: $usage"
+
 requests=$(query "SELECT barcode, request_count, last_requested_on FROM product_requests ORDER BY request_count DESC LIMIT 20")
 echo "요청이 많은 미등록 상품: $requests"
 

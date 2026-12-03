@@ -16,6 +16,8 @@ export interface Env {
   REQUEST_LIMITER?: Env['SCAN_LIMITER'];
   /** 이름 검색의 호출 제한. 글자를 칠 때마다 요청이 가므로 다른 것보다 넉넉하게 둔다. */
   SEARCH_LIMITER?: Env['SCAN_LIMITER'];
+  /** 사용 횟수 집계의 호출 제한. 등록 요청의 한도를 쓰지 않도록 따로 둔다. */
+  USAGE_LIMITER?: Env['SCAN_LIMITER'];
   SCAN_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
   /** 아침 체크인 알림(push/). 공개키와 연락처는 vars, 개인키는 wrangler secret으로 넣는다. 하나라도 없으면 알림을 보내지 않는다. */
   VAPID_PUBLIC_KEY?: string;

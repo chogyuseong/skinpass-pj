@@ -20,6 +20,7 @@ import { createJSONStorage, persist, type StateStorage } from 'zustand/middlewar
 import { DEFAULT_PROFILE, skinProfileSchema, type AxisScores, type ConsumptionLog, type SkinCheckin, type SkinProfile, type SkinStatus } from '../../shared/types/domain.ts';
 import { dayKey } from '../lib/format.ts';
 import { MAX_PORTION, PORTIONS, scalePortion } from '../lib/portion.ts';
+import { OPEN_KEY, track } from '../lib/usage.ts';
 
 /** 등록 요청. checkedAt은 마지막으로 등록 여부를 물은 시각이며, 오래 묻지 않은 것부터 묻는다(독립 리뷰 21-5). */
 export interface ProductRequest { code: string; at: string; checkedAt?: string }
@@ -274,6 +275,7 @@ export const useSkinPassStore = create<State>()(
         pullOtherTab();
         const log: ConsumptionLog = { ...entry, id: newId(), consumedAt: new Date().toISOString() };
         set((s) => ({ logs: [...s.logs, log].slice(-2000) }));
+        track('log_saved');
         get().showToast('오늘 식단에 기록했습니다', () => { pullOtherTab(); set((s) => ({ logs: s.logs.filter((l) => l.id !== log.id) })); });
         return log.id;
       },
@@ -316,6 +318,7 @@ export const useSkinPassStore = create<State>()(
         const at = day === undefined || day === today ? now : new Date(y!, m! - 1, d!, 9);
         const entry: SkinCheckin = { id: newId(), checkedAt: at.toISOString(), status };
         set((s) => ({ checkins: [...s.checkins.filter((c) => dayKey(c.checkedAt) !== dayKey(at)), entry].sort((a, b) => a.checkedAt.localeCompare(b.checkedAt)) }));
+        track('checkin_saved');
       },
       addRecent: (id) => { pullOtherTab(); set((s) => ({ recentProductIds: [id, ...s.recentProductIds.filter((r) => r !== id)].slice(0, 8) })); },
       showToast: (message, undo, important = false) => set(important ? { notice: message } : { toast: { id: counter++, message, ...(undo ? { undo } : {}) } }),
@@ -330,7 +333,7 @@ export const useSkinPassStore = create<State>()(
       // 따로 보관해 둔 손상된 값도 이 기기의 기록이므로 함께 지운다(개인정보 안내의 약속).
       resetAll: () => {
         lastOwn = null;
-        try { localStorage.removeItem(DAMAGED_KEY); } catch { /* 저장소를 쓸 수 없으면 지울 것도 없다 */ }
+        try { localStorage.removeItem(DAMAGED_KEY); localStorage.removeItem(OPEN_KEY); } catch { /* 저장소를 쓸 수 없으면 지울 것도 없다 */ }
         set({ ...EMPTY, onboarded: false, requests: [], requestsCheckedOn: null, reminderHour: null, checkinReminderHidden: false, toast: null, notice: null });
       },
     }),

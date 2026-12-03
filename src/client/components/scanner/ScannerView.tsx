@@ -11,6 +11,7 @@ import { PRODUCTS } from '../../../shared/data/seedData.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import type { Product } from '../../../shared/types/domain.ts';
 import { ApiError, lookupBarcode, scanLabel, type BarcodeResult } from '../../lib/api.ts';
+import { track } from '../../lib/usage.ts';
 import { compressImage } from '../../lib/imageCompress.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
@@ -103,9 +104,10 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
   const onBarcode = (code: string) => void run('barcode', async () => {
     try {
       const found = await lookupBarcode(code);
-      return () => onFound(found);
+      // 결과를 실제로 보여 줄 때만 센다. 그 전에 취소된 조회는 세지 않는다(독립 리뷰 22-5).
+      return () => { track('scan_found'); onFound(found); };
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) return () => setUnknown(code);
+      if (error instanceof ApiError && error.status === 404) return () => { track('scan_missing'); setUnknown(code); };
       throw error;
     }
   });

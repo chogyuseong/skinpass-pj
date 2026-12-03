@@ -13,6 +13,7 @@ import { isInitials, matchByAlias, matchMenus, matchMenusByInitials, matchProduc
 import type { Product } from '../../../shared/types/domain.ts';
 import { fetchMenus, searchProducts } from '../../lib/api.ts';
 import { menuGrade, needsDairyCheck } from '../../lib/menu.ts';
+import { track } from '../../lib/usage.ts';
 import { useSkinPassStore, type TabKey } from '../../store/useSkinPassStore.ts';
 import { ResultPill, ScorePill } from '../ui/ScorePill.tsx';
 import { ImportantNotice, Toast } from '../ui/Toast.tsx';
@@ -50,7 +51,7 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
     const timer = setTimeout(() => setSettled(trimmed), 200);
     return () => clearTimeout(timer);
   }, [trimmed]);
-  const { data, refetch, isFetching } = useQuery({ queryKey: ['products', settled], queryFn: () => searchProducts(settled), enabled: searchable && settled === trimmed });
+  const { data, refetch, isFetching } = useQuery({ queryKey: ['products', settled], queryFn: async () => { const result = await searchProducts(settled); track('search'); return result; }, enabled: searchable && settled === trimmed });
   // 지금 검색어에 대한 답만 쓴다. 입력이 멈추기를 기다리는 동안에는 이전 검색어의 답이 남아 있다.
   const found = settled === trimmed ? data : undefined;
   const remote = found?.products;

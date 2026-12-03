@@ -16,6 +16,7 @@ import { sendMorningReminders } from './push/morning.ts';
 import { reports } from './routes/reports.ts';
 import { requests } from './routes/requests.ts';
 import { scan } from './routes/scan.ts';
+import { usage } from './routes/usage.ts';
 
 export type { Env } from './env.ts';
 
@@ -30,6 +31,7 @@ app.route('/api/requests', requests);
 app.route('/api/reports', reports);
 app.route('/api/errors', errors);
 app.route('/api/push', push);
+app.route('/api/usage', usage);
 app.notFound((c) => c.json({ message: '요청한 정보를 찾을 수 없습니다.' }, 404));
 app.onError((error, c) => {
   console.error(error);

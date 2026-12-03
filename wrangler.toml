@@ -56,6 +56,13 @@ name = "SEARCH_LIMITER"
 namespace_id = "1005"
 simple = { limit = 120, period = 60 }
 
+# 사용 횟수 집계(/api/usage). 등록 요청과 한도를 나누지 않도록 따로 둔다.
+# 통신사 NAT나 같은 와이파이에서는 여러 사람이 한 주소를 쓰므로 넉넉하게 둔다(독립 리뷰 22-1).
+[[ratelimits]]
+name = "USAGE_LIMITER"
+namespace_id = "1007"
+simple = { limit = 120, period = 60 }
+
 # 검증용 환경: npm run build && npx wrangler deploy --env staging
 [env.staging]
 # VAPID 개인키는 npx wrangler secret put VAPID_PRIVATE_KEY --env staging 으로 넣었다(공개키와 짝).
@@ -82,4 +89,9 @@ simple = { limit = 10, period = 60 }
 [[env.staging.ratelimits]]
 name = "SEARCH_LIMITER"
 namespace_id = "1006"
+simple = { limit = 120, period = 60 }
+
+[[env.staging.ratelimits]]
+name = "USAGE_LIMITER"
+namespace_id = "1008"
 simple = { limit = 120, period = 60 }
