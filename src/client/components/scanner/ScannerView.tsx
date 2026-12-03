@@ -16,6 +16,7 @@ import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
 import { features } from '../../features.ts';
 import { Sheet } from '../ui/Sheet.tsx';
+import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import type { Inspection } from '../result/ResultDrawer.tsx';
 import { UnknownProductSheet } from './UnknownProductSheet.tsx';
 import { useCamera } from './useCamera.ts';
@@ -203,6 +204,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
             <h2 className="font-semibold">예시 상품으로 체험하기</h2>
             <button type="button" onClick={() => setSamples(false)} aria-label="예시 상품 닫기" className="grid size-11 place-items-center"><X size={20} strokeWidth={1.5} /></button>
           </div>
+          <ListVerdictNote />
           <ul className="divide-y divide-hairline pb-[env(safe-area-inset-bottom)]">
             {SAMPLE_IDS.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []).map((p) => {
               const r = tryAnalyzeProduct(p, profile);

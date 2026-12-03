@@ -13,7 +13,7 @@ import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, type Pers
 import { AXIS_KEYS, type AxisKey, type ExtractedFoodPayload, type Product, type SkinLoadResult } from '../../../shared/types/domain.ts';
 import { AXIS_LABEL, GRADE } from '../../lib/format.ts';
 import { ApiError, reportLabel } from '../../lib/api.ts';
-import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 
@@ -77,6 +77,8 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
 }) {
   const profile = useSkinPassStore((s) => s.profile);
   const addLog = useSkinPassStore((s) => s.addLog);
+  // 기록하면 오늘 합계가 얼마가 되는지 보여 주려고 읽는다.
+  const loadToday = useSkinPassStore((s) => todayLoad(s.logs));
   const { payload } = inspection;
   const result = useMemo(() => {
     try {
@@ -90,7 +92,9 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
   const [reportMessage, setReportMessage] = useState('');
   // 신고하면 전송 결과와 상관없이 이 화면에서는 검수를 인정하지 않는다.
   const verification = inspection.product && reported ? { ...inspection.product, verifiedOn: null } : inspection.product;
-  const verdict = result && profile.strictDairyFree ? dairyVerdict(result, verification, { profile, byBarcode: inspection.byBarcode }) : null;
+  const judged = result && profile.strictDairyFree ? dairyVerdict(result, verification, { profile, byBarcode: inspection.byBarcode }) : null;
+  // 신고로 확인되지 않음이 된 것이면 "확인하지 않은 상품"이 아니라 신고 때문이라고 알린다.
+  const verdict = judged && reported && judged.status === 'unverified' ? { ...judged, reason: '포장지와 다르다는 신고가 있어 다시 확인할 때까지 확인되지 않음으로 표시합니다' } : judged;
   const grade = verdict?.status === 'present' ? 'DAIRY_BLOCKED' : result?.grade;
   async function report(barcode: string) {
     setReported(true);
@@ -140,6 +144,8 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
           <p className="leading-none">{verdict && <span className="mb-1 block text-sm text-ink-secondary">피부 부하</span>}<span className={`text-6xl font-bold tracking-tight ${g.text}`}>{result.totalScore}</span><span className="ml-1 text-lg text-ink-secondary">/ 100</span></p>
           <p className="text-right text-ink"><span className="block text-xl font-bold">{g.label}</span><span className="text-sm">{g.summary}</span></p>
         </div>
+        {/* 숫자의 뜻을 알려 준다. 축 이름은 lib/format.ts의 AXIS_LABEL과 같게 쓴다. */}
+        <p className="mt-2 text-sm text-ink-secondary">피부 부하는 유제품·정제당·정제탄수·산화지방을 더한 점수(0~100)로, 낮을수록 피부 부담이 적습니다.</p>
       </div>
       <p role="status" aria-label="정보 상태" className={freshness ? `border-b border-hairline px-4 py-2 text-sm ${inspection.freshness === 'updated' ? 'font-semibold' : 'text-ink-secondary'}` : 'sr-only'}>{freshness}</p>
       {verdict?.status === 'present' && (
@@ -151,6 +157,8 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
         <div className="border-b border-hairline px-4 py-3 text-sm">
           <p className="font-semibold">{verdict.status === 'absent' ? '확인한 포장지에 우유 표시가 없습니다' : '우유 여부가 확인되지 않았습니다'}</p>
           <p className="mt-1 text-ink-secondary">{verdict.reason}. {verdict.status === 'absent' ? '제조 시기와 공장에 따라 다를 수 있으니 먹기 전에 포장지를 확인하세요.' : '포장지의 알레르기 표시에서 우유를 확인하세요.'}</p>
+          {/* "우유 표시 없음"이라는 말을 넣지 않는다. 확인되지 않은 결과에 그 말이 보이지 않는지 tests/client.test.tsx가 확인한다. */}
+          {verdict.status === 'unverified' && <p className="mt-1 text-ink-secondary">원재료 글자만으로는 우유를 놓칠 수 있어, 사람이 포장지로 확인한 상품이 아니면 확인되지 않음으로 보여 드립니다.</p>}
         </div>
       )}
       {inspection.product?.barcode && profile.strictDairyFree && (
@@ -203,6 +211,10 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
         <span className="block">{BRAND.disclaimer}</span>
       </p>
       <div className="sticky bottom-0 border-t border-hairline bg-surface p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
+        <p className="mb-2 text-center text-sm text-ink-secondary">
+          기록하면 오늘 합계 {loadToday + result.totalScore} / {profile.dailyLoadBudget}pt
+          {loadToday + result.totalScore > profile.dailyLoadBudget && <b className="font-semibold text-high"> · 하루 한도를 넘습니다</b>}
+        </p>
         <button type="button" className="h-12 w-full bg-ink font-semibold text-white"
           onClick={() => { onLogged(addLog({ name: payload.productName || '이름 없는 상품', axes: result.axes, totalScore: result.totalScore })); onClose(); }}>
           오늘 식단에 기록 (+{result.totalScore}pt)

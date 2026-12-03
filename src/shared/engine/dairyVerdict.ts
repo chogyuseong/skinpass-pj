@@ -42,6 +42,18 @@ export interface DairyVerdict {
   reason: string;
 }
 
+/**
+ * 확인되지 않음의 이유를 사용자에게 알리는 문구로 나눈다. 판정은 바꾸지 않는다(위의 isVerifiedMilkFree가 정한다).
+ * 확인할 테스트: tests/explain.test.tsx의 "확인되지 않음의 이유"
+ */
+function unverifiedReason(product: Verification | null, today: string): string {
+  if (!product) return '등록된 상품이 아니라 포장지를 확인한 기록이 없습니다';
+  if (!product.verifiedOn) return '아직 포장지 확인을 마치지 않은 상품입니다';
+  const [checked, now] = [dayNumber(product.verifiedOn), dayNumber(today)];
+  if (checked !== null && now !== null && now - checked > VALID_DAYS) return `${product.verifiedOn}에 확인했지만 6개월이 지나 다시 확인해야 합니다`;
+  return '포장지로 확인한 기록이 없거나 확인한 지 오래되었습니다';
+}
+
 export function dairyVerdict(
   result: Pick<SkinLoadResult, 'axes' | 'dairySuspected' | 'hasCrossContaminationDairy'>,
   product: Verification | null,
@@ -51,7 +63,7 @@ export function dairyVerdict(
   if (result.axes.dairy > 0) return { status: 'present', reason: '유제품 성분이 확인되었습니다' };
   if (result.dairySuspected) return { status: 'present', reason: '유제품일 수 있는 표기가 있습니다' };
   if (profile.strictCrossContamination && result.hasCrossContaminationDairy) return { status: 'present', reason: '우유를 쓰는 시설에서 제조된 상품입니다' };
-  if (!product || !isVerifiedMilkFree(product, today)) return { status: 'unverified', reason: '포장지로 확인한 기록이 없거나 확인한 지 오래되었습니다' };
+  if (!product || !isVerifiedMilkFree(product, today)) return { status: 'unverified', reason: unverifiedReason(product, today) };
   // 이름이 같은 다른 상품일 수 있으므로, 손에 든 상품의 바코드로 찾았을 때만 인정한다.
   if (!byBarcode) return { status: 'unverified', reason: '바코드를 비추면 이 상품의 확인 기록을 볼 수 있습니다' };
   return { status: 'absent', reason: `${product.verifiedOn}에 포장지를 확인했습니다` };

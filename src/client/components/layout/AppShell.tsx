@@ -17,6 +17,7 @@ import { useSkinPassStore, type TabKey } from '../../store/useSkinPassStore.ts';
 import { ResultPill, ScorePill } from '../ui/ScorePill.tsx';
 import { ImportantNotice, Toast } from '../ui/Toast.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
+import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 
 const TABS = [
   { key: 'scan', label: '스캔', Icon: ScanLine },
@@ -91,6 +92,7 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
           <button type="button" disabled={isFetching} onClick={() => void refetch()} className="min-h-11 shrink-0 px-4 font-semibold underline underline-offset-4 disabled:opacity-50">다시 시도</button>
         </div>
       )}
+      {products.length > 0 && <ListVerdictNote />}
       {!trimmed && products.length > 0 && <h2 className="px-4 pb-1 pt-4 text-sm text-ink-muted">최근 확인한 상품</h2>}
       {products.map((p) => {
         const r = tryAnalyzeProduct(p, profile);
