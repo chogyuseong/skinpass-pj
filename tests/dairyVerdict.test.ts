@@ -175,7 +175,7 @@ describe('서버', () => {
     await report(env, { barcode: CODE });
     const search = (await (await app.request('https://x.example/api/products/search?q=매일두유', {}, env)).json()) as { products: Product[] };
     expect(search.products[0]).toMatchObject({ verifiedOn: null });
-    const alt = (await (await app.request('https://x.example/api/products/id/p-banana-milk', {}, env)).json()) as { alternatives: Product[] };
+    const alt = (await (await app.request('https://x.example/api/products/id/p-type-banana-milk', {}, env)).json()) as { alternatives: Product[] };
     expect(alt.alternatives.find((p) => p.barcode === CODE)).toMatchObject({ verifiedOn: null });
   });
   it('신고 기록을 읽지 못하면 검수를 인정하지 않는다', async () => {

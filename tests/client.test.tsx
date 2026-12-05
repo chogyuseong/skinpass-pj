@@ -235,8 +235,8 @@ describe('서버의 최신 정보 반영', () => {
     serve(() => d.promise);
     store().updateProfile({ strictDairyFree: false });
     mount();
-    openSample(/바나나맛우유/);
-    await d.reply({ product: PRODUCTS.find((p) => p.id === 'p-banana-milk'), alternatives: [{ ...choco, name: '서버 대체품' }] });
+    openSample(/바나나맛 가공유/);
+    await d.reply({ product: PRODUCTS.find((p) => p.id === 'p-type-banana-milk'), alternatives: [{ ...choco, name: '서버 대체품' }] });
     expect(screen.getByText('서버 대체품')).toBeTruthy();
     expect(screen.queryByText('아몬드브리즈 언스위트')).toBeNull();
   });
@@ -317,9 +317,9 @@ describe('최신 정보 일관성', () => {
   });
   it('대체품의 오래된 서버 정보를 믿지 않는다', async () => {
     store().updateProfile({ strictDairyFree: true });
-    answer((u) => (u.includes('/id/') ? { product: PRODUCTS.find((p) => p.id === 'p-banana-milk'), alternatives: [oldClean] } : null));
+    answer((u) => (u.includes('/id/') ? { product: PRODUCTS.find((p) => p.id === 'p-type-banana-milk'), alternatives: [oldClean] } : null));
     mount();
-    openSample(/바나나맛우유/);
+    openSample(/바나나맛 가공유/);
     await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
     expect(screen.queryByRole('button', { name: /허니버터칩/ })).toBeNull();
   });
@@ -517,11 +517,11 @@ describe('검수 기반 판정 화면', () => {
 describe('화면', () => {
   it('예시 상품을 확인하고 기록한다', () => {
     mount();
-    openSample(/바나나맛우유/);
+    openSample(/바나나맛 가공유/);
     expect(screen.getByRole('dialog').textContent).toContain('시너지 경고');
     click(/오늘 식단에 기록/);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(store().logs[0]).toMatchObject({ name: '바나나맛우유', totalScore: 72 });
+    expect(store().logs[0]).toMatchObject({ name: '바나나맛 가공유', totalScore: 72 });
     click('되돌리기');
     expect(store().logs).toEqual([]);
   });
@@ -533,7 +533,7 @@ describe('화면', () => {
   });
   it('대체품을 누르면 바로 그 결과를 보여준다', () => {
     mount();
-    openSample(/바나나맛우유/);
+    openSample(/바나나맛 가공유/);
     click(/아몬드브리즈/);
     expect(screen.getByRole('dialog', { name: /아몬드브리즈/ })).toBeTruthy();
   });
@@ -642,19 +642,19 @@ describe('화면', () => {
     mount();
     fireEvent.change(screen.getByLabelText('사진 선택'), { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } });
     await waitFor(() => expect(reply).toBeTruthy());
-    openSample(/바나나맛우유/);
+    openSample(/바나나맛 가공유/);
     await act(async () => {
       reply(Response.json({ extracted: { ...toPayload(PRODUCTS[0]!), productName: '늦은 결과' }, alternatives: [] }));
       await new Promise((r) => setTimeout(r, 20));
     });
-    expect(screen.getByRole('dialog', { name: /바나나맛우유/ })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: /바나나맛 가공유/ })).toBeTruthy();
   });
   it('다른 화면이 열린 뒤 고른 사진은 판독하지 않는다', async () => {
     features.photoScan = true;
     compress.mockClear();
     mount();
     const input = screen.getByLabelText('사진 선택');
-    openSample(/바나나맛우유/);
+    openSample(/바나나맛 가공유/);
     fireEvent.change(input, { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } });
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     expect(compress).not.toHaveBeenCalled();
@@ -759,14 +759,14 @@ describe('QA 수정', () => {
   const tick = (ms = 30) => act(() => new Promise<void>((r) => setTimeout(r, ms)));
   it('QA-02 뒤로 가기는 앱을 벗어나지 않고 열린 창을 닫는다', async () => {
     mount();
-    openSample(/바나나맛우유/);
+    openSample(/바나나맛 가공유/);
     expect(screen.getByRole('dialog')).toBeTruthy();
     act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
     expect(screen.queryByRole('dialog')).toBeNull();
   });
   it('QA-02 버튼으로 닫은 직후 연 창은 늦게 온 뒤로 가기 신호에 닫히지 않는다', async () => {
     mount();
-    openSample(/바나나맛우유/);
+    openSample(/바나나맛 가공유/);
     click('결과 닫기');
     openSample(/허니버터칩/);
     await tick(60);
@@ -776,7 +776,7 @@ describe('QA 수정', () => {
     // 실제 브라우저에서는 history.go의 신호가 몇 ms 늦게 온다. 그 사이에 열린 창이 닫히던 문제다.
     const go = vi.spyOn(history, 'go').mockImplementation(() => undefined);
     mount();
-    openSample(/바나나맛우유/);
+    openSample(/바나나맛 가공유/);
     click('결과 닫기');
     await tick(20);
     expect(go).toHaveBeenCalled();
@@ -1004,7 +1004,7 @@ describe('영문 검색', () => {
     expect([isLatin('almond'), isLatin('Almond Milk'), isLatin('a'), isLatin('아몬드 a'), isLatin('12'), isLatin('  '), isLatin('아몬드 al'), isLatin('al 아몬드')]).toEqual([true, true, false, false, false, false, false, false]));
   it('별칭으로 상품과 메뉴를 찾는다. 띄어쓰기와 대소문자는 무시한다', () => {
     expect(matchByAlias(PRODUCTS, 'almond').map((p) => p.id).sort()).toEqual(['p-almond', 'p-almond-breeze']);
-    expect(matchByAlias(PRODUCTS, 'Banana  MILK').map((p) => p.id)).toEqual(['p-banana-milk']);
+    expect(matchByAlias(PRODUCTS, 'Banana  MILK').map((p) => p.id)).toEqual(['p-type-banana-milk']);
     expect(matchByAlias(FRANCHISE_MENUS, 'starbucks').length).toBe(4);
     expect(matchByAlias(PRODUCTS, 'zzzz')).toEqual([]);
     expect(matchByAlias(PRODUCTS, '아몬드')).toEqual([]);

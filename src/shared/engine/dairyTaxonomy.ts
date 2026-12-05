@@ -36,7 +36,7 @@ export const DAIRY_GROUPS: readonly KeywordGroup[] = [
   {
     id: 'HIGH_DAIRY', axis: 'dairy', tier: 'HIGH', base: 22,
     terms: ['우유', '원유', '탈지분유', '전지분유', '혼합분유', '유청분말', '유당', '락토스', '생크림', '유크림', '가공유크림', '연유', '버터밀크', '발효유', '분유', '크림분말', '유청', '탈지유', '전지유', '탈지농축유', '유고형분', '휘핑크림', '사워크림', '요구르트', '요거트', '케피어', '밀크', '산양유', '유제품', '유가공품', '저지방유', '무지방유', '유장', '락토오스', '초유', '요쿠르트', '요구루트', '야쿠르트', '케피르', '유성분', '유음료', '가공유', '살균유', '멸균유', '농축유', '유분말', '유칼슘', '젖당', '양젖', '커드', '조제유', '커스터드', '시유', '라떼', '판나코타', '크렘프레슈', 'curd', 'custard', 'latte', 'dairy', 'kefir', 'cream', 'yogurt', 'yoghurt', 'milk', 'whey', 'lactose'],
-    explanation: '우유 성분은 인슐린과 IGF-1을 높여 피지 분비를 늘릴 수 있습니다.',
+    explanation: '우유 또는 우유로 만든 원료입니다.',
   },
   {
     id: 'DAIRY_PROTEIN', axis: 'dairy', tier: 'MEDIUM', base: 18,
@@ -55,12 +55,12 @@ export const SUGAR_GROUPS: readonly KeywordGroup[] = [
   {
     id: 'FRUCTOSE_SYRUP', axis: 'sugar', tier: 'HIGH', base: 14,
     terms: ['액상과당', '고과당옥수수시럽', '과당포도당액당'],
-    explanation: '빠르게 흡수되는 액상당으로, 당화와 피지 분비에 영향을 줄 수 있습니다.',
+    explanation: '액체 형태로 넣는 당입니다.',
   },
   {
     id: 'REFINED_SUGAR', axis: 'sugar', tier: 'MEDIUM', base: 10, topThree: 15,
     terms: ['백설탕', '설탕', '정백당', '물엿', '올리고당시럽', '카라멜시럽', '연유시럽'],
-    explanation: '정제당은 혈당을 빠르게 올려 피지와 염증 반응을 키울 수 있습니다.',
+    explanation: '정제해 만든 당입니다.',
   },
 ];
 
@@ -69,7 +69,7 @@ export const CARB_GROUPS: readonly KeywordGroup[] = [
   {
     id: 'REFINED_CARB', axis: 'carb', tier: 'MEDIUM', base: 14, topThree: 20,
     terms: ['소맥분', '밀가루', '강력분', '박력분', '중력분', '백미', '찹쌀', '말토덱스트린', '덱스트린', '변성전분', '옥수수전분', '타피오카전분', '포도당'],
-    explanation: '정제 탄수화물은 소화가 빨라 혈당과 인슐린을 급하게 올릴 수 있습니다.',
+    explanation: '정제한 곡물이나 전분에서 온 탄수화물입니다.',
   },
 ];
 
@@ -78,12 +78,12 @@ export const FAT_GROUPS: readonly KeywordGroup[] = [
   {
     id: 'TRANS_FAT', axis: 'fat', tier: 'HIGH', base: 15,
     terms: ['쇼트닝', '마가린', '경화유', '부분경화유', '가공유지'],
-    explanation: '가공 과정에서 변형된 지방은 염증 반응에 영향을 줄 수 있습니다.',
+    explanation: '가공 과정에서 트랜스지방이 생길 수 있는 지방 원료입니다.',
   },
   {
     id: 'PALM_FAT', axis: 'fat', tier: 'MEDIUM', base: 10,
     terms: ['팜유', '팜올레인유', '식물성크림'],
-    explanation: '포화지방이 많은 기름으로, 많이 먹으면 피부 염증에 부담이 될 수 있습니다.',
+    explanation: '포화지방이 많은 기름 원료입니다.',
   },
 ];
 

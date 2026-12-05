@@ -31,7 +31,7 @@ import {
 
 // 축마다 받을 수 있는 최대 점수. 합은 110이며 총점은 100에서 자른다.
 export const AXIS_LIMITS: AxisScores = { dairy: 35, sugar: 35, carb: 20, fat: 20 };
-export const SYNERGY_LABEL = '유제품 + 정제당 시너지 (인슐린·IGF-1 동시 자극)';
+export const SYNERGY_LABEL = '유제품과 당이 함께 많음';
 const SYNERGY_POINTS = 15;
 
 /** 판정 근거가 없을 때 0점(CLEAN)으로 안내하지 않기 위한 오류 */
@@ -370,7 +370,7 @@ function scoreFat(ingredients: string[], transFatGrams: number | null) {
 // 축별 안내. 먹지 말라는 말 대신 할 수 있는 행동을 적는다(tests/copy.test.ts가 표현을 검사한다).
 const TIPS: Record<AxisKey, string> = {
   dairy: '오늘 남은 식사에서는 우유·치즈·크림이 든 메뉴를 줄이고 물을 한 컵 더 드세요.',
-  sugar: '식후 30분 안에 10~15분 걸으면 혈당이 급하게 오르는 것을 줄일 수 있습니다.',
+  sugar: '오늘 남은 간식과 음료는 당류가 적은 것으로 골라 보세요.',
   carb: '채소나 단백질을 먼저 먹고 면·빵·밥은 나중에 천천히 드세요.',
   fat: '다음 간식은 튀김 대신 과일이나 견과류로 골라 보세요.',
 };

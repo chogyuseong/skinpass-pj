@@ -24,7 +24,7 @@ import { UnknownProductSheet } from './UnknownProductSheet.tsx';
 import { useCamera } from './useCamera.ts';
 
 // 예시 상품. 여기 적힌 순서로 보인다.
-const SAMPLE_IDS = ['p-shin-black', 'p-banana-milk', 'p-dark-choco', 'p-maxim-mocha', 'p-honey-butter', 'p-maeil-soy'];
+const SAMPLE_IDS = ['p-shin-black', 'p-type-banana-milk', 'p-dark-choco', 'p-maxim-mocha', 'p-honey-butter', 'p-maeil-soy'];
 
 export function LoadStrip() {
   const logs = useSkinPassStore((s) => s.logs);

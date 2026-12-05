@@ -7,6 +7,8 @@ import { analyzeFoodSkinLoad, splitIngredients, synergyFor } from '../src/shared
 import { cleanOnly } from '../src/shared/engine/productAnalysis.ts';
 import { DEFAULT_PROFILE, type Product } from '../src/shared/types/domain.ts';
 
+const REPLACED = ['p-banana-milk', 'p-coolpis-peach', 'p-cream-bread', 'p-hirice', 'p-ottogi-curry', 'p-strawberry-milk', 'p-vienna'];
+
 const analyze = (p: Product) =>
   analyzeFoodSkinLoad({
     isFoodLabel: true, productName: p.name, rawIngredientsText: p.rawIngredients, ingredients: splitIngredients(p.rawIngredients),
@@ -60,7 +62,11 @@ it('아몬드브리즈는 교차오염 차단을 켜면 추천하지 않는다',
 });
 it('특정 상품이 아닌 항목은 유형 예시임을 드러낸다', () => {
   const examples = PRODUCTS.filter((p) => p.brand === TYPE_EXAMPLE_BRAND);
-  expect(examples.map((p) => p.id).sort()).toEqual(['p-almond', 'p-americano', 'p-baked-egg', 'p-chicken-sausage', 'p-consomme-popcorn', 'p-dark-choco']);
+  expect(examples.map((p) => p.id).sort()).toEqual([
+    'p-almond', 'p-americano', 'p-baked-egg', 'p-chicken-sausage', 'p-consomme-popcorn', 'p-dark-choco', ...REPLACED.map((id) => id.replace('p-', 'p-type-')),
+  ].sort());
+  // 근거 없이 통째로 추정한 정보는 실제 상품처럼 내놓지 않는다.
+  expect(PRODUCTS.filter((p) => p.sourceNote.startsWith('제품 유형 기준 추정')).map((p) => p.id)).toEqual([]);
   for (const p of examples) {
     expect(p.barcode).toBeNull();
     expect(p.sourceNote).toContain('우유가 들어 있을 수 있습니다');
@@ -78,6 +84,24 @@ it('이미 배포된 D1의 유형 예시도 같은 값으로 바꾸고, 검수�
   expect(get('p-dark-choco')).toEqual({ brand: choco.brand, source_note: choco.sourceNote });
   expect(get('p-almond')).toMatchObject({ source_note: '검수함' });
   expect(get('p-shin-black')).toMatchObject({ brand: '옛 이름' });
+});
+it('이미 배포된 D1에서 브랜드 추정 행만 지우고, 검수했거나 바뀐 행은 남긴다', () => {
+  const db = new DatabaseSync(':memory:');
+  const read = (path: string) => readFileSync(new URL(`../db/${path}`, import.meta.url), 'utf8');
+  db.exec(read('schema.sql') + buildSeedSql());
+  const old = (id: string, extra = {}) => {
+    const row = { id, barcode: null, name: id, brand: '옛 브랜드', category: 'snack', raw_ingredients: '설탕', source_note: '옛 안내', milk_on_label: null, verified_on: null, updated_at: '2026-11-30', ...extra };
+    db.prepare(`INSERT INTO products (${Object.keys(row).join(', ')}) VALUES (${Object.keys(row).map(() => '?').join(', ')})`).run(...Object.values(row));
+  };
+  old('p-banana-milk');
+  old('p-coolpis-peach', { milk_on_label: 1, verified_on: '2026-12-01' });
+  old('p-cream-bread', { barcode: '8801000000005' });
+  old('p-hirice', { updated_at: '2026-12-01' });
+  old('p-vienna', { milk_on_label: 1 });
+  db.exec(read('migrations/2026-12-05-brand-estimates.sql'));
+  const left = db.prepare(`SELECT id FROM products WHERE id IN (${REPLACED.map(() => '?').join(', ')}) ORDER BY id`).all(...REPLACED);
+  expect(left.map((r) => r.id)).toEqual(['p-coolpis-peach', 'p-cream-bread', 'p-hirice', 'p-vienna']);
+  expect(db.prepare("SELECT count(*) AS n FROM products WHERE id LIKE 'p-type-%'").get()).toEqual({ n: REPLACED.length });
 });
 it('db/seed.sql은 시드 데이터와 일치한다', () =>
   expect(readFileSync(new URL('../db/seed.sql', import.meta.url), 'utf8')).toBe(buildSeedSql()));

@@ -65,7 +65,7 @@ describe.each<[string, Env]>([
     expect((await get('/api/products/barcode/8800000000000', env)).status).toBe(404);
     expect((await get('/api/products/barcode/abc', env)).status).toBe(400);
   });
-  test.each([['신라면', 1], ['신라면블랙', 1], ['빙그레', 1], ['%', 1], ['_', 0], ["' OR 1=1 --", 0]])('검색 %s -> %i개', async (q, count) => {
+  test.each([['신라면', 1], ['신라면블랙', 1], ['남양', 1], ['%', 1], ['_', 0], ["' OR 1=1 --", 0]])('검색 %s -> %i개', async (q, count) => {
     const { products } = await (await get(`/api/products/search?q=${encodeURIComponent(q)}`, env)).json() as { products: unknown[] };
     expect(products).toHaveLength(count);
   });

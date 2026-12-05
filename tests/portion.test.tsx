@@ -31,7 +31,7 @@ describe('양 계산', () => {
 });
 
 describe('저장', () => {
-  const log = { id: 'a', name: '바나나맛우유', consumedAt: new Date().toISOString(), totalScore: 144, axes: { dairy: 58, sugar: 30, carb: 0, fat: 0 }, portion: 2 };
+  const log = { id: 'a', name: '바나나맛 가공유', consumedAt: new Date().toISOString(), totalScore: 144, axes: { dairy: 58, sugar: 30, carb: 0, fat: 0 }, portion: 2 };
   it('2개를 먹은 기록은 새로 열어도 남는다', () => expect(restore({ logs: [log] }).logs).toEqual([log]));
   it('양이 없는 예전 기록도 읽는다', () => {
     const { portion: _, ...old } = { ...log, totalScore: 72, axes: { dairy: 29, sugar: 15, carb: 0, fat: 0 } };
@@ -42,7 +42,7 @@ describe('저장', () => {
 });
 
 describe('결과 화면에서 양 고르기', () => {
-  const milk = PRODUCTS.find((p) => p.id === 'p-banana-milk')!;
+  const milk = PRODUCTS.find((p) => p.id === 'p-type-banana-milk')!;
   const score = analyzeProduct(milk, DEFAULT_PROFILE).totalScore;
   const open = () => {
     render(<ResultDrawer inspection={{ key: milk.id, payload: toPayload(milk), alternatives: [], sourceNote: null, freshness: null, product: milk, byBarcode: true }} trigger={null} onClose={() => {}} onLogged={() => {}} onProduct={() => {}} />);
@@ -59,7 +59,7 @@ describe('결과 화면에서 양 고르기', () => {
     const half = Math.round(score / 2);
     expect(within(d).getByText(`기록하면 오늘 합계 ${half} / 100pt`)).toBeTruthy();
     fireEvent.click(within(d).getByRole('button', { name: `오늘 식단에 기록 (+${half}pt)` }));
-    expect(store().logs[0]).toMatchObject({ name: '바나나맛우유', totalScore: half, portion: 0.5 });
+    expect(store().logs[0]).toMatchObject({ name: '바나나맛 가공유', totalScore: half, portion: 0.5 });
   });
 });
 
@@ -77,8 +77,8 @@ describe('메뉴에서 양 고르기', () => {
 
 describe('기록 목록', () => {
   it('1개가 아니면 양을 함께 보여 준다', () => {
-    useSkinPassStore.setState({ logs: [{ id: 'a', name: '바나나맛우유', consumedAt: new Date().toISOString(), totalScore: 36, axes: { dairy: 15, sugar: 8, carb: 0, fat: 0 }, portion: 0.5 }] });
+    useSkinPassStore.setState({ logs: [{ id: 'a', name: '바나나맛 가공유', consumedAt: new Date().toISOString(), totalScore: 36, axes: { dairy: 15, sugar: 8, carb: 0, fat: 0 }, portion: 0.5 }] });
     render(<SkinLogView />);
-    expect(screen.getByText('바나나맛우유 · 절반')).toBeTruthy();
+    expect(screen.getByText('바나나맛 가공유 · 절반')).toBeTruthy();
   });
 });
