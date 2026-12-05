@@ -84,15 +84,15 @@ export const cleanOnly = (products: readonly Product[], profile: SkinProfile, to
 // 상품 이름으로 고르는 대체품 후보. 위에서부터 처음 맞는 줄만 쓴다.
 const KEYWORD_ALTERNATIVES: readonly [RegExp, readonly string[]][] = [
   [/라면|면|파스타|국수|noodle|ramen/i, ['p-tofu-noodle', 'p-baked-egg']],
-  [/커피|라떼|모카|coffee|latte/i, ['p-americano', 'p-almond-breeze']],
-  [/우유|두유|요거트|요구르트|milk|yogurt/i, ['p-almond-breeze', 'p-maeil-soy']],
+  [/커피|라떼|모카|coffee|latte/i, ['p-americano', 'p-type-almond-breeze']],
+  [/우유|두유|요거트|요구르트|milk|yogurt/i, ['p-type-almond-breeze', 'p-maeil-soy']],
   [/음료|주스|쿨피스|콜라|사이다|에이드|drink|juice/i, ['p-trevi', 'p-americano']],
   [/소시지|햄|베이컨|너겟|sausage|ham/i, ['p-chicken-sausage', 'p-baked-egg']],
   [/초코|초콜릿|choco/i, ['p-dark-choco', 'p-almond']],
 ];
 // 이름으로 고르지 못하면 부담이 가장 큰 축으로 고른다.
 const AXIS_ALTERNATIVES: Record<AxisKey, readonly string[]> = {
-  dairy: ['p-almond-breeze', 'p-maeil-soy'],
+  dairy: ['p-type-almond-breeze', 'p-maeil-soy'],
   sugar: ['p-trevi', 'p-almond'],
   carb: ['p-tofu-noodle', 'p-baked-egg'],
   fat: ['p-almond', 'p-baked-egg'],

@@ -302,7 +302,7 @@ describe('두 번 확인', () => {
     // 우유 있음은 그 바코드의 포장지를 보고 확인한 것이다. 행의 바코드를 바꾸면 그 바코드를 비췄을 때 우유 있음을 찾지 못한다(독립 리뷰 14-5).
     test.each([
       ['시드: 바코드가 다른 경우', idRow('2026-01-01', 1, '8801000000005'), '8801000000005', buildSeedSql],
-      ['시드: 시드에 바코드가 없는 경우', idRow('2026-01-01', 1, '8801000000005').replace('p-trevi', 'p-almond-breeze'), '8801000000005', buildSeedSql],
+      ['시드: 시드에 바코드가 없는 경우', idRow('2026-01-01', 1, '8801000000005').replace('p-trevi', 'p-type-almond-breeze'), '8801000000005', buildSeedSql],
       ['시드: 다른 내장 상품의 바코드인 경우', idRow('2026-01-01', 1, TREVI).replace('p-trevi', 'p-maeil-soy'), TREVI, buildSeedSql],
       ['검수: 우유 있음', idRow('2026-01-01', 1, '8801000000005'), '8801000000005', () => buildUpdateSql([item({ barcode: TREVI, ...milk })], PRODUCTS, '2026-12-31').sql],
       ['검수: 유제품이 빠졌다고 확인', idRow('2026-01-01', 1, '8801000000005'), '8801000000005', () => buildUpdateSql([item({ barcode: TREVI, confirmDairyRemoved: true })], PRODUCTS, '2026-12-31').sql],

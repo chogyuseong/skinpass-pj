@@ -26,7 +26,7 @@ export const SEARCH_ALIASES: Readonly<Record<string, readonly string[]>> = {
   'p-type-hirice': ['hayashi rice', 'hi rice'],
   'p-cup-noodle': ['cup noodle', 'ottogi'],
   'p-americano': ['americano', 'black coffee'],
-  'p-almond-breeze': ['almond breeze', 'almond milk'],
+  'p-type-almond-breeze': ['almond milk', 'unsweetened almond'],
   'p-maeil-soy': ['maeil soy milk', 'soy milk'],
   'p-baked-egg': ['baked egg'],
   'p-chicken-sausage': ['chicken breast sausage', 'chicken sausage'],

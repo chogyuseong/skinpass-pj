@@ -7,7 +7,7 @@ import { analyzeFoodSkinLoad, splitIngredients, synergyFor } from '../src/shared
 import { cleanOnly } from '../src/shared/engine/productAnalysis.ts';
 import { DEFAULT_PROFILE, type Product } from '../src/shared/types/domain.ts';
 
-const REPLACED = ['p-banana-milk', 'p-coolpis-peach', 'p-cream-bread', 'p-hirice', 'p-ottogi-curry', 'p-strawberry-milk', 'p-vienna'];
+const REPLACED = ['p-almond-breeze', 'p-banana-milk', 'p-coolpis-peach', 'p-cream-bread', 'p-hirice', 'p-ottogi-curry', 'p-strawberry-milk', 'p-vienna'];
 
 const analyze = (p: Product) =>
   analyzeFoodSkinLoad({
@@ -52,8 +52,8 @@ it('메뉴 총점은 축 합과 일치하고 함정에는 안내 3종이 있다'
 });
 it('치즈가 기본인 메뉴는 유제품 포함으로 표시한다', () =>
   expect(FRANCHISE_MENUS.find((m) => m.id === 'm-yupdduk-original')?.dairyStatus).toBe('contains'));
-it('아몬드브리즈는 교차오염 차단을 켜면 추천하지 않는다', () => {
-  const p = PRODUCTS.find((x) => x.id === 'p-almond-breeze')!;
+it('무가당 아몬드 음료 예시는 교차오염 차단을 켜면 추천하지 않는다', () => {
+  const p = PRODUCTS.find((x) => x.id === 'p-type-almond-breeze')!;
   const strict = { ...DEFAULT_PROFILE, strictDairyFree: true };
   expect(cleanOnly([p], strict)).toEqual([]);
   const verified = { ...p, barcode: '8801000000005', milkOnLabel: false, verifiedOn: '2026-12-01' };
@@ -94,11 +94,12 @@ it('이미 배포된 D1에서 브랜드 추정 행만 지우고, 검수했거나
     db.prepare(`INSERT INTO products (${Object.keys(row).join(', ')}) VALUES (${Object.keys(row).map(() => '?').join(', ')})`).run(...Object.values(row));
   };
   old('p-banana-milk');
+  old('p-almond-breeze');
   old('p-coolpis-peach', { milk_on_label: 1, verified_on: '2026-12-01' });
   old('p-cream-bread', { barcode: '8801000000005' });
   old('p-hirice', { updated_at: '2026-12-01' });
   old('p-vienna', { milk_on_label: 1 });
-  db.exec(read('migrations/2026-12-05-brand-estimates.sql'));
+  db.exec(read('migrations/2026-12-05-brand-estimates.sql') + read('migrations/2026-12-05-almond-breeze.sql'));
   const left = db.prepare(`SELECT id FROM products WHERE id IN (${REPLACED.map(() => '?').join(', ')}) ORDER BY id`).all(...REPLACED);
   expect(left.map((r) => r.id)).toEqual(['p-coolpis-peach', 'p-cream-bread', 'p-hirice', 'p-vienna']);
   expect(db.prepare("SELECT count(*) AS n FROM products WHERE id LIKE 'p-type-%'").get()).toEqual({ n: REPLACED.length });

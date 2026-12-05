@@ -238,7 +238,7 @@ describe('서버의 최신 정보 반영', () => {
     openSample(/바나나맛 가공유/);
     await d.reply({ product: PRODUCTS.find((p) => p.id === 'p-type-banana-milk'), alternatives: [{ ...choco, name: '서버 대체품' }] });
     expect(screen.getByText('서버 대체품')).toBeTruthy();
-    expect(screen.queryByText('아몬드브리즈 언스위트')).toBeNull();
+    expect(screen.queryByText('무가당 아몬드 음료')).toBeNull();
   });
 });
 
@@ -534,8 +534,8 @@ describe('화면', () => {
   it('대체품을 누르면 바로 그 결과를 보여준다', () => {
     mount();
     openSample(/바나나맛 가공유/);
-    click(/아몬드브리즈/);
-    expect(screen.getByRole('dialog', { name: /아몬드브리즈/ })).toBeTruthy();
+    click(/무가당 아몬드 음료/);
+    expect(screen.getByRole('dialog', { name: /무가당 아몬드 음료/ })).toBeTruthy();
   });
   it('차단 모드에서 유제품은 막고 다크초콜릿은 막지 않는다', () => {
     store().updateProfile({ strictDairyFree: true });
@@ -715,7 +715,7 @@ describe('화면', () => {
   it('다른 내장 상품의 행이 바코드를 가져가도 차단되는 내장 상품이 검색 목록에서 사라지지 않는다(독립 리뷰 16-5)', async () => {
     store().updateProfile({ strictDairyFree: true });
     const choco = PRODUCTS.find((p) => p.id === 'p-choco-emong')!;
-    const crossed = { ...PRODUCTS.find((p) => p.id === 'p-almond-breeze')!, barcode: choco.barcode, name: '서버의 아몬드', updatedAt: '2099-01-01' };
+    const crossed = { ...PRODUCTS.find((p) => p.id === 'p-type-almond-breeze')!, barcode: choco.barcode, name: '서버의 아몬드', updatedAt: '2099-01-01' };
     vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.includes('/search') ? { products: [crossed] } : {})));
     mount();
     click('검색');
@@ -893,16 +893,16 @@ describe('초성 검색(QA-12)', () => {
     // 서버에 '우유 있음'이 있는데 목록이 내장 정보로 '확인되지 않음'을 보여 주던 문제(독립 리뷰 12-1).
     // 내장 정보만으로는 차단되지 않는 상품을 써야, 서버의 답이 반영됐는지 알 수 있다(독립 리뷰 13-2).
     store().updateProfile({ strictDairyFree: true });
-    const breeze = PRODUCTS.find((p) => p.id === 'p-almond-breeze')!;
+    const breeze = PRODUCTS.find((p) => p.id === 'p-type-almond-breeze')!;
     const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes('search') ? { products: [{ ...breeze, milkOnLabel: true, verifiedOn: todayInKorea(), updatedAt: todayInKorea() }] } : { menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));
     vi.stubGlobal('fetch', fetchMock);
     mount();
     click('검색');
-    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ㅇㅁㄷㅂㄹㅈ' } });
-    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /아몬드브리즈.*확인되지 않음/ })).toBeTruthy();
-    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: /아몬드브리즈.*유제품 차단/ })).toBeTruthy());
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'ㅁㄱㄷㅇㅁㄷ' } });
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /무가당 아몬드 음료.*확인되지 않음/ })).toBeTruthy();
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: /무가당 아몬드 음료.*유제품 차단/ })).toBeTruthy());
     expect(fetchMock.mock.calls.some(([url]) => String(url).includes('search?q='))).toBe(true);
-    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: /아몬드브리즈/ })).toHaveLength(1);
+    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: /무가당 아몬드 음료/ })).toHaveLength(1);
   });
   it('서버가 초성 검색에 없다고 답해도 내장 상품은 계속 보여 준다', async () => {
     const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ products: [], menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));
@@ -1003,7 +1003,7 @@ describe('영문 검색', () => {
   it('영문만으로 된 두 글자 이상의 검색어만 영문 검색으로 본다', () =>
     expect([isLatin('almond'), isLatin('Almond Milk'), isLatin('a'), isLatin('아몬드 a'), isLatin('12'), isLatin('  '), isLatin('아몬드 al'), isLatin('al 아몬드')]).toEqual([true, true, false, false, false, false, false, false]));
   it('별칭으로 상품과 메뉴를 찾는다. 띄어쓰기와 대소문자는 무시한다', () => {
-    expect(matchByAlias(PRODUCTS, 'almond').map((p) => p.id).sort()).toEqual(['p-almond', 'p-almond-breeze']);
+    expect(matchByAlias(PRODUCTS, 'almond').map((p) => p.id).sort()).toEqual(['p-almond', 'p-type-almond-breeze']);
     expect(matchByAlias(PRODUCTS, 'Banana  MILK').map((p) => p.id)).toEqual(['p-type-banana-milk']);
     expect(matchByAlias(FRANCHISE_MENUS, 'starbucks').length).toBe(4);
     expect(matchByAlias(PRODUCTS, 'zzzz')).toEqual([]);
@@ -1023,18 +1023,18 @@ describe('영문 검색', () => {
     // 서버의 답이 화면에 반영될 때까지 기다린다('찾는 중'이 아닌 상태). 답이 오기 전의 화면만 보고 통과하지 않게 한다.
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).includes('search?q=almond'))).toBe(true));
     await act(() => new Promise<void>((r) => setTimeout(r, 30)));
-    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: /아몬드브리즈/ })).toHaveLength(1);
+    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: /무가당 아몬드 음료/ })).toHaveLength(1);
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: /로스티드 아몬드/ })).toBeTruthy();
   });
   it('서버가 같은 상품의 최신 정보를 주면 그것 하나만, 서버의 판정으로 보여 준다', async () => {
     store().updateProfile({ strictDairyFree: true });
-    const breeze = PRODUCTS.find((p) => p.id === 'p-almond-breeze')!;
+    const breeze = PRODUCTS.find((p) => p.id === 'p-type-almond-breeze')!;
     vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes('search') ? { products: [{ ...breeze, milkOnLabel: true, verifiedOn: todayInKorea(), updatedAt: todayInKorea() }] } : { menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } })));
     mount();
     click('검색');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'almond' } });
-    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: /아몬드브리즈.*유제품 차단/ })).toBeTruthy());
-    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: /아몬드브리즈/ })).toHaveLength(1);
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: /무가당 아몬드 음료.*유제품 차단/ })).toBeTruthy());
+    expect(within(screen.getByRole('dialog')).getAllByRole('button', { name: /무가당 아몬드 음료/ })).toHaveLength(1);
   });
   it('서버의 행이 다른 ID여도 바코드가 같으면 한 번만 보여 준다', async () => {
     const soy = PRODUCTS.find((p) => p.id === 'p-maeil-soy')!;
