@@ -17,3 +17,10 @@ for table in products franchise_menus; do
 done
 [ "$(sqlite3 "$check/restore.db" 'PRAGMA integrity_check')" = ok ]
 echo "백업 확인 완료: $file"
+# BACKUP_COPY_DIR을 주면 확인을 마친 백업을 그 폴더에도 복사한다(저장소 밖 보관용). docs/operations.md "백업"
+# 예) BACKUP_COPY_DIR="$HOME/Desktop/skinpass-backups" scripts/backup.sh skinpass-staging staging
+if [ -n "${BACKUP_COPY_DIR:-}" ]; then
+  mkdir -p "$BACKUP_COPY_DIR"
+  cp "$file" "$BACKUP_COPY_DIR/"
+  echo "복사함: $BACKUP_COPY_DIR/$(basename "$file")"
+fi
