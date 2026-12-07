@@ -50,6 +50,7 @@ describe('시작 안내 저장', () => {
     expect(store().onboardedOn).toBe(dayKey(new Date()));
     expect(JSON.parse(localStorage.getItem('skinpass') ?? '{}').state.onboardedOn).toBe(dayKey(new Date()));
     store().startCamera();
+    expect(JSON.parse(localStorage.getItem('skinpass') ?? '{}').state.cameraStarted).toBe(true);
     store().resetAll();
     expect(store().onboardedOn).toBeNull();
     expect(store().cameraStarted).toBe(false);
@@ -95,14 +96,35 @@ describe('시작 안내 화면', () => {
     // jsdom의 play()는 Promise를 돌려주지 않는다. 카메라가 켜진 뒤 useCamera가 play().catch를 부르므로 바꿔 둔다.
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
     mount();
+    // 카메라를 켠 적 있는 기기로 둔다. 그래야 시작 안내 때문에 멈춘 것만 getUserMedia를 막는다(새 기기는 안내와 상관없이 안 켜진다).
+    useSkinPassStore.setState({ cameraStarted: true });
     skipIntro();
     expect(welcome()).toBeTruthy();
     await new Promise((r) => setTimeout(r, 50));
     expect(getUserMedia).not.toHaveBeenCalled();
     fireEvent.click(within(welcome()).getByRole('button', { name: '아니요' }));
     fireEvent.click(within(welcome()).getByRole('button', { name: '시작하기' }));
-    // 새 기기는 자동으로 켜지 않고, 카메라 켜기 버튼을 보여 준다.
-    expect(await screen.findByRole('button', { name: '카메라 켜기' })).toBeTruthy();
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+  });
+
+  it('예시 결과가 열려 있는 동안에도 카메라를 켜지 않는다', async () => {
+    const getUserMedia = vi.fn(async () => ({ getTracks: () => [] }) as unknown as MediaStream);
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    mount();
+    useSkinPassStore.setState({ cameraStarted: true });
+    fireEvent.click(within(welcome()).getByRole('button', { name: '예시 상품으로 체험하기' }));
+    expect(screen.getAllByText('바나나맛 가공유').length).toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(getUserMedia).not.toHaveBeenCalled();
+  });
+
+  it('바로 시작하기를 눌러 창이 다시 만들어져도 시작 안내를 마친 것이 아니다', () => {
+    mount();
+    skipIntro();
+    expect(store().onboarded).toBe(false);
+    expect(within(welcome()).getByText('우유(유제품)를 피해야 하나요?')).toBeTruthy();
+    expect(screen.getAllByRole('dialog', { name: '스킨패스 시작하기' })).toHaveLength(1);
   });
 
   it('우유를 피한다고 고르면 유제품 완전 차단을 켠다', () => {
@@ -177,6 +199,7 @@ describe('처음 카메라 켜기', () => {
     expect(screen.queryByText('카메라를 켜고 있습니다')).toBeNull();
     expect(screen.getByText('바코드를 비추면 상품을 찾아 드립니다')).toBeTruthy();
     expect(screen.getByRole('button', { name: '카메라 켜기' })).toBeTruthy();
+    expect(screen.queryByText(/비춰 주세요|원재료명은 촬영하세요/)).toBeNull();
   });
 
   it('누르면 켜고 기억한다', async () => {
@@ -191,6 +214,7 @@ describe('처음 카메라 켜기', () => {
     useSkinPassStore.setState({ onboarded: true, cameraStarted: true });
     mount();
     await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+    expect(screen.getByText(/비춰 주세요|원재료명은 촬영하세요/)).toBeTruthy();
   });
 });
 

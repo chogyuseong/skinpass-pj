@@ -188,7 +188,8 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
         </div>
       </section>
       <div className="shrink-0 bg-surface px-4 pb-4 pt-3">
-        <p className="text-center text-sm text-ink-secondary">{features.photoScan ? '바코드는 비추기만, 원재료명은 촬영하세요' : '상품 바코드를 네모 안에 비춰 주세요'}</p>
+        {/* 카메라가 꺼져 있으면 화면 안의 "바코드를 비추면 상품을 찾아 드립니다"와 겹치므로 숨긴다. */}
+        {cameraStarted && <p className="text-center text-sm text-ink-secondary">{features.photoScan ? '바코드는 비추기만, 원재료명은 촬영하세요' : '상품 바코드를 네모 안에 비춰 주세요'}</p>}
         {features.photoScan && <>
         <p className="text-center text-xs text-ink-muted">촬영한 사진은 판독을 위해 Google Gemini로 전송됩니다</p>
         <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center">

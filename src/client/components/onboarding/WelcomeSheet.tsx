@@ -30,9 +30,10 @@ export function WelcomeSheet({ intro, onTry, onSkipIntro }: { intro: boolean; on
     if (dairy === null) return setMissing(true);
     finish({ strictDairyFree: dairy, skinType });
   }
+  // 두 단계는 key로 구분한다. 같은 창을 계속 쓰면 '바로 시작하기'를 누른 뒤 포커스가 body로 떨어진다(showModal은 창을 열 때만 포커스를 옮긴다).
   if (intro) {
     return (
-      <Sheet label="스킨패스 시작하기" onClose={() => finish({})}>
+      <Sheet key="intro" label="스킨패스 시작하기" onClose={() => finish({})}>
         <div className="space-y-5 p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
           <div>
             <h2 className="text-lg font-semibold">스킨패스</h2>
@@ -50,7 +51,7 @@ export function WelcomeSheet({ intro, onTry, onSkipIntro }: { intro: boolean; on
     );
   }
   return (
-    <Sheet label="스킨패스 시작하기" onClose={() => finish({})}>
+    <Sheet key="questions" label="스킨패스 시작하기" onClose={() => finish({})}>
       <div className="space-y-5 p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
         <div>
           <h2 className="text-lg font-semibold">스킨패스 시작하기</h2>
