@@ -1,11 +1,14 @@
 /**
- * 처음 여는 사람에게 묻는 시작 안내. 유제품을 피해야 하는지와 피부 타입을 묻고, 홈 화면 설치를 권한다.
+ * 처음 여는 사람에게 보이는 시작 안내. 소개 → (예시 체험) → 질문 순서다.
  *
+ * - 소개 단계(intro): 앱이 무엇인지 말하고, 예시 상품 체험이나 바로 시작을 고르게 한다. 질문은 아직 묻지 않는다.
+ * - 질문 단계: 유제품을 피해야 하는지와 피부 타입을 묻고, 홈 화면 설치를 권한다.
+ * - 예시 체험은 App이 결과 창을 연다. 결과 창을 닫으면 질문 단계가 다시 뜬다(소개를 봤는지는 App의 상태).
  * - 유제품 차단은 기본이 꺼짐이라, 묻지 않으면 우유를 피하려고 설치한 사람이 프로필 탭을 찾아가야 했다.
  * - "알레르기 안전"으로 안내하지 않는다. 차단을 켜도 포장지를 확인하라고 적는다(배포이어하기.md 7절).
  * - 창을 그냥 닫으면 설정은 그대로 두고 다시 묻지 않는다. 모든 기록을 지우면 다시 묻는다(store의 resetAll).
  * - 이 창이 떠 있는 동안 스캔 화면은 카메라를 켜지 않는다(App.tsx의 paused).
- * 확인할 테스트: tests/onboarding.test.tsx
+ * 확인할 테스트: tests/onboarding.test.tsx(시작 안내 화면: 소개, 예시 체험, 바로 시작, 질문)
  */
 
 import { useState } from 'react';
@@ -16,7 +19,7 @@ import { InstallHint } from './InstallHint.tsx';
 
 const SKIN_TYPES: readonly [SkinType, string][] = [['OILY_ACNE', '지성·여드름'], ['COMBINATION', '복합성'], ['DRY_SENSITIVE', '건성·민감'], ['NORMAL', '중성']];
 
-export function WelcomeSheet() {
+export function WelcomeSheet({ intro, onTry, onSkipIntro }: { intro: boolean; onTry: () => void; onSkipIntro: () => void }) {
   const finish = useSkinPassStore((s) => s.finishOnboarding);
   const current = useSkinPassStore((s) => s.profile.skinType);
   const [dairy, setDairy] = useState<boolean | null>(null);
@@ -26,6 +29,25 @@ export function WelcomeSheet() {
   function start() {
     if (dairy === null) return setMissing(true);
     finish({ strictDairyFree: dairy, skinType });
+  }
+  if (intro) {
+    return (
+      <Sheet label="스킨패스 시작하기" onClose={() => finish({})}>
+        <div className="space-y-5 p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
+          <div>
+            <h2 className="text-lg font-semibold">스킨패스</h2>
+            <p className="mt-1 text-sm text-ink-secondary">먹기 전에 바코드를 찍으면, 피부에 부담이 될 수 있는 성분을 점수로 보여 드립니다.</p>
+          </div>
+          <ul className="list-disc space-y-1 pl-5 text-sm">
+            <li>우유·당·기름 성분을 원재료에서 찾아 알려 드립니다</li>
+            <li>카페·외식 메뉴도 찾아볼 수 있습니다</li>
+            <li>기록은 이 기기에만 저장됩니다</li>
+          </ul>
+          <button type="button" onClick={onTry} className="h-12 w-full bg-ink font-semibold text-white">예시 상품으로 체험하기</button>
+          <button type="button" onClick={onSkipIntro} className="mx-auto block min-h-11 px-4 text-sm font-semibold underline underline-offset-4">바로 시작하기</button>
+        </div>
+      </Sheet>
+    );
   }
   return (
     <Sheet label="스킨패스 시작하기" onClose={() => finish({})}>

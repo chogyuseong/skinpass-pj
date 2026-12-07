@@ -9,6 +9,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PRODUCTS } from '../shared/data/seedData.ts';
 import { analyzeCorrelation } from '../shared/engine/correlationEngine.ts';
 import { toPayload, tryAnalyzeProduct } from '../shared/engine/productAnalysis.ts';
 import type { PersonalTrigger } from '../shared/engine/skinLoadEngine.ts';
@@ -53,6 +54,8 @@ export function App() {
     return () => document.removeEventListener('visibilitychange', check);
   }, []);
   const [inspection, setInspection] = useState<Inspection | null>(null);
+  // 시작 안내의 소개를 넘겼는지. 저장하지 않아서 다시 열면 소개부터 보인다.
+  const [introSeen, setIntroSeen] = useState(false);
   const [searching, setSearching] = useState(false);
   // 검색에 입력한 바코드 숫자. 스캔 화면이 받아서 카메라로 읽은 것과 같은 길로 조회한다.
   const [typedCode, setTypedCode] = useState<string | null>(null);
@@ -108,6 +111,12 @@ export function App() {
     (p: Product) => show({ product: p, alternatives: localAlternatives(p) }, () => fetchProduct(p.id)),
     [show],
   );
+  // 소개의 예시 체험: 바나나맛 가공유 결과를 연다. 없으면 열지 않고 질문으로 넘어간다.
+  const tryExample = () => {
+    setIntroSeen(true);
+    const example = PRODUCTS.find((p) => p.id === 'p-type-banana-milk');
+    if (example) showProduct(example);
+  };
   return (
     <>
       <AppShell searching={searching} setSearching={setSearching} onProduct={showProduct} onBarcode={(code) => { setTab('scan'); setTypedCode(code); }}>
@@ -116,7 +125,7 @@ export function App() {
         {tab === 'log' && <SkinLogView />}
         {tab === 'profile' && <ProfileView />}
       </AppShell>
-      {!onboarded && <WelcomeSheet />}
+      {!onboarded && inspection === null && <WelcomeSheet intro={!introSeen} onTry={tryExample} onSkipIntro={() => setIntroSeen(true)} />}
       {inspection && (
         <ResultDrawer key={inspection.key} inspection={inspection} trigger={trigger} onClose={() => inspect(null)}
           onLogged={(logId) => logged.current.set(viewId.current, logId)} onProduct={showProduct} />

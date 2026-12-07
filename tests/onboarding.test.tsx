@@ -22,6 +22,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); Reflec
 
 const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })}><App /></QueryClientProvider>);
 const welcome = () => screen.getByRole('dialog', { name: '스킨패스 시작하기' });
+const skipIntro = () => fireEvent.click(within(welcome()).getByRole('button', { name: '바로 시작하기' }));
 
 describe('시작 안내 저장', () => {
   it('새로 설치한 기기는 시작 안내가 필요하다', () => expect(readOnboarded(undefined)).toBe(false));
@@ -60,12 +61,41 @@ describe('시작 안내 저장', () => {
 });
 
 describe('시작 안내 화면', () => {
+  it('처음 열면 소개를 보여 준다', () => {
+    mount();
+    expect(within(welcome()).getByRole('heading', { name: '스킨패스' })).toBeTruthy();
+    expect(within(welcome()).queryByText('우유(유제품)를 피해야 하나요?')).toBeNull();
+  });
+
+  it('예시로 체험하면 바나나맛 가공유 결과를 열고, 닫으면 질문을 묻는다', () => {
+    mount();
+    fireEvent.click(within(welcome()).getByRole('button', { name: '예시 상품으로 체험하기' }));
+    expect(screen.queryByRole('dialog', { name: '스킨패스 시작하기' })).toBeNull();
+    expect(screen.getAllByText('바나나맛 가공유').length).toBeGreaterThan(0);
+    expect(store().onboarded).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '결과 닫기' }));
+    expect(within(welcome()).getByText('우유(유제품)를 피해야 하나요?')).toBeTruthy();
+  });
+
+  it('바로 시작하면 질문을 묻는다', () => {
+    mount();
+    skipIntro();
+    expect(within(welcome()).getByText('우유(유제품)를 피해야 하나요?')).toBeTruthy();
+  });
+
+  it('소개에서 창을 닫아도 다시 묻지 않는다', () => {
+    mount();
+    fireEvent(welcome(), new Event('cancel', { cancelable: true }));
+    expect(store().onboarded).toBe(true);
+  });
+
   it('처음 열면 시작 안내가 뜨고, 닫기 전에는 카메라를 켜지 않는다', async () => {
     const getUserMedia = vi.fn(async () => ({ getTracks: () => [] }) as unknown as MediaStream);
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
     // jsdom의 play()는 Promise를 돌려주지 않는다. 카메라가 켜진 뒤 useCamera가 play().catch를 부르므로 바꿔 둔다.
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
     mount();
+    skipIntro();
     expect(welcome()).toBeTruthy();
     await new Promise((r) => setTimeout(r, 50));
     expect(getUserMedia).not.toHaveBeenCalled();
@@ -77,6 +107,7 @@ describe('시작 안내 화면', () => {
 
   it('우유를 피한다고 고르면 유제품 완전 차단을 켠다', () => {
     mount();
+    skipIntro();
     fireEvent.click(within(welcome()).getByRole('button', { name: '네, 우유를 피해요' }));
     expect(within(welcome()).getByText(/포장지/)).toBeTruthy();
     fireEvent.click(within(welcome()).getByRole('button', { name: '지성·여드름' }));
@@ -89,6 +120,7 @@ describe('시작 안내 화면', () => {
 
   it('우유를 피해야 하는지 답하지 않으면 시작하지 않고 묻는다', () => {
     mount();
+    skipIntro();
     fireEvent.click(within(welcome()).getByRole('button', { name: '시작하기' }));
     expect(within(welcome()).getByRole('alert').textContent).toContain('우유를 피해야 하는지');
     expect(store().onboarded).toBe(false);
@@ -103,11 +135,13 @@ describe('시작 안내 화면', () => {
 
   it('피부 타입은 점수에 쓰지 않는다고 알린다', () => {
     mount();
+    skipIntro();
     expect(within(welcome()).getByText(/점수에는 쓰지 않습니다/)).toBeTruthy();
   });
 
   it('홈 화면에 추가하라고 안내하고, 기록이 이 기기에만 있다는 이유를 말한다', () => {
     mount();
+    skipIntro();
     expect(within(welcome()).getByText('홈 화면에 추가해 두세요')).toBeTruthy();
     expect(within(welcome()).getByText(/이 기기에만 저장/)).toBeTruthy();
   });
@@ -115,6 +149,7 @@ describe('시작 안내 화면', () => {
   it('이미 홈 화면 앱으로 열었으면 설치 안내를 하지 않는다', () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(display-mode: standalone)', addEventListener() {}, removeEventListener() {} }));
     mount();
+    skipIntro();
     expect(within(welcome()).queryByText('홈 화면에 추가해 두세요')).toBeNull();
   });
 
