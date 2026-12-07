@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// 확인할 테스트: 시작 안내, 처음 카메라 켜기(버튼으로 켬, 한 번 켠 기기는 자동).
 // 처음 여는 사람을 위한 시작 안내(components/onboarding/WelcomeSheet.tsx)와 그 저장(store/useSkinPassStore.ts의 onboarded).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -70,7 +71,8 @@ describe('시작 안내 화면', () => {
     expect(getUserMedia).not.toHaveBeenCalled();
     fireEvent.click(within(welcome()).getByRole('button', { name: '아니요' }));
     fireEvent.click(within(welcome()).getByRole('button', { name: '시작하기' }));
-    await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+    // 새 기기는 자동으로 켜지 않고, 카메라 켜기 버튼을 보여 준다.
+    expect(await screen.findByRole('button', { name: '카메라 켜기' })).toBeTruthy();
   });
 
   it('우유를 피한다고 고르면 유제품 완전 차단을 켠다', () => {
@@ -120,6 +122,40 @@ describe('시작 안내 화면', () => {
     store().finishOnboarding({});
     mount();
     expect(screen.queryByRole('dialog', { name: '스킨패스 시작하기' })).toBeNull();
+  });
+});
+
+describe('처음 카메라 켜기', () => {
+  let getUserMedia: ReturnType<typeof vi.fn>;
+  beforeEach(() => {
+    getUserMedia = vi.fn(async () => ({ getTracks: () => [] }) as unknown as MediaStream);
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+    // jsdom의 play()는 Promise를 돌려주지 않는다. 카메라가 켜진 뒤 useCamera가 play().catch를 부르므로 바꿔 둔다.
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  });
+
+  it('새 기기는 카메라를 자동으로 켜지 않고 버튼을 보여 준다', async () => {
+    useSkinPassStore.setState({ onboarded: true });
+    mount();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(screen.queryByText('카메라를 켜고 있습니다')).toBeNull();
+    expect(screen.getByText('바코드를 비추면 상품을 찾아 드립니다')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '카메라 켜기' })).toBeTruthy();
+  });
+
+  it('누르면 켜고 기억한다', async () => {
+    useSkinPassStore.setState({ onboarded: true });
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: '카메라 켜기' }));
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
+    expect(store().cameraStarted).toBe(true);
+  });
+
+  it('한 번 켠 기기는 자동으로 켠다', async () => {
+    useSkinPassStore.setState({ onboarded: true, cameraStarted: true });
+    mount();
+    await waitFor(() => expect(getUserMedia).toHaveBeenCalled());
   });
 });
 

@@ -59,6 +59,8 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
   onTypedCodeHandled: () => void;
 }) {
   const profile = useSkinPassStore((s) => s.profile);
+  const cameraStarted = useSkinPassStore((s) => s.cameraStarted);
+  const startCamera = useSkinPassStore((s) => s.startCamera);
   const [busy, setBusy] = useState<'barcode' | 'label' | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [samples, setSamples] = useState(false);
@@ -111,7 +113,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
       throw error;
     }
   });
-  const { videoRef, state, retry } = useCamera(suspended, onBarcode);
+  const { videoRef, state, retry } = useCamera(suspended || !cameraStarted, onBarcode);
   // 검색 창이 닫혀 이 화면이 다시 활성화된 뒤에 조회한다. run()은 다른 창이 열려 있으면 실행하지 않기 때문이다.
   useEffect(() => {
     if (!typedCode || suspended) return;
@@ -124,10 +126,10 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     setSlow(false);
-    if (state !== 'starting' || suspended) return;
+    if (state !== 'starting' || suspended || !cameraStarted) return;
     const timer = setTimeout(() => setSlow(true), 4000);
     return () => clearTimeout(timer);
-  }, [state, suspended]);
+  }, [state, suspended, cameraStarted]);
   const analyzeImage = (source: Blob | HTMLVideoElement) => void run('label', async () => {
     const { extracted, alternatives } = await scanLabel(await compressImage(source), profile);
     return () => onInspect({ key: `scan-${Date.now()}`, payload: extracted, alternatives, freshness: null, product: null, byBarcode: false, sourceNote: '촬영한 사진에서 읽은 정보입니다. 빠지거나 잘못 읽은 글자가 있을 수 있습니다.' });
@@ -164,6 +166,12 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
               </p>
             ) : message ? (
               <p className={`px-3 py-2 ${live ? 'bg-ink' : ''}`}>{message}</p>
+            ) : !cameraStarted ? (
+              // 새 기기는 권한 창이 갑자기 뜨지 않도록, 버튼을 누를 때 카메라를 켠다.
+              <>
+                <p>바코드를 비추면 상품을 찾아 드립니다</p>
+                <button type="button" onClick={startCamera} className="mt-2 min-h-11 bg-ink px-4 text-sm font-semibold text-white">카메라 켜기</button>
+              </>
             ) : state === 'starting' ? (
               <>
                 <p>카메라를 켜고 있습니다</p>

@@ -37,7 +37,7 @@ beforeEach(() => {
   localStorage.clear();
   store().resetAll();
   // 이 파일은 시작 안내를 마친 뒤의 화면을 다룬다. 시작 안내 자체는 tests/onboarding.test.tsx에서 확인한다.
-  useSkinPassStore.setState({ onboarded: true });
+  useSkinPassStore.setState({ onboarded: true, cameraStarted: true });
   store().setTab('scan');
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllGlobals(); Reflect.deleteProperty(navigator, 'mediaDevices'); });
