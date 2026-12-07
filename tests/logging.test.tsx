@@ -137,6 +137,11 @@ describe('아침 체크인 안내', () => {
     mount();
     expect(screen.queryByRole('button', { name: '체크인하기' })).toBeNull();
   });
+  it('시작 안내를 마치기 전에는 알리지 않는다', () => {
+    useSkinPassStore.setState({ onboarded: false });
+    mount();
+    expect(screen.queryByRole('button', { name: '체크인하기' })).toBeNull();
+  });
   it('시작한 다음 날부터는 알린다', () => {
     useSkinPassStore.setState({ onboardedOn: dayKey(daysAgo(1)) });
     mount();
