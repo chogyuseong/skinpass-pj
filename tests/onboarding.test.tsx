@@ -5,7 +5,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
 import { ProfileView } from '../src/client/components/profile/ProfileView.tsx';
-import { readOnboarded, useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
+import { dayKey } from '../src/client/lib/format.ts';
+import { readCameraStarted, readOnboarded, readOnboardedOn, useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
 
 const store = () => useSkinPassStore.getState();
 beforeEach(() => {
@@ -36,6 +37,24 @@ describe('시작 안내 저장', () => {
     store().finishOnboarding({});
     store().resetAll();
     expect(store().onboarded).toBe(false);
+  });
+  it('카메라를 켰는지 읽는다: 새 기기는 false, 이전 버전 기기는 true', () => {
+    expect(readCameraStarted(undefined)).toBe(false);
+    expect(readCameraStarted({ onboarded: true, profile: {} })).toBe(true);
+    expect(readCameraStarted({ cameraStarted: false })).toBe(false);
+  });
+  it('시작 안내를 마친 날을 저장하고, 모든 기록을 지우면 지운다', () => {
+    store().finishOnboarding({});
+    expect(store().onboardedOn).toBe(dayKey(new Date()));
+    expect(JSON.parse(localStorage.getItem('skinpass') ?? '{}').state.onboardedOn).toBe(dayKey(new Date()));
+    store().startCamera();
+    store().resetAll();
+    expect(store().onboardedOn).toBeNull();
+    expect(store().cameraStarted).toBe(false);
+  });
+  it('마친 날은 날짜 형식만 읽는다', () => {
+    expect(readOnboardedOn({ onboardedOn: '2026-12-07' })).toBe('2026-12-07');
+    expect(readOnboardedOn({ onboardedOn: 'x' })).toBeNull();
   });
 });
 

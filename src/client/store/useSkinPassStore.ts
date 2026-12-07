@@ -1,8 +1,8 @@
 /**
  * 앱의 상태와 기기 저장(localStorage). 로그인이 없으므로 사용자의 기록은 여기에만 있다.
  *
- * 저장하는 값은 partialize에 적힌 8개뿐이다. 탭이나 알림은 저장하지 않는다.
- * onboarded(시작 안내를 마쳤는지), requests·requestsCheckedOn(등록 요청한 바코드, lib/requestWatch.ts), reminderHour(아침 알림 시각, lib/push.ts)은 기록이 아니라 기기의 상태라서 내보내기 파일(Saved)에는 넣지 않는다.
+ * 저장하는 값은 partialize에 적힌 10개뿐이다. 탭이나 알림은 저장하지 않는다.
+ * onboarded(시작 안내를 마쳤는지), requests·requestsCheckedOn(등록 요청한 바코드, lib/requestWatch.ts), reminderHour(아침 알림 시각, lib/push.ts), cameraStarted(카메라를 켠 적이 있는지), onboardedOn(시작 안내를 마친 날)은 기록이 아니라 기기의 상태라서 내보내기 파일(Saved)에는 넣지 않는다.
  *
  * 저장할 값을 추가하려면
  *   1. State와 EMPTY에 더한다
@@ -36,6 +36,11 @@ interface State {
   recentProductIds: string[];
   /** 처음 여는 사람에게 묻는 시작 안내를 마쳤는지(components/onboarding/WelcomeSheet.tsx) */
   onboarded: boolean;
+  /** 이 기기에서 카메라를 켠 적이 있는지. 새 기기는 false라 첫 화면에서 카메라를 자동으로 켜지 않는다. */
+  cameraStarted: boolean;
+  startCamera(): void;
+  /** 시작 안내를 마친 날(YYYY-MM-DD). 첫날에는 아침 체크인 안내를 숨기려고 남긴다. */
+  onboardedOn: string | null;
   /** 등록 요청한 바코드와 요청한 시각. 등록되면 알리려고 남긴다(lib/requestWatch.ts). */
   requests: ProductRequest[];
   /** 등록 여부를 마지막으로 확인한 날(YYYY-MM-DD). 하루 한 번만 묻는다. */
@@ -124,6 +129,23 @@ export function readOnboarded(saved: unknown): boolean {
   if (typeof saved !== 'object' || saved === null) return false;
   const value = (saved as { onboarded?: unknown }).onboarded;
   return typeof value === 'boolean' ? value : true;
+}
+
+/**
+ * 저장된 값에서 카메라를 켠 적이 있는지 읽는다. 저장된 것이 없으면 새 기기라 false.
+ * 이 값이 생기기 전의 버전을 쓰던 기기는 카메라가 자동으로 켜지던 기기이므로 true로 이어 간다.
+ * 확인할 테스트: tests/onboarding.test.tsx의 "시작 안내 저장"
+ */
+export function readCameraStarted(saved: unknown): boolean {
+  if (typeof saved !== 'object' || saved === null) return false;
+  const value = (saved as { cameraStarted?: unknown }).cameraStarted;
+  return typeof value === 'boolean' ? value : true;
+}
+
+/** 저장된 값에서 시작 안내를 마친 날을 읽는다. YYYY-MM-DD 형식이 아니면 null. 확인할 테스트: tests/onboarding.test.tsx의 "시작 안내 저장" */
+export function readOnboardedOn(saved: unknown): string | null {
+  const value = typeof saved === 'object' && saved !== null ? (saved as { onboardedOn?: unknown }).onboardedOn : null;
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
 }
 
 /** 지난 기록을 고치거나 넣을 수 있는 기간(오늘 포함 일수). 72시간 분석에 쓰려고 넉넉히 잡았다. */
@@ -234,7 +256,7 @@ function pullOtherTab(): void {
     }
     // 다른 탭에서 시작 안내를 마쳤으면 이 탭에서도 다시 묻지 않는다.
     // 다른 탭이 남긴 등록 요청과 확인한 날도 받는다(같은 날 두 탭이 함께 묻지 않게).
-    const shared = { requests: readRequests(state), requestsCheckedOn: readCheckedOn(state), reminderHour: readReminderHour(state) };
+    const shared = { requests: readRequests(state), requestsCheckedOn: readCheckedOn(state), reminderHour: readReminderHour(state), cameraStarted: readCameraStarted(state), onboardedOn: readOnboardedOn(state) };
     useSkinPassStore.setState(readOnboarded(state) ? { ...next, ...shared, onboarded: true } : { ...next, ...shared });
   } catch {
     // 읽을 수 없는 값은 무시하고 현재 상태를 유지한다.
@@ -248,6 +270,9 @@ export const useSkinPassStore = create<State>()(
     (set, get) => ({
       ...EMPTY,
       onboarded: false,
+      cameraStarted: false,
+      onboardedOn: null,
+      startCamera: () => { pullOtherTab(); set({ cameraStarted: true }); },
       requests: [],
       requestsCheckedOn: null,
       reminderHour: null,
@@ -269,7 +294,7 @@ export const useSkinPassStore = create<State>()(
         pullOtherTab();
         set((s) => ({ requestsCheckedOn: day, requests: s.requests.filter((r) => !done.includes(r.code)).map((r) => (asked.includes(r.code) ? { ...r, checkedAt: at } : r)) }));
       },
-      finishOnboarding: (patch) => { pullOtherTab(); set((s) => ({ profile: { ...s.profile, ...patch }, onboarded: true })); },
+      finishOnboarding: (patch) => { pullOtherTab(); set((s) => ({ profile: { ...s.profile, ...patch }, onboarded: true, onboardedOn: dayKey(new Date()) })); },
       // 기록하고 되돌리기 알림을 띄운다. 최근 2000개만 남긴다. 반환값은 나중에 점수를 고칠 때 쓴다.
       addLog: (entry) => {
         pullOtherTab();
@@ -334,7 +359,7 @@ export const useSkinPassStore = create<State>()(
       resetAll: () => {
         lastOwn = null;
         try { localStorage.removeItem(DAMAGED_KEY); localStorage.removeItem(OPEN_KEY); } catch { /* 저장소를 쓸 수 없으면 지울 것도 없다 */ }
-        set({ ...EMPTY, onboarded: false, requests: [], requestsCheckedOn: null, reminderHour: null, checkinReminderHidden: false, toast: null, notice: null });
+        set({ ...EMPTY, onboarded: false, cameraStarted: false, onboardedOn: null, requests: [], requestsCheckedOn: null, reminderHour: null, checkinReminderHidden: false, toast: null, notice: null });
       },
     }),
     {
@@ -342,8 +367,8 @@ export const useSkinPassStore = create<State>()(
       version: 1,
       storage: createJSONStorage(() => storage),
       // 기기에 저장하는 값. 여기에 없으면 새로고침할 때 사라진다.
-      partialize: ({ profile, logs, checkins, recentProductIds, onboarded, requests, requestsCheckedOn, reminderHour }) => ({ profile, logs, checkins, recentProductIds, onboarded, requests, requestsCheckedOn, reminderHour }),
-      merge: (saved, current) => ({ ...current, ...restore(saved), onboarded: readOnboarded(saved), requests: readRequests(saved), requestsCheckedOn: readCheckedOn(saved), reminderHour: readReminderHour(saved) }),
+      partialize: ({ profile, logs, checkins, recentProductIds, onboarded, cameraStarted, onboardedOn, requests, requestsCheckedOn, reminderHour }) => ({ profile, logs, checkins, recentProductIds, onboarded, cameraStarted, onboardedOn, requests, requestsCheckedOn, reminderHour }),
+      merge: (saved, current) => ({ ...current, ...restore(saved), onboarded: readOnboarded(saved), cameraStarted: readCameraStarted(saved), onboardedOn: readOnboardedOn(saved), requests: readRequests(saved), requestsCheckedOn: readCheckedOn(saved), reminderHour: readReminderHour(saved) }),
     },
   ),
 );
