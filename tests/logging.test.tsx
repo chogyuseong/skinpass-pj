@@ -132,4 +132,14 @@ describe('아침 체크인 안내', () => {
     fireEvent.click(screen.getByRole('button', { name: '체크인 안내 닫기' }));
     expect(screen.queryByRole('button', { name: '체크인하기' })).toBeNull();
   });
+  it('시작 안내를 마친 날에는 알리지 않는다', () => {
+    useSkinPassStore.setState({ onboardedOn: dayKey(new Date()) });
+    mount();
+    expect(screen.queryByRole('button', { name: '체크인하기' })).toBeNull();
+  });
+  it('시작한 다음 날부터는 알린다', () => {
+    useSkinPassStore.setState({ onboardedOn: dayKey(daysAgo(1)) });
+    mount();
+    expect(screen.getByRole('button', { name: '체크인하기' })).toBeTruthy();
+  });
 });
