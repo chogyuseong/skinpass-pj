@@ -10,7 +10,7 @@ import { isDairyTrap, matchByAlias, matchMenus } from '../../../shared/engine/se
 import type { FranchiseCategory, FranchiseMenu } from '../../../shared/types/domain.ts';
 import { fetchMenus } from '../../lib/api.ts';
 import { menuAxes, menuGrade, needsDairyCheck } from '../../lib/menu.ts';
-import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { todayCountOf, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { ScorePill } from '../ui/ScorePill.tsx';
 import { PortionPicker } from '../ui/PortionPicker.tsx';
 import { scalePortion, type Portion } from '../../lib/portion.ts';
@@ -23,6 +23,8 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
   const focusId = useSkinPassStore((s) => s.focusMenuId);
   const ref = useRef<HTMLLIElement>(null);
   const [portion, setPortion] = useState<Portion>(1);
+  const logName = `${menu.brandName} ${menu.menuName}`;
+  const todayCount = useSkinPassStore((s) => todayCountOf(s.logs, logName));
   const eaten = scalePortion({ axes: menuAxes(menu), totalScore: menu.totalScore }, portion);
   useEffect(() => { if (focusId === menu.id) ref.current?.scrollIntoView?.({ block: 'center' }); }, [focusId, menu.id]);
   const details: [string, string | null][] = [['숨은 함정', menu.hiddenTrapNote], ['안전하게 주문하기', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];
@@ -50,9 +52,12 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
           {menu.dairyStatus === 'unverified' && <p className="mt-3 text-sm">우유 성분 여부가 확인되지 않은 메뉴입니다. 알레르기가 있다면 매장에 먼저 확인하세요.</p>}
           <p className="mt-3 text-xs text-ink-muted">{menu.officialSourceNote}</p>
           <div className="mt-3"><PortionPicker value={portion} onChange={setPortion} /></div>
+          {/* 누를 때마다 기록이 하나씩 생긴다. 몇 번 기록됐는지 보여 줘야 한 번과 여러 번을 구분할 수 있다(tests/diningRepeatLog.test.tsx). */}
+          {/* 화면 낭독기에는 알림(toast)이 이미 읽히므로 여기는 읽기 영역(role=status)으로 두지 않는다. 두 번 읽힌다. */}
+          <p className="mt-2 text-sm font-semibold empty:hidden">{todayCount > 0 && <>✓ 오늘 {todayCount}번 기록했습니다</>}</p>
           <button type="button" className="mt-2 h-11 w-full border border-ink bg-surface text-sm font-semibold"
-            onClick={() => addLog({ name: `${menu.brandName} ${menu.menuName}`, ...eaten, ...(portion === 1 ? {} : { portion }) })}>
-            이 메뉴 먹었어요 (+{eaten.totalScore}pt)
+            onClick={() => addLog({ name: logName, ...eaten, ...(portion === 1 ? {} : { portion }) })}>
+            {todayCount > 0 ? '한 번 더 먹었어요' : '이 메뉴 먹었어요'} (+{eaten.totalScore}pt)
           </button>
         </div>
       )}

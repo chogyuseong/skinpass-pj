@@ -301,7 +301,9 @@ export const useSkinPassStore = create<State>()(
         const log: ConsumptionLog = { ...entry, id: newId(), consumedAt: new Date().toISOString() };
         set((s) => ({ logs: [...s.logs, log].slice(-2000) }));
         track('log_saved');
-        get().showToast('오늘 식단에 기록했습니다', () => { pullOtherTab(); set((s) => ({ logs: s.logs.filter((l) => l.id !== log.id) })); });
+        // 같은 이름을 오늘 여러 번 기록하면 몇 번째인지 알린다. 한 번과 여러 번의 알림이 같아 헷갈렸다(tests/diningRepeatLog.test.tsx).
+        const nth = todayCountOf(get().logs, log.name);
+        get().showToast(nth > 1 ? `오늘 ${nth}번째로 기록했습니다` : '오늘 식단에 기록했습니다', () => { pullOtherTab(); set((s) => ({ logs: s.logs.filter((l) => l.id !== log.id) })); });
         return log.id;
       },
       // 최신 정보가 왔을 때 점수만 고친다. 이미 되돌린 기록은 되살리지 않는다.
@@ -375,6 +377,10 @@ export const useSkinPassStore = create<State>()(
 
 export const todayLoad = (logs: readonly ConsumptionLog[], now = new Date()) =>
   logs.filter((l) => dayKey(l.consumedAt) === dayKey(now)).reduce((sum, l) => sum + l.totalScore, 0);
+
+/** 오늘 같은 이름으로 남긴 기록 수. 먹은 양은 따지지 않는다. addLog의 알림과 카페·외식의 "오늘 n번 기록했습니다"가 함께 쓴다. */
+export const todayCountOf = (logs: readonly ConsumptionLog[], name: string, now = new Date()) =>
+  logs.filter((l) => l.name === name && dayKey(l.consumedAt) === dayKey(now)).length;
 
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => { if (e.key === KEY) pullOtherTab(); });
