@@ -55,7 +55,7 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
           {/* 누를 때마다 기록이 하나씩 생긴다. 몇 번 기록됐는지 보여 줘야 한 번과 여러 번을 구분할 수 있다(tests/diningRepeatLog.test.tsx). */}
           {/* 화면 낭독기에는 알림(toast)이 이미 읽히므로 여기는 읽기 영역(role=status)으로 두지 않는다. 두 번 읽힌다. */}
           <p className="mt-2 text-sm font-semibold empty:hidden">{todayCount > 0 && <>✓ 오늘 {todayCount}번 기록했습니다</>}</p>
-          <button type="button" className="mt-2 h-11 w-full border border-ink bg-surface text-sm font-semibold"
+          <button type="button" className="btn-secondary mt-2 h-12 w-full text-sm"
             onClick={() => addLog({ name: logName, ...eaten, ...(portion === 1 ? {} : { portion }) })}>
             {todayCount > 0 ? '한 번 더 먹었어요' : '이 메뉴 먹었어요'} (+{eaten.totalScore}pt)
           </button>

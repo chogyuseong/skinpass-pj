@@ -17,6 +17,7 @@ import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
 import { features } from '../../features.ts';
 import { Sheet } from '../ui/Sheet.tsx';
+import { LogoMark } from '../ui/Logo.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import type { Inspection } from '../result/ResultDrawer.tsx';
 import { CheckinReminder } from '../log/CheckinReminder.tsx';
@@ -36,10 +37,10 @@ export function LoadStrip() {
     <div className="bg-surface px-4 pb-3 pt-2">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm">오늘 피부 부하 <b className="text-base font-bold">{load}</b> <span className="text-ink-muted">/ {profile.dailyLoadBudget}</span></p>
-        <span className="shrink-0 border border-hairline px-2 py-0.5 text-xs font-medium">{profile.strictDairyFree ? '유제품 완전 차단' : '피부 관리'}</span>
+        <span className="shrink-0 rounded-[var(--radius-chip)] bg-brand-tint px-2 py-0.5 text-xs font-semibold text-brand">{profile.strictDairyFree ? '유제품 완전 차단' : '피부 관리'}</span>
       </div>
-      <div className="mt-2 h-[3px] bg-hairline" role="progressbar" aria-label="오늘 피부 부하" aria-valuemin={0} aria-valuemax={profile.dailyLoadBudget} aria-valuenow={Math.min(load, profile.dailyLoadBudget)}>
-        <div className={`h-full ${color}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-hairline" role="progressbar" aria-label="오늘 피부 부하" aria-valuemin={0} aria-valuemax={profile.dailyLoadBudget} aria-valuenow={Math.min(load, profile.dailyLoadBudget)}>
+        <div className={`h-full rounded-full ${color}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
       </div>
     </div>
   );
@@ -148,16 +149,17 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
       }} />
   );
   const live = state === 'live';
-  // 카메라 영역은 220px 아래로 줄지 않는다. 글자를 키워 아래 버튼이 커지면 화면이 스크롤된다(전에는 카메라 영역이 사라졌다).
+  // 카메라 영역은 내용(네모 틀 176px + 위아래 여백 48px = 224px)보다 작아지지 않는다. 글자를 키워 아래 버튼이 커지면 화면이 스크롤된다(전에는 카메라 영역이 사라졌다).
+  // 높이를 220px로 고정했을 때는 글자를 2배로 키우면 "카메라 켜기" 버튼이 잘렸다(2026-12-09). 그래서 최소 높이를 내용에 맞춘다.
   return (
     <div className="flex h-full min-h-[440px] flex-col">
       <h2 className="sr-only">바코드 스캔</h2>
       <LoadStrip />
       <CheckinReminder />
-      <section aria-label="카메라" className={`relative flex min-h-[220px] flex-1 items-center justify-center overflow-hidden ${live ? 'bg-ink text-white' : 'bg-canvas text-ink'} border-y border-hairline`}>
+      <section aria-label="카메라" className={`relative flex min-h-min flex-1 items-center justify-center overflow-hidden py-6 ${live ? 'bg-ink text-white' : 'bg-brand-tint text-ink'}`}>
         <video ref={videoRef} muted playsInline autoPlay className={`absolute inset-0 size-full object-cover ${live ? '' : 'hidden'}`} aria-label="카메라 화면" />
-        <div className="relative flex h-[46%] min-h-44 w-[78%] items-center justify-center">
-          {CORNERS.map((c) => <span key={c} aria-hidden="true" className={`absolute size-7 border-current ${c}`} />)}
+        <div className="relative flex h-[46%] min-h-44 w-[78%] items-center justify-center py-6">
+          {CORNERS.map((c) => <span key={c} aria-hidden="true" className={`absolute size-7 border-current ${live ? '' : 'text-brand'} ${c}`} />)}
           <div className="px-5 text-center" aria-live="polite">
             {busy ? (
               <p className={`inline-flex items-center gap-2 px-3 py-2 ${live ? 'bg-ink' : ''}`}>
@@ -169,8 +171,9 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
             ) : !cameraStarted ? (
               // 새 기기는 권한 창이 갑자기 뜨지 않도록, 버튼을 누를 때 카메라를 켠다.
               <>
-                <p>바코드를 비추면 상품을 찾아 드립니다</p>
-                <button type="button" onClick={startCamera} className="mt-2 min-h-11 bg-ink px-4 text-sm font-semibold text-white">카메라 켜기</button>
+                <LogoMark size={48} className="mx-auto mb-3" />
+                <p className="font-semibold">바코드를 비추면 상품을 찾아 드립니다</p>
+                <button type="button" onClick={startCamera} className="btn-primary mt-4 min-h-12 px-6">카메라 켜기</button>
               </>
             ) : state === 'starting' ? (
               <>
@@ -202,9 +205,9 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
         </div>
         </>}
         {!features.photoScan && (
-          <button type="button" onClick={onSearch} className="mt-3 h-11 w-full bg-ink text-sm font-semibold text-white">이름·바코드 숫자로 찾기</button>
+          <button type="button" onClick={onSearch} className="btn-secondary mt-3 h-12 w-full">이름·바코드 숫자로 찾기</button>
         )}
-        <button type="button" onClick={() => setSamples(true)} className="mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-full border border-ink text-sm font-semibold">
+        <button type="button" onClick={() => setSamples(true)} className="btn-secondary mt-3 h-12 w-full text-sm">
           <ListChecks size={20} strokeWidth={1.5} aria-hidden="true" />예시 상품으로 바로 체험
         </button>
       </div>

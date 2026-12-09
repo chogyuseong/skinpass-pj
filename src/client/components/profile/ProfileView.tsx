@@ -36,7 +36,7 @@ function Switch({ checked, disabled = false, onChange, children }: { checked: bo
   return (
     <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} className="flex min-h-16 w-full items-center justify-between gap-4 px-4 py-3 text-left disabled:opacity-50">
       <span>{children}</span>
-      <span aria-hidden="true" className={`h-6 w-11 shrink-0 rounded-full border p-0.5 ${checked ? 'border-ink bg-ink' : 'border-ink-muted bg-surface'}`}>
+      <span aria-hidden="true" className={`h-6 w-11 shrink-0 rounded-full border p-0.5 ${checked ? 'border-brand bg-brand' : 'border-ink-muted bg-surface'}`}>
         <span className={`block size-[18px] rounded-full transition-transform ${checked ? 'translate-x-5 bg-surface' : 'bg-ink-muted'}`} />
       </span>
     </button>
@@ -82,8 +82,8 @@ export function ProfileView() {
         <p className="mt-1 text-sm text-ink-secondary">설정과 기록은 이 기기에만 저장됩니다. 아침 체크인 알림을 켜면 알림 주소와 받을 시각만 서버에 저장됩니다.{features.photoScan && ' 라벨을 촬영하면 사진이 판독을 위해 Google Gemini로 전송됩니다.'}</p>
         <div className="mt-3"><InstallHint /></div>
         <div className="mt-3 grid grid-cols-2 gap-2">
-          <button type="button" onClick={exportFile} className="min-h-11 border border-hairline text-sm font-semibold">기록 내보내기</button>
-          <button type="button" onClick={() => fileInput.current?.click()} className="min-h-11 border border-hairline text-sm font-semibold">기록 가져오기</button>
+          <button type="button" onClick={exportFile} className="btn-secondary min-h-11 text-sm">기록 내보내기</button>
+          <button type="button" onClick={() => fileInput.current?.click()} className="btn-secondary min-h-11 text-sm">기록 가져오기</button>
         </div>
         <input ref={fileInput} type="file" accept="application/json,.json" aria-label="기록 파일 선택" tabIndex={-1} className="sr-only"
           onChange={(e) => {
@@ -92,7 +92,7 @@ export function ProfileView() {
             if (file) void importFile(file);
           }} />
         <button type="button" onClick={() => setPrivacy(true)} className="mt-2 min-h-11 text-sm font-semibold underline underline-offset-4">개인정보 안내</button>
-        <button type="button" onClick={() => setConfirming(true)} className="mt-2 block min-h-11 border border-hairline px-4 text-sm font-semibold text-high">모든 기록 지우기</button>
+        <button type="button" onClick={() => setConfirming(true)} className="btn-secondary mt-2 min-h-11 px-4 text-sm text-high">모든 기록 지우기</button>
       </section>
       <p className="px-4 py-5 text-xs text-ink-muted">{BRAND.disclaimer}</p>
       {privacy && <PrivacySheet onClose={() => setPrivacy(false)} />}
@@ -103,12 +103,12 @@ export function ProfileView() {
             <p className="mt-1 text-ink-secondary">설정, 식단 기록, 피부 체크인이 지워지며 되돌릴 수 없습니다.</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               {/* 되돌릴 수 없는 동작이므로 처음 포커스는 안전한 쪽(취소)에 둔다(ui/Sheet.tsx가 data-autofocus를 읽는다). */}
-              <button type="button" data-autofocus onClick={() => setConfirming(false)} className="h-12 border border-hairline font-semibold">취소</button>
+              <button type="button" data-autofocus onClick={() => setConfirming(false)} className="btn-secondary h-12">취소</button>
               <button type="button" onClick={() => {
                 // 알림이 켜져 있으면 서버의 구독도 지운다. 그대로 두면 기록을 지운 뒤에도 알림이 온다.
                 if (useSkinPassStore.getState().reminderHour !== null) void disableReminder();
                 reset(); setConfirming(false); showToast('모든 기록을 지웠습니다');
-              }} className="h-12 bg-high font-semibold text-white">모두 지우기</button>
+              }} className="h-12 rounded-[var(--radius-control)] bg-high font-semibold text-white">모두 지우기</button>
             </div>
           </div>
         </Sheet>

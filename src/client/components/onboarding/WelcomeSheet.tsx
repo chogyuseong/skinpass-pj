@@ -16,6 +16,7 @@ import type { SkinType } from '../../../shared/types/domain.ts';
 import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { InstallHint } from './InstallHint.tsx';
+import { Logo } from '../ui/Logo.tsx';
 
 const SKIN_TYPES: readonly [SkinType, string][] = [['OILY_ACNE', '지성·여드름'], ['COMBINATION', '복합성'], ['DRY_SENSITIVE', '건성·민감'], ['NORMAL', '중성']];
 
@@ -35,17 +36,17 @@ export function WelcomeSheet({ intro, onTry, onSkipIntro }: { intro: boolean; on
     return (
       <Sheet key="intro" label="스킨패스 시작하기" onClose={() => finish({})}>
         <div className="space-y-5 p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
-          <div>
-            <h2 className="text-lg font-semibold">스킨패스</h2>
-            <p className="mt-1 text-sm text-ink-secondary">먹기 전에 바코드를 찍으면, 피부에 부담이 될 수 있는 성분을 점수로 보여 드립니다.</p>
+          <div className="-mx-4 -mt-4 bg-brand-tint px-4 pb-5 pt-6">
+            <h2><Logo large /></h2>
+            <p className="mt-3 text-[1.0625rem] leading-relaxed">먹기 전에 바코드를 찍으면, 피부에 부담이 될 수 있는 성분을 점수로 보여 드립니다.</p>
           </div>
-          <ul className="list-disc space-y-1 pl-5 text-sm">
+          <ul className="list-disc space-y-2 pl-5 text-sm text-ink-secondary marker:text-brand">
             <li>우유·당·기름 성분을 원재료에서 찾아 알려 드립니다</li>
             <li>카페·외식 메뉴도 찾아볼 수 있습니다</li>
             <li>기록은 이 기기에만 저장됩니다</li>
           </ul>
-          <button type="button" onClick={onTry} className="h-12 w-full bg-ink font-semibold text-white">예시 상품으로 체험하기</button>
-          <button type="button" onClick={onSkipIntro} className="mx-auto block min-h-11 px-4 text-sm font-semibold underline underline-offset-4">바로 시작하기</button>
+          <button type="button" onClick={onTry} className="btn-primary h-12 w-full">예시 상품으로 체험하기</button>
+          <button type="button" onClick={onSkipIntro} className="mx-auto block min-h-11 px-4 text-sm font-semibold text-ink-secondary underline underline-offset-4">바로 시작하기</button>
         </div>
       </Sheet>
     );
@@ -59,7 +60,7 @@ export function WelcomeSheet({ intro, onTry, onSkipIntro }: { intro: boolean; on
         </div>
         <fieldset>
           <legend className="mb-2 font-semibold">우유(유제품)를 피해야 하나요?</legend>
-          <div className="grid grid-cols-2 gap-px border border-hairline bg-hairline">
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[var(--radius-control)] border border-hairline bg-hairline">
             <button type="button" aria-pressed={dairy === true} onClick={() => { setDairy(true); setMissing(false); }} className={choice(dairy === true)}>네, 우유를 피해요</button>
             <button type="button" aria-pressed={dairy === false} onClick={() => { setDairy(false); setMissing(false); }} className={choice(dairy === false)}>아니요</button>
           </div>
@@ -72,7 +73,7 @@ export function WelcomeSheet({ intro, onTry, onSkipIntro }: { intro: boolean; on
         </fieldset>
         <fieldset>
           <legend className="mb-2 font-semibold">피부 타입</legend>
-          <div className="grid grid-cols-2 gap-px border border-hairline bg-hairline">
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[var(--radius-control)] border border-hairline bg-hairline">
             {SKIN_TYPES.map(([key, text]) => (
               <button key={key} type="button" aria-pressed={skinType === key} onClick={() => setSkinType(key)} className={choice(skinType === key)}>{text}</button>
             ))}
@@ -80,7 +81,7 @@ export function WelcomeSheet({ intro, onTry, onSkipIntro }: { intro: boolean; on
           <p className="mt-2 text-sm text-ink-secondary">지금은 안내 문구에만 쓰고, 점수에는 쓰지 않습니다.</p>
         </fieldset>
         <InstallHint />
-        <button type="button" onClick={start} className="h-12 w-full bg-ink font-semibold text-white">시작하기</button>
+        <button type="button" onClick={start} className="btn-primary h-12 w-full">시작하기</button>
       </div>
     </Sheet>
   );

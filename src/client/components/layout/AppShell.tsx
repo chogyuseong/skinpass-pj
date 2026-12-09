@@ -5,7 +5,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Coffee, NotebookPen, ScanLine, Search, User, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { BRAND } from '../../../shared/config/brand.ts';
 import { FRANCHISE_MENUS, PRODUCTS } from '../../../shared/data/seedData.ts';
 import { isEan, normalizeBarcode } from '../../../shared/engine/barcode.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
@@ -19,6 +18,7 @@ import { ResultPill, ScorePill } from '../ui/ScorePill.tsx';
 import { ImportantNotice, Toast } from '../ui/Toast.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
+import { Logo } from '../ui/Logo.tsx';
 
 const TABS = [
   { key: 'scan', label: '스캔', Icon: ScanLine },
@@ -149,9 +149,9 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
   }, [setSearching]);
   return (
     <div className="mx-auto flex h-dvh max-w-[480px] flex-col border-hairline bg-surface pt-[env(safe-area-inset-top)] sm:border-x">
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-hairline pl-4">
-        <h1 className="font-bold">{BRAND.nameKo}</h1>
-        <button type="button" onClick={() => setSearching(true)} aria-keyshortcuts="Meta+K Control+K" className="flex h-12 items-center gap-2 px-4 text-sm text-ink-secondary">
+      <header className="flex h-14 shrink-0 items-center justify-between border-b border-hairline pl-4">
+        <h1><Logo /></h1>
+        <button type="button" onClick={() => setSearching(true)} aria-keyshortcuts="Meta+K Control+K" className="flex h-14 items-center gap-2 px-4 text-sm text-ink-secondary">
           <Search size={20} strokeWidth={1.5} aria-hidden="true" />검색
         </button>
       </header>
@@ -162,7 +162,7 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
       <nav aria-label="주 메뉴" className="grid shrink-0 grid-cols-4 border-t border-hairline bg-surface pb-[env(safe-area-inset-bottom)]">
         {TABS.map(({ key, label, Icon }) => (
           <button key={key} type="button" onClick={() => setTab(key)} aria-current={tab === key ? 'page' : undefined}
-            className={`flex h-14 flex-col items-center justify-center gap-0.5 border-t-2 text-[clamp(13px,0.8125rem,16px)] ${tab === key ? 'border-ink font-semibold text-ink' : 'border-transparent text-ink-muted'}`}>
+            className={`flex h-14 flex-col items-center justify-center gap-0.5 border-t-2 text-[clamp(13px,0.8125rem,16px)] ${tab === key ? 'border-brand font-semibold text-brand' : 'border-transparent text-ink-muted'}`}>
             <Icon size={20} strokeWidth={1.5} aria-hidden="true" />{label}
           </button>
         ))}

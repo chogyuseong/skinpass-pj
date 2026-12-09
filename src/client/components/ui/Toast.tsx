@@ -30,7 +30,7 @@ export function Toast() {
   return (
     <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 mx-auto max-w-[480px] px-4">
       {toast && (
-        <div className="pointer-events-auto flex items-center justify-between bg-ink pl-4 text-sm text-white">
+        <div className="pointer-events-auto flex items-center justify-between rounded-[var(--radius-control)] bg-ink pl-4 text-sm text-white shadow-lg">
           <span className="py-3">{toast.message}</span>
           {toast.undo && (
             <button type="button" className="min-h-11 shrink-0 whitespace-nowrap px-4 font-semibold underline underline-offset-4" onClick={() => { toast.undo?.(); dismiss(); }}>

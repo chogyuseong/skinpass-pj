@@ -9,18 +9,18 @@ import { GRADE } from '../../lib/format.ts';
 // 원재료가 비어 채점할 수 없어도(result가 null) 사람이 확인한 우유 있음은 차단으로 보여준다. 확인할 테스트: tests/client.test.tsx의 "원재료가 빈 우유 있음".
 export function ResultPill({ result, product, profile }: { result: SkinLoadResult | null; product: Product; profile: SkinProfile }) {
   if (!result && profile.strictDairyFree && product.milkOnLabel === true) {
-    return <span className={`shrink-0 px-2 py-1 text-xs font-medium ${GRADE.DAIRY_BLOCKED.tint}`}>{GRADE.DAIRY_BLOCKED.label}</span>;
+    return <span className={`shrink-0 rounded-[var(--radius-chip)] px-2 py-1 text-xs font-medium ${GRADE.DAIRY_BLOCKED.tint}`}>{GRADE.DAIRY_BLOCKED.label}</span>;
   }
   return result
     ? <ScorePill score={result.totalScore} grade={result.grade} unverified={profile.strictDairyFree && result.grade !== 'DAIRY_BLOCKED'} />
-    : <span className="shrink-0 bg-canvas px-2 py-1 text-xs font-medium">정보 부족</span>;
+    : <span className="shrink-0 rounded-[var(--radius-chip)] bg-canvas px-2 py-1 text-xs font-medium">정보 부족</span>;
 }
 
 export function ScorePill({ score, grade, unverified = false }: { score: number; grade: VerdictGrade; unverified?: boolean }) {
   const g = unverified ? { label: '확인되지 않음', tint: 'bg-canvas', bg: 'bg-ink-muted' } : GRADE[grade];
   return (
-    <span className={`inline-flex shrink-0 items-center gap-1.5 px-2 py-1 text-sm font-semibold ${g.tint}`}>
-      <span className={`size-2 ${g.bg}`} aria-hidden="true" />
+    <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-chip)] px-2 py-1 text-sm font-semibold ${g.tint}`}>
+      <span className={`size-2 rounded-full ${g.bg}`} aria-hidden="true" />
       {score}
       <span className="text-xs font-medium">{g.label}</span>
     </span>

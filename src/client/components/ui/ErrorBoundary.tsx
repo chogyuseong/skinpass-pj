@@ -14,7 +14,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode; onError: (er
       <main role="alert" className="mx-auto flex min-h-dvh max-w-[480px] flex-col justify-center border-hairline bg-surface p-6 sm:border-x">
         <h1 className="text-xl font-semibold">화면을 표시하지 못했습니다</h1>
         <p className="mt-2 text-ink-secondary">기록은 이 기기에 그대로 남아 있습니다. 다시 열어 주세요.</p>
-        <button type="button" onClick={() => location.reload()} className="mt-6 h-12 bg-ink font-semibold text-white">다시 열기</button>
+        <button type="button" onClick={() => location.reload()} className="btn-primary mt-6 h-12 px-6">다시 열기</button>
       </main>
     );
   }

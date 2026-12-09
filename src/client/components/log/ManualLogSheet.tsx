@@ -36,12 +36,12 @@ export function ManualLogSheet({ onClose }: { onClose: () => void }) {
         <div>
           <label htmlFor="manual-name" className="block text-sm font-semibold">음식 이름</label>
           <input id="manual-name" data-autofocus type="text" maxLength={40} value={name} onChange={(e) => { setName(e.target.value); setMissing(false); }}
-            placeholder="예: 집에서 만든 떡볶이" className="mt-1 h-12 w-full border border-hairline px-3" />
+            placeholder="예: 집에서 만든 떡볶이" className="mt-1 h-12 w-full rounded-[var(--radius-control)] border border-hairline px-3" />
           {missing && <p role="alert" className="mt-1 text-sm text-high">음식 이름을 적어 주세요.</p>}
         </div>
         <fieldset>
           <legend className="mb-2 text-sm font-semibold">들어 있던 것(여러 개 고를 수 있음)</legend>
-          <div className="grid gap-px border border-hairline bg-hairline">
+          <div className="grid gap-px overflow-hidden rounded-[var(--radius-control)] border border-hairline bg-hairline">
             {MANUAL_CHOICES.map(([axis, label]) => (
               <button key={axis} type="button" aria-pressed={selected.includes(axis)} onClick={() => toggle(axis)}
                 className={`min-h-12 px-3 text-left text-sm ${selected.includes(axis) ? 'bg-ink font-semibold text-white' : 'bg-surface'}`}>{label}</button>
@@ -50,7 +50,7 @@ export function ManualLogSheet({ onClose }: { onClose: () => void }) {
         </fieldset>
         <PortionPicker value={portion} onChange={setPortion} />
         <p className="text-sm text-ink-secondary">원재료를 모르는 음식이라 고른 항목으로 어림잡은 점수입니다.</p>
-        <button type="button" onClick={save} className="h-12 w-full bg-ink font-semibold text-white">기록 (+{eaten.totalScore}pt)</button>
+        <button type="button" onClick={save} className="btn-primary h-12 w-full">기록 (+{eaten.totalScore}pt)</button>
       </div>
     </Sheet>
   );

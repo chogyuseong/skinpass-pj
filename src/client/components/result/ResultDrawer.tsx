@@ -55,12 +55,12 @@ function AxisRow({ axis, result }: { axis: AxisKey; result: SkinLoadResult }) {
         <span>{AXIS_LABEL[axis]}</span>
         <span className="text-sm text-ink-secondary"><b className="font-semibold text-ink">{score}</b> / {AXIS_LIMITS[axis]}</span>
       </div>
-      <div className="mt-1 h-1.5 bg-hairline" aria-hidden="true"><div className={`h-full ${color}`} style={{ width: `${ratio * 100}%` }} /></div>
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-hairline" aria-hidden="true"><div className={`h-full rounded-full ${color}`} style={{ width: `${ratio * 100}%` }} /></div>
       {matches.length > 0 && (
         <div className="mt-1 flex flex-wrap gap-x-2">
           {matches.map((m) => (
             <button key={m.term} type="button" aria-expanded={open === m.term} onClick={() => setOpen(open === m.term ? null : m.term)} className="min-h-11 min-w-11 py-1.5">
-              <span className={`block border px-2 py-1 text-sm ${open === m.term ? 'border-ink' : 'border-hairline'}`}>{m.term}</span>
+              <span className={`block rounded-[var(--radius-chip)] border px-2 py-1 text-sm ${open === m.term ? 'border-brand bg-brand-tint' : 'border-hairline'}`}>{m.term}</span>
             </button>
           ))}
         </div>
@@ -221,7 +221,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
           기록하면 오늘 합계 {loadToday + eaten.totalScore} / {profile.dailyLoadBudget}pt
           {loadToday + eaten.totalScore > profile.dailyLoadBudget && <b className="font-semibold text-high"> · 하루 한도를 넘습니다</b>}
         </p>
-        <button type="button" className="h-12 w-full bg-ink font-semibold text-white"
+        <button type="button" className="btn-primary h-12 w-full"
           onClick={() => { onLogged(addLog({ name: payload.productName || '이름 없는 상품', ...eaten, ...(portion === 1 ? {} : { portion }) })); onClose(); }}>
           오늘 식단에 기록 (+{eaten.totalScore}pt)
         </button>

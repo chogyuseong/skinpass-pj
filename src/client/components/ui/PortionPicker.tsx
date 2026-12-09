@@ -10,7 +10,7 @@ export function PortionPicker({ value, onChange }: { value: Portion; onChange: (
   return (
     <div className="flex items-center gap-3">
       <span id={id} className="shrink-0 text-sm font-semibold">먹은 양</span>
-      <div role="group" aria-labelledby={id} className="grid flex-1 grid-cols-4 gap-px border border-hairline bg-hairline">
+      <div role="group" aria-labelledby={id} className="grid flex-1 grid-cols-4 gap-px overflow-hidden rounded-[var(--radius-control)] border border-hairline bg-hairline">
         {PORTIONS.map(([p, label]) => (
           <button key={p} type="button" aria-pressed={value === p} onClick={() => onChange(p)}
             className={`min-h-11 px-1 text-sm ${value === p ? 'bg-ink font-semibold text-white' : 'bg-surface'}`}>{label}</button>

@@ -32,7 +32,7 @@ export function ReminderSettings() {
       {support === 'install-first' && <p className="mt-1 text-sm text-ink-secondary">iPhone에서는 홈 화면에 추가한 앱에서만 알림을 받을 수 있습니다. 먼저 홈 화면에 추가한 뒤 그 앱에서 켜 주세요.</p>}
       {support === 'ok' && (
         <>
-          <div role="group" aria-label="알림 시각" className="mt-3 grid grid-cols-4 gap-px border border-hairline bg-hairline">
+          <div role="group" aria-label="알림 시각" className="mt-3 grid grid-cols-4 gap-px overflow-hidden rounded-[var(--radius-control)] border border-hairline bg-hairline">
             {REMINDER_HOURS.map((h) => (
               <button key={h} type="button" aria-pressed={hour === h} disabled={busy}
                 onClick={() => { setHour(h); if (saved !== null) void apply(true, h); }}
@@ -42,7 +42,7 @@ export function ReminderSettings() {
           <button type="button" role="switch" aria-checked={saved !== null} disabled={busy} onClick={() => void apply(saved === null)}
             className="mt-2 flex min-h-14 w-full items-center justify-between gap-4 text-left disabled:opacity-50">
             <span><span className="block">아침 체크인 알림 받기</span><span className="text-sm text-ink-secondary">{saved !== null ? `매일 ${saved}시에 알려 드립니다` : '꺼져 있습니다'}</span></span>
-            <span aria-hidden="true" className={`h-6 w-11 shrink-0 rounded-full border p-0.5 ${saved !== null ? 'border-ink bg-ink' : 'border-ink-muted bg-surface'}`}>
+            <span aria-hidden="true" className={`h-6 w-11 shrink-0 rounded-full border p-0.5 ${saved !== null ? 'border-brand bg-brand' : 'border-ink-muted bg-surface'}`}>
               <span className={`block size-[18px] rounded-full transition-transform ${saved !== null ? 'translate-x-5 bg-surface' : 'bg-ink-muted'}`} />
             </span>
           </button>

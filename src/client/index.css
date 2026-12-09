@@ -9,12 +9,23 @@
   --font-sans: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
   /* 가장 작은 글자(text-xs)를 12px에서 13px로 올렸다. 하단 메뉴 이름과 등급 표시가 작은 화면에서 읽기 어려웠다(QA-14). */
   --text-xs: 0.8125rem;
-  --color-canvas: #f8f9fa;
+  /*
+   * 브랜드: 밤 보라(ink)와 보라(brand), 연보라 바탕(brand-tint). 2026-12-09 지인 베타 전 화면 다듬기.
+   * 등급 색(초록·파랑·주황·빨강)은 판정의 뜻을 가지므로 브랜드 색으로 쓰지 않는다. 특히 초록·민트는 "안전"으로 읽혀 피했다.
+   * 대비(WCAG): ink-muted는 흰 바탕 5.3, canvas 4.9, brand-tint 4.7. 흰 글자는 brand 위에서 7.3.
+   */
+  --color-canvas: #f6f5fa;
   --color-surface: #ffffff;
-  --color-hairline: #e5e7eb;
-  --color-ink: #111827;
-  --color-ink-secondary: #4b5563;
-  --color-ink-muted: #6b7280;
+  --color-hairline: #e4e2ee;
+  --color-ink: #1c1a33;
+  --color-ink-secondary: #4a4763;
+  --color-ink-muted: #6b6884;
+  --color-brand: #5b3cc4;
+  --color-brand-tint: #f0eefc;
+  /* 모서리: 창(sheet) > 버튼 > 작은 표시 순으로 중요한 것일수록 둥글게. 목록 줄은 둥글게 하지 않는다. */
+  --radius-sheet: 1.25rem;
+  --radius-control: 0.75rem;
+  --radius-chip: 0.5rem;
   --color-clean: #059669;
   --color-clean-tint: #ecfdf5;
   --color-moderate: #2563eb;
@@ -40,7 +51,7 @@
   }
   button, [role='button'], label { touch-action: manipulation; }
   button:not(:disabled) { cursor: pointer; }
-  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 2px; }
+  :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
   /* iOS가 입력 칸을 확대하지 않도록 16px 아래로 내려가지 않게 하되, 글자를 키운 사용자의 설정은 따른다. */
   input { font-size: max(16px, 1rem); }
   /* 짧은 제목의 줄 길이를 고르게 한다. 지원하지 않는 브라우저에서는 그대로 보인다. */
@@ -58,14 +69,25 @@
     border: 0;
     background: var(--color-surface);
     color: inherit;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
   .sheet[open] { animation: sheet-up 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
   /* 배경을 스크롤 영역으로 만들어야 overscroll-behavior가 먹어, 배경 위에서 민 동작이 뒤 화면으로 넘어가지 않는다. */
   .sheet::backdrop { background: rgb(17 24 39 / 0.45); overflow: hidden; overscroll-behavior: contain; }
-  .sheet-top { margin: 0 auto auto; }
+  .sheet-top { margin: 0 auto auto; border-radius: 0 0 var(--radius-sheet) var(--radius-sheet); }
   .sheet-top[open] { animation: none; }
+}
+
+/* 버튼 모양. 화면마다 같은 버튼이 같은 모양이 되도록 여기서만 정한다. */
+@layer components {
+  /* 화면에서 가장 중요한 한 가지 행동 */
+  .btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: var(--radius-control); background: var(--color-brand); color: #fff; font-weight: 600; }
+  /* 그다음 행동. 테두리만 있다. */
+  .btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: var(--radius-control); border: 1px solid var(--color-hairline); background: var(--color-surface); color: var(--color-ink); font-weight: 600; }
+  .btn-primary:active, .btn-secondary:active { transform: scale(0.98); }
+  .btn-primary:disabled, .btn-secondary:disabled { opacity: 0.5; transform: none; }
 }
 
 @keyframes sheet-up { from { transform: translateY(100%); } }

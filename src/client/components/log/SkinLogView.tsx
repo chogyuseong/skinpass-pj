@@ -55,7 +55,7 @@ function Report() {
         </div>
       )}
       {!preview && (
-        <button type="button" onClick={() => setPreview(true)} className="mt-4 h-11 w-full border border-hairline text-sm font-semibold">14일 예시 기록으로 리포트 미리보기</button>
+        <button type="button" onClick={() => setPreview(true)} className="btn-secondary mt-4 h-12 w-full text-sm">14일 예시 기록으로 리포트 미리보기</button>
       )}
     </section>
   );
@@ -88,10 +88,10 @@ function LogTimeSheet({ log, onClose }: { log: ConsumptionLog; onClose: () => vo
         </div>
         <label className="mt-3 block text-sm font-semibold" htmlFor="log-time">먹은 시각</label>
         <input id="log-time" type="datetime-local" value={value} min={localInput(oldest)} max={localInput(now)} onChange={(e) => { setValue(e.target.value); setError(false); }}
-          className="mt-1 h-12 w-full border border-hairline px-3" />
+          className="mt-1 h-12 w-full rounded-[var(--radius-control)] border border-hairline px-3" />
         <p className="mt-1 text-sm text-ink-secondary">최근 7일 안의 지난 시각으로 바꿀 수 있습니다. 피부 트리거 분석은 먹은 시각을 기준으로 합니다.</p>
         {error && <p role="alert" className="mt-2 text-sm text-high">최근 7일 안의 지난 시각을 골라 주세요.</p>}
-        <button type="button" onClick={save} className="mt-4 h-12 w-full bg-ink font-semibold text-white">저장</button>
+        <button type="button" onClick={save} className="btn-primary mt-4 h-12 w-full">저장</button>
       </div>
     </Sheet>
   );
@@ -133,7 +133,7 @@ export function SkinLogView() {
             </button>
           ))}
         </div>
-        <div className="mt-3 grid grid-cols-4 border border-hairline" role="group" aria-labelledby="checkin-title">
+        <div className="mt-3 grid grid-cols-4 overflow-hidden rounded-[var(--radius-control)] border border-hairline" role="group" aria-labelledby="checkin-title">
           {STATUSES.map((s) => (
             <button key={s} type="button" aria-pressed={status === s} onClick={() => checkIn(s, isToday ? undefined : day)}
               className={`min-h-12 border-r border-hairline px-1 text-sm last:border-r-0 ${status === s ? 'bg-ink font-semibold text-white' : ''}`}>{STATUS_LABEL[s]}</button>
