@@ -8,3 +8,6 @@ dist
 .claude/fable-handoff.md
 data/review/
 backups/
+
+# 브라우저 테스트 도구(Playwright MCP)의 스크린샷·로그
+.playwright-mcp/
