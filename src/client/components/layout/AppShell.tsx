@@ -3,7 +3,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { Coffee, NotebookPen, ScanLine, Search, User, X } from 'lucide-react';
+import { Coffee, House, NotebookPen, ScanLine, Search, User, X } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FRANCHISE_MENUS, PRODUCTS } from '../../../shared/data/seedData.ts';
 import { isEan, normalizeBarcode } from '../../../shared/engine/barcode.ts';
@@ -13,19 +13,36 @@ import type { Product } from '../../../shared/types/domain.ts';
 import { fetchMenus, searchProducts } from '../../lib/api.ts';
 import { menuGrade, needsDairyCheck } from '../../lib/menu.ts';
 import { track } from '../../lib/usage.ts';
-import { useSkinPassStore, type TabKey } from '../../store/useSkinPassStore.ts';
+import { todayLoad, useSkinPassStore, type TabKey } from '../../store/useSkinPassStore.ts';
 import { ResultPill, ScorePill } from '../ui/ScorePill.tsx';
 import { ImportantNotice, Toast } from '../ui/Toast.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import { Logo } from '../ui/Logo.tsx';
+import { loadStatus } from '../home/HomeView.tsx';
 
+// 시안(skinpass.html)처럼 스캔을 가운데에 검은 원으로 둔다. 시안에 없던 프로필은 설정(유제품 차단, 알림, 기록 내보내기)이 있어 남긴다.
 const TABS = [
-  { key: 'scan', label: '스캔', Icon: ScanLine },
+  { key: 'home', label: '홈', Icon: House },
   { key: 'dining', label: '카페·외식', Icon: Coffee },
+  { key: 'scan', label: '스캔', Icon: ScanLine },
   { key: 'log', label: '피부 로그', Icon: NotebookPen },
   { key: 'profile', label: '프로필', Icon: User },
 ] as const satisfies readonly { key: TabKey; label: string; Icon: unknown }[];
+
+/** 위쪽 제목줄의 오늘 부하 표시. 누르면 피부 로그로 간다. */
+function LoadPill() {
+  const load = useSkinPassStore((s) => todayLoad(s.logs));
+  const budget = useSkinPassStore((s) => s.profile.dailyLoadBudget);
+  const setTab = useSkinPassStore((s) => s.setTab);
+  const status = loadStatus(load, budget);
+  return (
+    <button type="button" onClick={() => setTab('log')} aria-label={`오늘 피부 부하 ${load}, ${status.label}. 피부 로그 보기`}
+      className="flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-hairline bg-surface px-2.5 text-xs font-medium active:scale-95">
+      <span className={`size-2 rounded-full ${status.dot}`} aria-hidden="true" />부하 {load}
+    </button>
+  );
+}
 
 /**
  * 검색 창. 이름으로 찾고, 바코드 숫자를 넣으면 그 바코드로 조회한다(카메라를 쓸 수 없는 사람을 위한 길).
@@ -148,24 +165,35 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
     return () => window.removeEventListener('keydown', onKey);
   }, [setSearching]);
   return (
-    <div className="mx-auto flex h-dvh max-w-[480px] flex-col border-hairline bg-surface pt-[env(safe-area-inset-top)] sm:border-x">
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-hairline pl-4">
+    <div className="mx-auto flex h-dvh max-w-[480px] flex-col border-hairline bg-canvas pt-[env(safe-area-inset-top)] sm:border-x">
+      {/* 글자를 크게 키운 화면에서는 오른쪽 버튼들이 다음 줄로 내려간다(로고 글자가 한 글자씩 꺾이지 않게). */}
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-y-1 border-b border-hairline/80 bg-canvas/85 py-1 pl-5 backdrop-blur-md">
         <h1><Logo /></h1>
-        <button type="button" onClick={() => setSearching(true)} aria-keyshortcuts="Meta+K Control+K" className="flex h-14 items-center gap-2 px-4 text-sm text-ink-secondary">
-          <Search size={20} strokeWidth={1.5} aria-hidden="true" />검색
-        </button>
+        <div className="ml-auto flex items-center gap-1 pr-2">
+          <LoadPill />
+          <button type="button" onClick={() => setSearching(true)} aria-label="검색" aria-keyshortcuts="Meta+K Control+K" className="grid size-11 place-items-center text-ink-secondary">
+            <Search size={20} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        </div>
       </header>
       <ImportantNotice />
       {/* 알림이 떠 있는 동안 아래를 비워, 알림이 화면 아래쪽 버튼을 덮지 않게 한다(알림 높이 44px + 간격 16px). */}
       <main key={tab} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${toast ? 'pb-16' : ''}`}>{children}</main>
-      {/* 메뉴 이름은 16px까지만 커진다. 네 칸에 나눠 담아야 해서, 글자를 크게 키운 화면에서 그대로 키우면 서로 겹친다. */}
-      <nav aria-label="주 메뉴" className="grid shrink-0 grid-cols-4 border-t border-hairline bg-surface pb-[env(safe-area-inset-bottom)]">
-        {TABS.map(({ key, label, Icon }) => (
-          <button key={key} type="button" onClick={() => setTab(key)} aria-current={tab === key ? 'page' : undefined}
-            className={`flex h-14 flex-col items-center justify-center gap-0.5 border-t-2 text-[clamp(13px,0.8125rem,16px)] ${tab === key ? 'border-brand font-semibold text-brand' : 'border-transparent text-ink-muted'}`}>
-            <Icon size={20} strokeWidth={1.5} aria-hidden="true" />{label}
-          </button>
-        ))}
+      {/* 메뉴 이름은 14px까지만 커진다. 다섯 칸에 나눠 담아야 해서, 글자를 크게 키운 화면에서 그대로 키우면 서로 겹친다. */}
+      <nav aria-label="주 메뉴" className="grid shrink-0 grid-cols-5 border-t border-hairline bg-surface/90 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
+        {TABS.map(({ key, label, Icon }) => {
+          const current = tab === key;
+          return (
+            <button key={key} type="button" onClick={() => setTab(key)} aria-current={current ? 'page' : undefined}
+              className={`flex h-16 flex-col items-center justify-center gap-1 text-[clamp(11px,0.6875rem,14px)] ${current ? 'font-semibold text-ink' : 'font-medium text-ink-muted'}`}>
+              {key === 'scan'
+                // 스캔은 가장 자주 쓰는 행동이라 검은 원으로 눈에 띄게 한다.
+                ? <span className="-mt-1 grid size-9 place-items-center rounded-full bg-brand text-white shadow-sm"><Icon size={18} strokeWidth={2} aria-hidden="true" /></span>
+                : <Icon size={22} strokeWidth={current ? 2.2 : 1.75} aria-hidden="true" />}
+              {label}
+            </button>
+          );
+        })}
       </nav>
       <Toast />
       {searching && <QuickSearch onClose={() => setSearching(false)} onProduct={onProduct} onBarcode={onBarcode} />}

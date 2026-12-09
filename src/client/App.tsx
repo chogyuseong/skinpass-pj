@@ -15,6 +15,7 @@ import { toPayload, tryAnalyzeProduct } from '../shared/engine/productAnalysis.t
 import type { PersonalTrigger } from '../shared/engine/skinLoadEngine.ts';
 import type { Product } from '../shared/types/domain.ts';
 import { AppShell } from './components/layout/AppShell.tsx';
+import { HomeView } from './components/home/HomeView.tsx';
 import { WelcomeSheet } from './components/onboarding/WelcomeSheet.tsx';
 import { DiningExplorer } from './components/dining/DiningExplorer.tsx';
 import { SkinLogView } from './components/log/SkinLogView.tsx';
@@ -120,6 +121,7 @@ export function App() {
   return (
     <>
       <AppShell searching={searching} setSearching={setSearching} onProduct={showProduct} onBarcode={(code) => { setTab('scan'); setTypedCode(code); }}>
+        {tab === 'home' && <HomeView onProduct={showProduct} onSearch={() => setSearching(true)} />}
         {tab === 'scan' && <ScannerView paused={inspection !== null || searching || !onboarded} onProduct={showProduct} onBarcode={(found) => show(found.hit, found.refresh, found.code)} onInspect={inspect} onSearch={() => setSearching(true)} typedCode={typedCode} onTypedCodeHandled={() => setTypedCode(null)} />}
         {tab === 'dining' && <DiningExplorer />}
         {tab === 'log' && <SkinLogView />}

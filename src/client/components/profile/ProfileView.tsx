@@ -21,9 +21,9 @@ function Choices<T extends string | number>({ label, options, value, onChange, c
   label: string; options: readonly (readonly [T, string])[]; value: T; onChange: (v: T) => void; columns: string;
 }) {
   return (
-    <fieldset className="px-4 py-5">
+    <fieldset className="card p-5">
       <legend className="float-left mb-3 w-full font-semibold">{label}</legend>
-      <div className={`clear-both grid gap-px border border-hairline bg-hairline ${columns}`}>
+      <div className={`clear-both grid gap-px overflow-hidden rounded-[var(--radius-control)] border border-hairline bg-hairline ${columns}`}>
         {options.map(([key, text]) => (
           <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={`min-h-12 px-2 text-sm ${value === key ? 'bg-ink font-semibold text-white' : 'bg-surface'}`}>{text}</button>
         ))}
@@ -34,7 +34,7 @@ function Choices<T extends string | number>({ label, options, value, onChange, c
 
 function Switch({ checked, disabled = false, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; children: ReactNode }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} className="flex min-h-16 w-full items-center justify-between gap-4 px-4 py-3 text-left disabled:opacity-50">
+    <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} className="flex min-h-16 w-full items-center justify-between gap-4 px-5 py-3 text-left disabled:opacity-50">
       <span>{children}</span>
       <span aria-hidden="true" className={`h-6 w-11 shrink-0 rounded-full border p-0.5 ${checked ? 'border-brand bg-brand' : 'border-ink-muted bg-surface'}`}>
         <span className={`block size-[18px] rounded-full transition-transform ${checked ? 'translate-x-5 bg-surface' : 'bg-ink-muted'}`} />
@@ -63,9 +63,9 @@ export function ProfileView() {
   }
   const [confirming, setConfirming] = useState(false);
   return (
-    <div className="divide-y divide-hairline">
+    <div className="space-y-4 px-5 py-5">
       <Choices label="피부 타입" options={SKIN_TYPES} value={skinType} onChange={(v) => update({ skinType: v })} columns="grid-cols-2" />
-      <section aria-label="유제품 설정" className="divide-y divide-hairline">
+      <section aria-label="유제품 설정" className="card divide-y divide-hairline overflow-hidden">
         <Switch checked={strictDairyFree} onChange={(v) => update({ strictDairyFree: v })}>
           <span className="block font-semibold">유제품 완전 차단</span>
           <span className="text-sm text-ink-secondary">유제품이 조금이라도 확인되면 차단합니다</span>
@@ -77,7 +77,7 @@ export function ProfileView() {
       </section>
       <Choices label="하루 피부 부하 한도" options={BUDGETS.map((b) => [b, `${b}pt`] as const)} value={dailyLoadBudget} onChange={(v) => update({ dailyLoadBudget: v })} columns="grid-cols-3" />
       <ReminderSettings />
-      <section className="px-4 py-5">
+      <section className="card p-5">
         <h2 className="font-semibold">내 데이터</h2>
         <p className="mt-1 text-sm text-ink-secondary">설정과 기록은 이 기기에만 저장됩니다. 아침 체크인 알림을 켜면 알림 주소와 받을 시각만 서버에 저장됩니다.{features.photoScan && ' 라벨을 촬영하면 사진이 판독을 위해 Google Gemini로 전송됩니다.'}</p>
         <div className="mt-3"><InstallHint /></div>
@@ -94,7 +94,7 @@ export function ProfileView() {
         <button type="button" onClick={() => setPrivacy(true)} className="mt-2 min-h-11 text-sm font-semibold underline underline-offset-4">개인정보 안내</button>
         <button type="button" onClick={() => setConfirming(true)} className="btn-secondary mt-2 min-h-11 px-4 text-sm text-high">모든 기록 지우기</button>
       </section>
-      <p className="px-4 py-5 text-xs text-ink-muted">{BRAND.disclaimer}</p>
+      <p className="px-1 text-xs text-ink-muted">{BRAND.disclaimer}</p>
       {privacy && <PrivacySheet onClose={() => setPrivacy(false)} />}
       {confirming && (
         <Sheet label="모든 기록 지우기" onClose={() => setConfirming(false)}>

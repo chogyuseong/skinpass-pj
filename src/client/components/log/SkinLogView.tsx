@@ -14,7 +14,6 @@ import { buildPreview } from '../../lib/previewData.ts';
 import { portionLabel } from '../../lib/portion.ts';
 import { backfillDays, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { Sheet } from '../ui/Sheet.tsx';
-import { LoadStrip } from '../scanner/ScannerView.tsx';
 import { TriggerChart } from './TriggerChart.tsx';
 import { ManualLogSheet } from './ManualLogSheet.tsx';
 
@@ -30,10 +29,10 @@ function Report() {
   }, [preview, logs, checkins]);
   const done = MIN_CHECKINS - report.remainingCheckins;
   return (
-    <section className="px-4 py-5" aria-labelledby="report-title">
+    <section className="card p-5" aria-labelledby="report-title">
       <h2 id="report-title" className="font-semibold">내 피부 트리거 리포트</h2>
       {preview && (
-        <p className="mt-3 flex items-center justify-between gap-3 border border-caution bg-caution-tint pl-3 text-sm">
+        <p className="mt-3 flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-caution-line bg-caution-tint pl-3 text-sm">
           예시 데이터로 만든 화면입니다
           <button type="button" onClick={() => setPreview(false)} className="min-h-11 shrink-0 px-3 font-semibold underline underline-offset-4">예시 지우기</button>
         </p>
@@ -42,7 +41,7 @@ function Report() {
         <div className="mt-3">
           <p className="text-ink-secondary">체크인 {report.remainingCheckins}번을 더 하면 분석을 시작합니다.</p>
           <div className="mt-3 grid grid-cols-3 gap-0.5" role="progressbar" aria-label="분석 준비" aria-valuemin={0} aria-valuemax={MIN_CHECKINS} aria-valuenow={done}>
-            {Array.from({ length: MIN_CHECKINS }, (_, i) => <span key={i} className={`h-[3px] ${i < done ? 'bg-ink' : 'bg-hairline'}`} />)}
+            {Array.from({ length: MIN_CHECKINS }, (_, i) => <span key={i} className={`h-1.5 rounded-full ${i < done ? 'bg-brand' : 'bg-brand-tint'}`} />)}
           </div>
         </div>
       ) : report.insights.length === 0 ? (
@@ -119,17 +118,16 @@ export function SkinLogView() {
     return [...map].slice(0, 14);
   }, [logs]);
   return (
-    <div className="divide-y divide-hairline">
-      <LoadStrip />
-      <section className="px-4 py-5" aria-labelledby="checkin-title">
+    <div className="space-y-4 px-5 py-5">
+      <section className="card p-5" aria-labelledby="checkin-title">
         <h2 id="checkin-title" className="font-semibold">{isToday ? '오늘 아침 피부는 어떤가요' : `${label} 아침 피부는 어땠나요`}</h2>
         {/* 빠뜨린 날을 채울 수 있게 최근 7일 중 날을 고른다. 체크인한 날은 이름 아래에 표시한다. */}
-        <div className="-mx-4 mt-3 flex overflow-x-auto px-4" role="group" aria-label="체크인할 날">
+        <div className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1" role="group" aria-label="체크인할 날">
           {days.map((key) => (
             <button key={key} type="button" aria-pressed={day === key} onClick={() => setDay(key)}
-              className={`flex min-h-12 shrink-0 flex-col items-center justify-center border-b-2 px-3 text-sm ${day === key ? 'border-ink font-semibold' : 'border-transparent text-ink-secondary'}`}>
+              className={`flex min-h-11 shrink-0 flex-col items-center justify-center rounded-full border px-4 text-sm ${day === key ? 'border-brand bg-brand font-semibold text-white' : 'border-hairline bg-surface text-ink-secondary'}`}>
               {dayLabel(key)}
-              {checked.has(key) && <span className="text-xs text-ink-muted"><span className="sr-only"> </span>체크인함</span>}
+              {checked.has(key) && <span className={`text-[11px] ${day === key ? 'text-white/80' : 'text-ink-muted'}`}><span className="sr-only"> </span>체크인함</span>}
             </button>
           ))}
         </div>
@@ -142,17 +140,17 @@ export function SkinLogView() {
         {status && <p className="mt-2 text-sm text-ink-muted" role="status">{label} 체크인을 저장했습니다. 다시 누르면 바꿀 수 있습니다.</p>}
       </section>
       <Report />
-      <section className="py-5" aria-labelledby="log-title">
-        <div className="flex items-center justify-between pl-4 pr-2">
+      <section aria-labelledby="log-title">
+        <div className="flex items-center justify-between pr-0">
           <h2 id="log-title" className="font-semibold">식단 기록</h2>
           {/* 바코드나 메뉴로 찾을 수 없는 음식(집밥 등)도 기록을 이어갈 수 있게 한다. */}
           <button type="button" onClick={() => setManual(true)} className="min-h-11 px-2 text-sm font-semibold underline underline-offset-4">직접 기록</button>
         </div>
-        {groups.length === 0 && <p className="px-4 pt-3 text-ink-secondary">아직 기록이 없습니다. 상품을 스캔하거나 메뉴를 골라 첫 식단을 남겨 보세요. 집밥처럼 찾을 수 없는 음식은 "직접 기록"으로 남깁니다.</p>}
+        {groups.length === 0 && <p className="card mt-2 p-5 text-ink-secondary">아직 기록이 없습니다. 상품을 스캔하거나 메뉴를 골라 첫 식단을 남겨 보세요. 집밥처럼 찾을 수 없는 음식은 "직접 기록"으로 남깁니다.</p>}
         {groups.map(([key, items]) => (
           <div key={key} className="mt-3">
-            <h3 className="flex justify-between px-4 py-1 text-sm text-ink-muted"><span>{dayLabel(key)}</span><span>{items.reduce((s, l) => s + l.totalScore, 0)}pt</span></h3>
-            <ul className="divide-y divide-hairline border-y border-hairline">
+            <h3 className="flex justify-between px-1 py-1 text-sm text-ink-muted"><span>{dayLabel(key)}</span><span>{items.reduce((s, l) => s + l.totalScore, 0)}pt</span></h3>
+            <ul className="card divide-y divide-hairline overflow-hidden">
               {items.map((log) => (
                 <li key={log.id} className="flex min-h-14 items-center gap-3 pl-4">
                   <span className="min-w-0 flex-1">

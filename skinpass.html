@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SkinPass (스킨패스) — 피부 안심 식품 스캐너</title>
+
+  <!-- Pretendard Font CDN -->
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Pretendard', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'Roboto', 'sans-serif'],
+          },
+          colors: {
+            alabaster: '#F7F7F5',
+            borderSubtle: '#EAEAE5',
+            inkPrimary: '#141413',
+            inkSecondary: '#6E6E6A',
+            obsidian: '#18181B',
+            passText: '#059669',
+            passBg: '#ECFDF5',
+            passBorder: '#A7F3D0',
+            cautionText: '#D97706',
+            cautionBg: '#FFFBEB',
+            cautionBorder: '#FDE68A',
+            dangerText: '#E11D48',
+            dangerBg: '#FFF1F2',
+            dangerBorder: '#FECDD3',
+          },
+          boxShadow: {
+            card: '0 2px 12px -2px rgba(20, 20, 19, 0.04), 0 1px 3px -1px rgba(20, 20, 19, 0.02)',
+            sheet: '0 -12px 40px -8px rgba(20, 20, 19, 0.14)',
+            device: '0 24px 64px -12px rgba(20, 20, 19, 0.12), 0 0 0 1px rgba(20, 20, 19, 0.06)',
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      background-color: #EFEFED;
+      color: #141413;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tracking-tight-heading {
+      letter-spacing: -0.025em;
+    }
+
+    /* Hide scrollbar for horizontal chip rails */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Laser scan animation */
+    @keyframes scanLaser {
+      0% { transform: translateY(0%); opacity: 0.9; }
+      50% { transform: translateY(100%); opacity: 1; }
+      100% { transform: translateY(0%); opacity: 0.9; }
+    }
+
+    .animate-scan-laser {
+      animation: scanLaser 0.6s ease-in-out infinite;
+    }
+
+    /* Bottom sheet entrance */
+    @keyframes sheetUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+    .animate-sheet-up {
+      animation: sheetUp 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Fade in */
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out forwards;
+    }
+
+    /* Toast slide */
+    @keyframes toastIn {
+      from { transform: translate(-50%, 16px); opacity: 0; }
+      to { transform: translate(-50%, 0); opacity: 1; }
+    }
+    .animate-toast-in {
+      animation: toastIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* SVG Ring smooth transition */
+    .ring-progress {
+      transition: stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.3s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center sm:py-6 sm:px-4">
+
+  <!-- Mobile App Shell Container -->
+  <div id="app-shell" class="relative w-full max-w-[430px] min-h-screen sm:min-h-[844px] sm:h-[844px] bg-alabaster sm:rounded-[36px] sm:shadow-device flex flex-col overflow-hidden">
+
+    <!-- Sticky Translucent Glass Header -->
+    <header class="sticky top-0 z-30 bg-alabaster/85 backdrop-blur-md border-b border-borderSubtle/80 px-5 py-3.5 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <div class="w-7 h-7 rounded-lg bg-obsidian flex items-center justify-center shadow-sm">
+          <!-- Minimalist Shield/Leaf Pass Mark -->
+          <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+        </div>
+        <span class="font-bold text-[17px] tracking-tight-heading text-inkPrimary">SkinPass</span>
+        <span class="text-[11px] font-medium px-1.5 py-0.5 rounded-md bg-white border border-borderSubtle text-inkSecondary">BETA</span>
+      </div>
+
+      <button
+        id="header-status-pill"
+        onclick="switchTab('log')"
+        class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-borderSubtle text-[12px] font-medium text-inkPrimary hover:bg-neutral-50 active:scale-95 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-obsidian"
+        aria-label="오늘 피부 부하 상태 보기"
+      >
+        <span id="header-dot" class="w-2 h-2 rounded-full bg-passText"></span>
+        <span class="tabular-nums" id="header-score-text">부하 28</span>
+      </button>
+    </header>
+
+    <!-- Scrollable Main Viewport -->
+    <main id="main-scroll" class="flex-1 overflow-y-auto no-scrollbar pb-24">
+
+      <!-- ==================== TAB 1: HOME ==================== -->
+      <section id="tab-home" class="px-5 pt-5 space-y-5">
+        <!-- Greeting -->
+        <div class="flex items-end justify-between">
+          <div>
+            <p class="text-[13px] font-medium text-inkSecondary">12월 9일 수요일</p>
+            <h1 class="text-[22px] font-bold tracking-tight-heading text-inkPrimary mt-0.5">
+              오늘 피부는 어떤가요?
+            </h1>
+          </div>
+          <span class="text-[12px] font-medium text-passText bg-passBg border border-passBorder px-2.5 py-1 rounded-full" id="home-status-badge">
+            안심 구간
+          </span>
+        </div>
+
+        <!-- Today's Skin Load Summary Card -->
+        <div class="bg-white rounded-2xl border border-borderSubtle shadow-card p-5">
+          <div class="flex items-center justify-between gap-4">
+            <!-- Left: Circular SVG Progress Ring -->
+            <div class="relative w-[84px] h-[84px] flex-shrink-0 flex items-center justify-center">
+              <svg class="w-full h-full -rotate-90" viewBox="0 0 88 88">
+                <circle cx="44" cy="44" r="36" fill="none" stroke="#F0F0EC" stroke-width="7" />
+                <circle
+                  id="today-ring"
+                  class="ring-progress"
+                  cx="44"
+                  cy="44"
+                  r="36"
+                  fill="none"
+                  stroke="#059669"
+                  stroke-width="7"
+                  stroke-linecap="round"
+                  stroke-dasharray="226.19"
+                  stroke-dashoffset="162.8"
+                />
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center">
+                <span id="today-load-score" class="text-[22px] font-bold tabular-nums tracking-tight-heading leading-none text-inkPrimary">28</span>
+                <span class="text-[10px] font-medium text-inkSecondary mt-0.5">/ 100</span>
+              </div>
+            </div>
+
+            <!-- Right: 3 Mini Trigger Bars -->
+            <div class="flex-1 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-[13px] font-semibold text-inkPrimary">오늘의 스킨 부하</span>
+                <button onclick="switchTab('log')" class="text-[11px] font-medium text-inkSecondary hover:text-inkPrimary transition">
+                  72h 로그 &rarr;
+                </button>
+              </div>
+
+              <!-- Mini Bar 1: Dairy -->
+              <div>
+                <div class="flex justify-between text-[11px] mb-1">
+                  <span class="text-inkSecondary font-medium">유제품 (IGF-1)</span>
+                  <span id="bar-dairy-val" class="tabular-nums font-semibold text-inkPrimary">12%</span>
+                </div>
+                <div class="h-1.5 w-full bg-[#F0F0EC] rounded-full overflow-hidden">
+                  <div id="bar-dairy" class="h-full bg-passText rounded-full transition-all duration-500" style="width: 12%"></div>
+                </div>
+              </div>
+
+              <!-- Mini Bar 2: Sugar / GI -->
+              <div>
+                <div class="flex justify-between text-[11px] mb-1">
+                  <span class="text-inkSecondary font-medium">정제당 · 고GI</span>
+                  <span id="bar-sugar-val" class="tabular-nums font-semibold text-inkPrimary">24%</span>
+                </div>
+                <div class="h-1.5 w-full bg-[#F0F0EC] rounded-full overflow-hidden">
+                  <div id="bar-sugar" class="h-full bg-cautionText rounded-full transition-all duration-500" style="width: 24%"></div>
+                </div>
+              </div>
+
+              <!-- Mini Bar 3: Oxidized Fat -->
+              <div>
+                <div class="flex justify-between text-[11px] mb-1">
+                  <span class="text-inkSecondary font-medium">산화지방 · 트랜스</span>
+                  <span id="bar-fat-val" class="tabular-nums font-semibold text-inkPrimary">8%</span>
+                </div>
+                <div class="h-1.5 w-full bg-[#F0F0EC] rounded-full overflow-hidden">
+                  <div id="bar-fat" class="h-full bg-passText rounded-full transition-all duration-500" style="width: 8%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Hero Scan Card -->
+        <div class="bg-obsidian text-white rounded-2xl p-5 shadow-card relative overflow-hidden">
+          <div class="flex items-center justify-between gap-4 relative z-10">
+            <div class="space-y-1.5">
+              <span class="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-300 bg-white/10 px-2 py-0.5 rounded-full">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                AI 성분표 · 바코드 인식
+              </span>
+              <h2 class="text-[18px] font-bold tracking-tight-heading leading-snug">
+                먹기 전 3초 스캔으로<br/>트러블 원인 차단
+              </h2>
+            </div>
+
+            <!-- Sleek Viewfinder Graphic -->
+            <div class="w-16 h-16 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center relative flex-shrink-0">
+              <svg class="w-9 h-9 text-white/90" viewBox="0 0 36 36" fill="none">
+                <path d="M4 11V7C4 5.34315 5.34315 4 7 4H11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M25 4H29C30.6569 4 32 5.34315 32 7V11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M32 25V29C32 30.6569 30.6569 32 29 32H25" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M11 32H7C5.34315 32 4 30.6569 4 29V25" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                <rect x="9" y="13" width="2" height="10" rx="1" fill="currentColor"/>
+                <rect x="13" y="13" width="3.5" height="10" rx="1" fill="currentColor"/>
+                <rect x="18.5" y="13" width="2" height="10" rx="1" fill="currentColor"/>
+                <rect x="22.5" y="13" width="4.5" height="10" rx="1" fill="currentColor"/>
+              </svg>
+              <div class="absolute inset-x-1.5 top-1/2 h-[1.5px] bg-emerald-400 shadow-[0_0_8px_#34d399]"></div>
+            </div>
+          </div>
+
+          <button
+            onclick="triggerScanSimulation()"
+            class="mt-4 w-full py-3 px-4 rounded-xl bg-white text-obsidian font-semibold text-[14px] flex items-center justify-center gap-2 hover:bg-neutral-100 active:scale-[0.98] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
+              <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
+              <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
+              <path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+              <line x1="7" y1="12" x2="17" y2="12"/>
+            </svg>
+            바코드 · 성분표 스캔 시뮬레이션
+          </button>
+        </div>
+
+        <!-- Instant Search & Quick Filter Chips -->
+        <div class="space-y-3">
+          <div class="relative">
+            <label for="food-search" class="sr-only">식품 또는 메뉴 검색</label>
+            <svg class="w-4 h-4 text-inkSecondary absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="8"/>
+              <path d="m21 21-4.3-4.3"/>
+            </svg>
+            <input
+              id="food-search"
+              type="text"
+              placeholder="식품명, 카페 메뉴, 성분 검색..."
+              oninput="handleSearch(this.value)"
+              class="w-full bg-white border border-borderSubtle rounded-xl pl-10 pr-9 py-3 text-[14px] text-inkPrimary placeholder:text-inkSecondary/70 shadow-card focus:outline-none focus:border-obsidian transition"
+            />
+            <button
+              id="clear-search-btn"
+              onclick="clearSearch()"
+              class="hidden absolute right-3 top-1/2 -translate-y-1/2 p-1 text-inkSecondary hover:text-inkPrimary"
+              aria-label="검색어 지우기"
+            >
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"/>
+                <line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Quick Filter Chips -->
+          <div class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5" id="quick-chips">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+
+        <!-- Recent Scans / Search Results List -->
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h3 id="list-section-title" class="text-[14px] font-bold text-inkPrimary tracking-tight-heading">최근 스캔 · 인기 식품</h3>
+            <span id="list-count" class="text-[12px] text-inkSecondary tabular-nums">6개</span>
+          </div>
+
+          <div id="food-list" class="space-y-2">
+            <!-- Populated by JS -->
+          </div>
+
+          <!-- Empty Search State -->
+          <div id="empty-search" class="hidden bg-white rounded-2xl border border-borderSubtle p-8 text-center">
+            <p class="text-[14px] font-semibold text-inkPrimary">일치하는 식품이 없어요</p>
+            <p class="text-[12px] text-inkSecondary mt-1">바코드 스캔으로 성분을 바로 분석해 보세요.</p>
+            <button
+              onclick="clearSearch()"
+              class="mt-3 px-4 py-2 rounded-xl bg-alabaster border border-borderSubtle text-[12px] font-semibold text-inkPrimary hover:bg-neutral-200/60 transition"
+            >
+              전체 목록 보기
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: K-CAFE & DINING GUIDE ==================== -->
+      <section id="tab-guide" class="hidden px-5 pt-5 space-y-4">
+        <div>
+          <p class="text-[12px] font-semibold text-passText">SKIN-SAFE ORDERING</p>
+          <h1 class="text-[22px] font-bold tracking-tight-heading text-inkPrimary mt-0.5">
+            K-카페 · 외식 안심 가이드
+          </h1>
+          <p class="text-[13px] text-inkSecondary mt-1">
+            주문할 때 한 마디만 바꾸면 피부 부하가 확 줄어요.
+          </p>
+        </div>
+
+        <!-- Category Pill Filters -->
+        <div class="flex gap-2 overflow-x-auto no-scrollbar" id="guide-filters">
+          <button onclick="filterGuide('all')" data-cat="all" class="guide-pill px-3.5 py-2 rounded-full text-[13px] font-semibold bg-obsidian text-white transition">전체</button>
+          <button onclick="filterGuide('cafe')" data-cat="cafe" class="guide-pill px-3.5 py-2 rounded-full text-[13px] font-medium bg-white border border-borderSubtle text-inkSecondary hover:text-inkPrimary transition">카페</button>
+          <button onclick="filterGuide('cvs')" data-cat="cvs" class="guide-pill px-3.5 py-2 rounded-full text-[13px] font-medium bg-white border border-borderSubtle text-inkSecondary hover:text-inkPrimary transition">편의점</button>
+          <button onclick="filterGuide('dining')" data-cat="dining" class="guide-pill px-3.5 py-2 rounded-full text-[13px] font-medium bg-white border border-borderSubtle text-inkSecondary hover:text-inkPrimary transition">외식·배달</button>
+        </div>
+
+        <!-- Guide Cards -->
+        <div id="guide-list" class="space-y-3">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: 72H SKIN LOG ==================== -->
+      <section id="tab-log" class="hidden px-5 pt-5 space-y-5">
+        <div>
+          <p class="text-[12px] font-semibold text-inkSecondary">72H CORRELATION</p>
+          <h1 class="text-[22px] font-bold tracking-tight-heading text-inkPrimary mt-0.5">
+            72시간 피부 로그
+          </h1>
+        </div>
+
+        <!-- 24-72h Lag Insight Card -->
+        <div class="bg-white rounded-2xl border border-borderSubtle p-4 shadow-card flex gap-3 items-start">
+          <div class="w-8 h-8 rounded-xl bg-alabaster border border-borderSubtle flex items-center justify-center flex-shrink-0 text-inkPrimary">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"/>
+              <polyline points="12 6 12 12 16 14"/>
+            </svg>
+          </div>
+          <div>
+            <p class="text-[13px] font-semibold text-inkPrimary">왜 72시간을 기록할까요?</p>
+            <p class="text-[12px] text-inkSecondary leading-relaxed mt-0.5">
+              유제품·고당류 섭취 후 피지선 자극과 염증 반응은 보통 <strong class="text-inkPrimary font-semibold">24~72시간 뒤</strong>에 트러블로 나타납니다.
+            </p>
+          </div>
+        </div>
+
+        <!-- Interactive Today Skin Check-in -->
+        <div class="bg-white rounded-2xl border border-borderSubtle p-4 shadow-card space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-[14px] font-bold text-inkPrimary">오늘 피부 상태 체크인</h2>
+            <span id="checkin-saved-badge" class="text-[11px] font-medium text-passText hidden">저장됨</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="오늘 피부 상태 선택">
+            <button
+              onclick="selectSkinState('clear')"
+              data-state="clear"
+              class="skin-state-btn flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl border border-passBorder bg-passBg text-passText font-semibold text-[12px] transition active:scale-95"
+            >
+              <span class="w-2.5 h-2.5 rounded-full bg-passText"></span>
+              깔끔해요
+            </button>
+            <button
+              onclick="selectSkinState('oily')"
+              data-state="oily"
+              class="skin-state-btn flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl border border-borderSubtle bg-alabaster/60 text-inkSecondary font-medium text-[12px] hover:bg-white transition active:scale-95"
+            >
+              <span class="w-2.5 h-2.5 rounded-full bg-cautionText"></span>
+              유분·열감
+            </button>
+            <button
+              onclick="selectSkinState('breakout')"
+              data-state="breakout"
+              class="skin-state-btn flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl border border-borderSubtle bg-alabaster/60 text-inkSecondary font-medium text-[12px] hover:bg-white transition active:scale-95"
+            >
+              <span class="w-2.5 h-2.5 rounded-full bg-dangerText"></span>
+              트러블 올라옴
+            </button>
+          </div>
+        </div>
+
+        <!-- Chronological 72h Timeline -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-[14px] font-bold text-inkPrimary">최근 72시간 식단 타임라인</h3>
+            <span id="log-count" class="text-[12px] text-inkSecondary tabular-nums">3건</span>
+          </div>
+          <div id="timeline-list" class="space-y-2.5">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Fixed Bottom Tab Bar (4 Tabs) -->
+    <nav class="absolute bottom-0 inset-x-0 z-30 bg-white/92 backdrop-blur-md border-t border-borderSubtle px-3 py-2 flex items-center justify-around">
+      <button
+        onclick="switchTab('home')"
+        data-tab="home"
+        class="nav-tab flex flex-col items-center justify-center gap-1 py-1.5 px-4 rounded-xl text-inkPrimary transition focus:outline-none focus-visible:ring-2 focus-visible:ring-obsidian"
+      >
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+          <polyline points="9 22 9 12 15 12 15 22"/>
+        </svg>
+        <span class="text-[11px] font-semibold">홈</span>
+      </button>
+
+      <button
+        onclick="triggerScanSimulation()"
+        class="flex flex-col items-center justify-center gap-1 py-1.5 px-4 rounded-xl text-inkSecondary hover:text-inkPrimary transition active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-obsidian"
+      >
+        <div class="w-8 h-8 -mt-1 rounded-full bg-obsidian text-white flex items-center justify-center shadow-sm">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7V5a2 2 0 0 1 2-2h2"/>
+            <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
+            <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
+            <path d="M7 21H5a2 2 0 0 1-2-2v-2"/>
+            <line x1="7" y1="12" x2="17" y2="12"/>
+          </svg>
+        </div>
+        <span class="text-[11px] font-medium">스캔</span>
+      </button>
+
+      <button
+        onclick="switchTab('guide')"
+        data-tab="guide"
+        class="nav-tab flex flex-col items-center justify-center gap-1 py-1.5 px-4 rounded-xl text-inkSecondary hover:text-inkPrimary transition focus:outline-none focus-visible:ring-2 focus-visible:ring-obsidian"
+      >
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+        </svg>
+        <span class="text-[11px] font-medium">가이드</span>
+      </button>
+
+      <button
+        onclick="switchTab('log')"
+        data-tab="log"
+        class="nav-tab flex flex-col items-center justify-center gap-1 py-1.5 px-4 rounded-xl text-inkSecondary hover:text-inkPrimary transition focus:outline-none focus-visible:ring-2 focus-visible:ring-obsidian"
+      >
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"/>
+          <polyline points="12 6 12 12 16 14"/>
+        </svg>
+        <span class="text-[11px] font-medium">72h 로그</span>
+      </button>
+    </nav>
+
+    <!-- ==================== SCANNING OVERLAY (600ms) ==================== -->
+    <div id="scan-overlay" class="hidden absolute inset-0 z-50 bg-obsidian/90 backdrop-blur-sm flex flex-col items-center justify-center px-8 animate-fade-in">
+      <div class="relative w-56 h-40 rounded-2xl border-2 border-white/25 overflow-hidden flex items-center justify-center bg-black/30">
+        <!-- Corner brackets -->
+        <div class="absolute top-2 left-2 w-5 h-5 border-t-2 border-l-2 border-emerald-400 rounded-tl-md"></div>
+        <div class="absolute top-2 right-2 w-5 h-5 border-t-2 border-r-2 border-emerald-400 rounded-tr-md"></div>
+        <div class="absolute bottom-2 left-2 w-5 h-5 border-b-2 border-l-2 border-emerald-400 rounded-bl-md"></div>
+        <div class="absolute bottom-2 right-2 w-5 h-5 border-b-2 border-r-2 border-emerald-400 rounded-br-md"></div>
+
+        <!-- Moving laser -->
+        <div class="absolute inset-x-3 top-2 h-0.5 bg-emerald-400 shadow-[0_0_12px_#34d399] animate-scan-laser"></div>
+
+        <!-- Barcode lines -->
+        <div class="flex items-center gap-1.5 opacity-60">
+          <div class="w-1 h-14 bg-white rounded-full"></div>
+          <div class="w-2.5 h-14 bg-white rounded-full"></div>
+          <div class="w-1 h-14 bg-white rounded-full"></div>
+          <div class="w-1.5 h-14 bg-white rounded-full"></div>
+          <div class="w-3 h-14 bg-white rounded-full"></div>
+          <div class="w-1 h-14 bg-white rounded-full"></div>
+          <div class="w-2 h-14 bg-white rounded-full"></div>
+          <div class="w-1 h-14 bg-white rounded-full"></div>
+        </div>
+      </div>
+      <p class="text-white font-semibold text-[15px] mt-5 tracking-tight-heading">성분표 · 바코드 분석 중...</p>
+      <p class="text-white/60 text-[12px] mt-1">숨은 유제품·정제당·시너지 부하 계산</p>
+    </div>
+
+    <!-- ==================== PRODUCT ANALYSIS BOTTOM SHEET ==================== -->
+    <div id="detail-modal" class="hidden absolute inset-0 z-40 flex flex-col justify-end">
+      <!-- Backdrop -->
+      <div onclick="closeDetailModal()" class="absolute inset-0 bg-inkPrimary/45 backdrop-blur-[2px] animate-fade-in"></div>
+
+      <!-- Sheet Content -->
+      <div class="relative z-10 bg-white rounded-t-[28px] shadow-sheet max-h-[88%] flex flex-col animate-sheet-up">
+        <!-- Drag Handle -->
+        <div class="flex justify-center pt-3 pb-1">
+          <div class="w-10 h-1 rounded-full bg-neutral-200"></div>
+        </div>
+
+        <!-- Sheet Header -->
+        <div class="px-5 py-2 flex items-start justify-between border-b border-borderSubtle/70">
+          <div>
+            <p id="modal-brand" class="text-[12px] font-medium text-inkSecondary">스타벅스</p>
+            <h2 id="modal-title" class="text-[19px] font-bold tracking-tight-heading text-inkPrimary">아이스 돌체 라떼 (Tall)</h2>
+          </div>
+          <button
+            onclick="closeDetailModal()"
+            class="p-2 -mr-2 rounded-full text-inkSecondary hover:bg-alabaster hover:text-inkPrimary transition"
+            aria-label="닫기"
+          >
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Scrollable Sheet Body -->
+        <div class="overflow-y-auto no-scrollbar px-5 py-4 space-y-5">
+          <!-- Large Score + Verdict -->
+          <div class="flex items-center justify-between bg-alabaster rounded-2xl p-4 border border-borderSubtle">
+            <div>
+              <span class="text-[12px] font-medium text-inkSecondary">SkinPass 스킨 부하 지수</span>
+              <div class="flex items-baseline gap-1.5 mt-1">
+                <span id="modal-score" class="text-[36px] font-extrabold tabular-nums tracking-tight-heading leading-none text-dangerText">82</span>
+                <span class="text-[13px] font-medium text-inkSecondary">/ 100</span>
+              </div>
+            </div>
+            <div id="modal-verdict-badge" class="px-3.5 py-2 rounded-xl border text-[13px] font-bold bg-dangerBg text-dangerText border-dangerBorder">
+              트러블 주의
+            </div>
+          </div>
+
+          <!-- Synergy Penalty Alert (Conditional) -->
+          <div id="modal-synergy" class="hidden rounded-xl bg-dangerBg/70 border border-dangerBorder p-3.5 flex items-start gap-2.5">
+            <svg class="w-4 h-4 text-dangerText flex-shrink-0 mt-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
+              <line x1="12" y1="9" x2="12" y2="13"/>
+              <line x1="12" y1="17" x2="12.01" y2="17"/>
+            </svg>
+            <div>
+              <p class="text-[12px] font-bold text-dangerText">시너지 페널티 발생</p>
+              <p id="modal-synergy-text" class="text-[12px] text-inkPrimary mt-0.5 leading-snug"></p>
+            </div>
+          </div>
+
+          <!-- Hidden Trigger Ingredients Breakdown -->
+          <div class="space-y-2.5">
+            <h3 class="text-[13px] font-bold text-inkPrimary">숨은 트리거 성분 분석</h3>
+            <div id="modal-triggers" class="flex flex-wrap gap-2">
+              <!-- Populated by JS -->
+            </div>
+            <p id="modal-note" class="text-[12px] text-inkSecondary leading-relaxed"></p>
+          </div>
+
+          <!-- Clean Swap Recommendation -->
+          <div id="modal-swap-section" class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h3 class="text-[13px] font-bold text-inkPrimary">클린 스왑 (Clean Swap) 추천</h3>
+              <span class="text-[11px] font-semibold text-passText">피부 부하 대폭 감소</span>
+            </div>
+            <div class="rounded-2xl border border-passBorder bg-passBg/50 p-4 space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <p id="swap-name" class="text-[14px] font-bold text-inkPrimary">오트 콜드 브루 (시럽 1펌프)</p>
+                  <p id="swap-desc" class="text-[12px] text-inkSecondary mt-0.5">연유·우유 대신 귀리음료로 유제품 부하 제거</p>
+                </div>
+                <div class="flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-lg border border-passBorder flex-shrink-0">
+                  <span id="swap-before" class="text-[12px] font-semibold text-inkSecondary line-through tabular-nums">82</span>
+                  <span class="text-[11px] text-inkSecondary">&rarr;</span>
+                  <span id="swap-after" class="text-[13px] font-extrabold text-passText tabular-nums">16</span>
+                </div>
+              </div>
+              <button
+                onclick="logSwapItem()"
+                class="w-full py-2.5 px-3 rounded-xl bg-white border border-passBorder text-passText font-semibold text-[13px] hover:bg-passBg active:scale-[0.98] transition"
+              >
+                스왑 적용해서 기록하기
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sticky Bottom CTA -->
+        <div class="p-4 border-t border-borderSubtle bg-white">
+          <button
+            onclick="logCurrentItem()"
+            class="w-full py-3.5 rounded-xl bg-obsidian text-white font-semibold text-[15px] hover:bg-neutral-800 active:scale-[0.98] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-obsidian"
+          >
+            오늘 식단에 기록하기
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toast" class="hidden fixed sm:absolute bottom-20 left-1/2 -translate-x-1/2 z-50 bg-obsidian text-white px-4 py-2.5 rounded-full shadow-lg text-[13px] font-medium flex items-center gap-2 whitespace-nowrap animate-toast-in">
+      <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="20 6 9 17 4 12"/>
+      </svg>
+      <span id="toast-message">식단에 기록되었습니다.</span>
+    </div>
+
+  </div>
+
+  <script>
+    // ==================== MOCK DATA ====================
+    const FOODS = [
+      {
+        id: 'dolce-latte',
+        brand: '스타벅스',
+        name: '아이스 돌체 라떼 (Tall)',
+        shortName: '스타벅스 돌체 라떼',
+        score: 82,
+        dairy: 45,
+        sugar: 40,
+        fat: 10,
+        synergy: '유제품(연유·우유) + 고당류 조합: 피지 자극 부하 +12점 추가',
+        triggers: [
+          { name: '가당연유', type: '유제품', severity: 'high' },
+          { name: '무지방우유', type: '유제품', severity: 'med' },
+          { name: '정제당 39g', type: '고GI', severity: 'high' }
+        ],
+        note: '연유의 높은 당분과 우유의 유청단백이 결합해 인슐린·IGF-1 수치를 빠르게 높입니다.',
+        swap: {
+          name: '오트 콜드 브루 (시럽 1펌프)',
+          desc: '우유·연유 대신 귀리음료로 유제품 부하 완전 제거',
+          score: 16,
+          dairy: 0,
+          sugar: 14,
+          fat: 4
+        }
+      },
+      {
+        id: 'choco-milk',
+        brand: '편의점 (GS25·CU)',
+        name: '초코에몽 / 편의점 초코우유',
+        shortName: '편의점 초코우유',
+        score: 76,
+        dairy: 40,
+        sugar: 38,
+        fat: 12,
+        synergy: '탈지분유 + 액상과당 조합: 염증성 피지 부하 +10점 추가',
+        triggers: [
+          { name: '탈지분유', type: '유제품', severity: 'high' },
+          { name: '액상과당', type: '정제당', severity: 'high' },
+          { name: '코코아분말·유화제', type: '첨가물', severity: 'low' }
+        ],
+        note: '가공 초코우유는 일반 우유보다 탈지분유와 액상과당 비중이 높아 트러블 유발 빈도가 높습니다.',
+        swap: {
+          name: '매일 두유 99.9 + 카카오닙스',
+          desc: '무가당 식물성 단백질로 혈당 스파이크 방지',
+          score: 14,
+          dairy: 0,
+          sugar: 6,
+          fat: 8
+        }
+      },
+      {
+        id: 'greek-yogurt',
+        brand: '요즘 · 커클랜드',
+        name: '무가당 플레인 그릭요거트',
+        shortName: '그릭요거트',
+        score: 34,
+        dairy: 32,
+        sugar: 6,
+        fat: 8,
+        synergy: null,
+        triggers: [
+          { name: '원유(발효유)', type: '유제품', severity: 'med' },
+          { name: '유청 일부 제거', type: '완화요소', severity: 'low' }
+        ],
+        note: '발효 과정에서 유당과 유청이 상당 부분 줄어들어 일반 우유보다 피부 부하가 훨씬 낮습니다.',
+        swap: {
+          name: '코코넛 요거트 (무가당)',
+          desc: '유제품 민감 피부라면 완전 식물성 발효 요거트 추천',
+          score: 12,
+          dairy: 0,
+          sugar: 5,
+          fat: 10
+        }
+      },
+      {
+        id: 'maratang',
+        brand: '외식 · 배달',
+        name: '마라탕 (우삼겹 · 분모자 추가)',
+        shortName: '마라탕',
+        score: 74,
+        dairy: 8,
+        sugar: 22,
+        fat: 52,
+        synergy: '고나트륨 + 산화지방 조합: 모공 열감 및 부종 부하 +8점 추가',
+        triggers: [
+          { name: '마라유(산화지방)', type: '산화지방', severity: 'high' },
+          { name: '분모자(정제전분)', type: '고GI', severity: 'med' },
+          { name: '우삼겹 포화지방', type: '지방', severity: 'med' }
+        ],
+        note: '기름층이 두꺼운 마라 소스와 정제 전분 토핑이 겹치면 24~48시간 뒤 턱·볼 주변 염증을 자극할 수 있어요.',
+        swap: {
+          name: '마라탕 (기름 적게 · 숙주/청경채/두부면)',
+          desc: '기름 걷어내고 식이섬유·두부면 위주로 구성',
+          score: 32,
+          dairy: 0,
+          sugar: 10,
+          fat: 20
+        }
+      },
+      {
+        id: 'almond-breeze',
+        brand: '매일유업',
+        name: '아몬드 브리즈 언스위트',
+        shortName: '아몬드 브리즈',
+        score: 12,
+        dairy: 0,
+        sugar: 4,
+        fat: 8,
+        synergy: null,
+        triggers: [
+          { name: '식물성 아몬드액', type: '안심', severity: 'low' },
+          { name: '당류 0g', type: '안심', severity: 'low' }
+        ],
+        note: '유제품과 정제당이 전혀 없어 피부 관리 중 가장 안전하게 마실 수 있는 데일리 음료입니다.',
+        swap: null
+      },
+      {
+        id: 'zero-cola',
+        brand: '코카콜라',
+        name: '코카콜라 제로',
+        shortName: '제로 콜라',
+        score: 22,
+        dairy: 0,
+        sugar: 14,
+        fat: 0,
+        synergy: null,
+        triggers: [
+          { name: '수크랄로스·아세설팜K', type: '대체당', severity: 'low' },
+          { name: '카페인', type: '기타', severity: 'low' }
+        ],
+        note: '혈당을 직접 올리지 않아 일반 탄산음료(72점)보다 피부 부담이 크게 낮습니다. 단, 과다 섭취는 피하세요.',
+        swap: {
+          name: '플레인 탄산수 + 레몬 슬라이스',
+          desc: '대체당 없이 깔끔한 청량감',
+          score: 5,
+          dairy: 0,
+          sugar: 0,
+          fat: 0
+        }
+      }
+    ];
+
+    const GUIDES = [
+      {
+        id: 'g1',
+        category: 'cafe',
+        categoryLabel: '카페',
+        brand: '스타벅스',
+        tip: '우유 → 오트(귀리) 변경 · 시럽 1펌프만 요청',
+        before: 82,
+        after: 18,
+        foodId: 'dolce-latte'
+      },
+      {
+        id: 'g2',
+        category: 'cafe',
+        categoryLabel: '카페',
+        brand: '메가MGC커피',
+        tip: '큐브라떼 대신 아메리카노 + 스테비아 1포 추가',
+        before: 78,
+        after: 12,
+        foodId: 'almond-breeze'
+      },
+      {
+        id: 'g3',
+        category: 'dining',
+        categoryLabel: '외식·배달',
+        brand: '서브웨이',
+        tip: '허니오트/위트 빵 · 스위트어니언 대신 올리브오일+후추',
+        before: 64,
+        after: 24,
+        foodId: 'greek-yogurt'
+      },
+      {
+        id: 'g4',
+        category: 'cvs',
+        categoryLabel: '편의점',
+        brand: 'GS25 · CU 편의점',
+        tip: '가공우유 대신 무가당 두유 + 구운란 2알 조합',
+        before: 76,
+        after: 15,
+        foodId: 'choco-milk'
+      },
+      {
+        id: 'g5',
+        category: 'dining',
+        categoryLabel: '외식·배달',
+        brand: '마라탕 · 분식',
+        tip: '분모자·유부 빼고 청경채·숙주·두부면으로 교체',
+        before: 74,
+        after: 32,
+        foodId: 'maratang'
+      }
+    ];
+
+    // ==================== APP STATE ====================
+    let state = {
+      activeTab: 'home',
+      todayScore: 28,
+      bars: { dairy: 12, sugar: 24, fat: 8 },
+      skinCheckin: 'clear',
+      selectedFood: null,
+      searchQuery: '',
+      guideFilter: 'all',
+      logs: [
+        {
+          id: 'l1',
+          time: '오늘 오전 09:20',
+          name: '아몬드 브리즈 언스위트',
+          score: 12,
+          triggers: ['안심'],
+          correlation: '피부 안정'
+        },
+        {
+          id: 'l2',
+          time: '어제 오후 03:40 (-29h)',
+          name: '무가당 플레인 그릭요거트',
+          score: 34,
+          triggers: ['발효유'],
+          correlation: '관찰 구간'
+        },
+        {
+          id: 'l3',
+          time: '2일 전 오후 07:15 (-50h)',
+          name: '마라탕 (우삼겹 · 분모자 추가)',
+          score: 74,
+          triggers: ['산화지방', '고GI'],
+          correlation: '트러블 주의 구간'
+        }
+      ]
+    };
+
+    // ==================== HELPERS ====================
+    function getScoreStyle(score) {
+      if (score <= 30) {
+        return {
+          verdict: '피부 안심 PASS',
+          shortVerdict: '안심 구간',
+          text: 'text-passText',
+          bg: 'bg-passBg',
+          border: 'border-passBorder',
+          stroke: '#059669',
+          dot: 'bg-passText'
+        };
+      }
+      if (score <= 65) {
+        return {
+          verdict: '적당히 주의',
+          shortVerdict: '주의 구간',
+          text: 'text-cautionText',
+          bg: 'bg-cautionBg',
+          border: 'border-cautionBorder',
+          stroke: '#D97706',
+          dot: 'bg-cautionText'
+        };
+      }
+      return {
+        verdict: '트러블 주의',
+        shortVerdict: '부하 높음',
+        text: 'text-dangerText',
+        bg: 'bg-dangerBg',
+        border: 'border-dangerBorder',
+        stroke: '#E11D48',
+        dot: 'bg-dangerText'
+      };
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const text = document.getElementById('toast-message');
+      text.textContent = msg;
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 2400);
+    }
+
+    // ==================== RENDER FUNCTIONS ====================
+    function renderTodaySummary() {
+      const score = Math.min(100, Math.round(state.todayScore));
+      const style = getScoreStyle(score);
+
+      // Score text
+      document.getElementById('today-load-score').textContent = score;
+      document.getElementById('header-score-text').textContent = `부하 ${score}`;
+
+      // Header dot
+      const hDot = document.getElementById('header-dot');
+      hDot.className = `w-2 h-2 rounded-full ${style.dot}`;
+
+      // Home status badge
+      const badge = document.getElementById('home-status-badge');
+      badge.textContent = style.shortVerdict;
+      badge.className = `text-[12px] font-medium px-2.5 py-1 rounded-full border ${style.text} ${style.bg} ${style.border}`;
+
+      // SVG Ring
+      const circumference = 2 * Math.PI * 36; // 226.19
+      const offset = circumference - (score / 100) * circumference;
+      const ring = document.getElementById('today-ring');
+      ring.style.strokeDashoffset = offset;
+      ring.style.stroke = style.stroke;
+
+      // Mini bars
+      ['dairy', 'sugar', 'fat'].forEach((key) => {
+        const val = Math.min(100, Math.round(state.bars[key]));
+        document.getElementById(`bar-${key}-val`).textContent = `${val}%`;
+        const barEl = document.getElementById(`bar-${key}`);
+        barEl.style.width = `${val}%`;
+        barEl.className = `h-full rounded-full transition-all duration-500 ${
+          val <= 30 ? 'bg-passText' : val <= 65 ? 'bg-cautionText' : 'bg-dangerText'
+        }`;
+      });
+    }
+
+    function renderQuickChips() {
+      const container = document.getElementById('quick-chips');
+      container.innerHTML = FOODS.map(
+        (f) => `
+          <button
+            onclick="openDetailModal('${f.id}')"
+            class="flex-shrink-0 px-3 py-1.5 rounded-full bg-white border border-borderSubtle text-[12px] font-medium text-inkPrimary hover:border-obsidian active:scale-95 transition"
+          >
+            ${f.shortName}
+          </button>
+        `
+      ).join('');
+    }
+
+    function renderFoodList() {
+      const query = state.searchQuery.trim().toLowerCase();
+      const filtered = FOODS.filter(
+        (f) =>
+          f.name.toLowerCase().includes(query) ||
+          f.brand.toLowerCase().includes(query) ||
+          f.shortName.toLowerCase().includes(query) ||
+          f.triggers.some((t) => t.name.toLowerCase().includes(query))
+      );
+
+      const listEl = document.getElementById('food-list');
+      const emptyEl = document.getElementById('empty-search');
+      const countEl = document.getElementById('list-count');
+      const titleEl = document.getElementById('list-section-title');
+
+      titleEl.textContent = query ? `'${state.searchQuery}' 검색 결과` : '최근 스캔 · 인기 식품';
+      countEl.textContent = `${filtered.length}개`;
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      emptyEl.classList.add('hidden');
+      listEl.innerHTML = filtered
+        .map((f) => {
+          const st = getScoreStyle(f.score);
+          return `
+            <button
+              onclick="openDetailModal('${f.id}')"
+              class="w-full text-left bg-white rounded-2xl border border-borderSubtle p-3.5 shadow-card flex items-center justify-between gap-3 hover:border-neutral-300 active:scale-[0.99] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-obsidian"
+            >
+              <div class="min-w-0">
+                <p class="text-[11px] font-medium text-inkSecondary truncate">${f.brand}</p>
+                <p class="text-[14px] font-semibold text-inkPrimary truncate mt-0.5">${f.name}</p>
+              </div>
+              <div class="flex items-center gap-2 flex-shrink-0">
+                <span class="px-2.5 py-1 rounded-lg border text-[12px] font-bold tabular-nums ${st.text} ${st.bg} ${st.border}">
+                  ${f.score}점
+                </span>
+                <svg class="w-4 h-4 text-inkSecondary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="9 18 15 12 9 6"/>
+                </svg>
+              </div>
+            </button>
+          `;
+        })
+        .join('');
+    }
+
+    function renderGuides() {
+      const filtered =
+        state.guideFilter === 'all'
+          ? GUIDES
+          : GUIDES.filter((g) => g.category === state.guideFilter);
+
+      document.getElementById('guide-list').innerHTML = filtered
+        .map(
+          (g) => `
+          <div class="bg-white rounded-2xl border border-borderSubtle p-4 shadow-card space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-alabaster border border-borderSubtle text-inkSecondary">${g.categoryLabel}</span>
+                <h3 class="text-[15px] font-bold text-inkPrimary tracking-tight-heading">${g.brand}</h3>
+              </div>
+              <div class="flex items-center gap-1 bg-passBg border border-passBorder px-2 py-0.5 rounded-lg">
+                <span class="text-[11px] text-inkSecondary line-through tabular-nums">${g.before}</span>
+                <span class="text-[10px] text-passText">&rarr;</span>
+                <span class="text-[12px] font-extrabold text-passText tabular-nums">${g.after}점</span>
+              </div>
+            </div>
+            <p class="text-[13px] font-medium text-inkPrimary bg-alabaster/80 rounded-xl px-3 py-2.5 border border-borderSubtle/70">
+              ${g.tip}
+            </p>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    function renderTimeline() {
+      document.getElementById('log-count').textContent = `${state.logs.length}건`;
+      document.getElementById('timeline-list').innerHTML = state.logs
+        .map((log) => {
+          const st = getScoreStyle(log.score);
+          return `
+            <div class="bg-white rounded-2xl border border-borderSubtle p-4 shadow-card flex items-start justify-between gap-3">
+              <div class="space-y-1.5 min-w-0">
+                <p class="text-[11px] font-medium text-inkSecondary">${log.time}</p>
+                <p class="text-[14px] font-semibold text-inkPrimary truncate">${log.name}</p>
+                <div class="flex flex-wrap gap-1.5 pt-0.5">
+                  ${log.triggers
+                    .map(
+                      (t) =>
+                        `<span class="text-[11px] font-medium px-2 py-0.5 rounded-md bg-alabaster border border-borderSubtle text-inkSecondary">${t}</span>`
+                    )
+                    .join('')}
+                </div>
+              </div>
+              <div class="flex flex-col items-end gap-1.5 flex-shrink-0">
+                <span class="px-2.5 py-1 rounded-lg border text-[12px] font-bold tabular-nums ${st.text} ${st.bg} ${st.border}">
+                  ${log.score}점
+                </span>
+                <span class="text-[11px] font-medium text-inkSecondary">${log.correlation}</span>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    // ==================== INTERACTIONS ====================
+    function switchTab(tab) {
+      state.activeTab = tab;
+      ['home', 'guide', 'log'].forEach((t) => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+      });
+
+      document.querySelectorAll('.nav-tab').forEach((btn) => {
+        const isActive = btn.dataset.tab === tab;
+        btn.classList.toggle('text-inkPrimary', isActive);
+        btn.classList.toggle('text-inkSecondary', !isActive);
+        const label = btn.querySelector('span');
+        if (label) {
+          label.classList.toggle('font-semibold', isActive);
+          label.classList.toggle('font-medium', !isActive);
+        }
+      });
+
+      document.getElementById('main-scroll').scrollTop = 0;
+    }
+
+    function handleSearch(val) {
+      state.searchQuery = val;
+      document.getElementById('clear-search-btn').classList.toggle('hidden', val.length === 0);
+      renderFoodList();
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('food-search');
+      input.value = '';
+      handleSearch('');
+    }
+
+    function filterGuide(cat) {
+      state.guideFilter = cat;
+      document.querySelectorAll('.guide-pill').forEach((btn) => {
+        const active = btn.dataset.cat === cat;
+        btn.className = active
+          ? 'guide-pill px-3.5 py-2 rounded-full text-[13px] font-semibold bg-obsidian text-white transition'
+          : 'guide-pill px-3.5 py-2 rounded-full text-[13px] font-medium bg-white border border-borderSubtle text-inkSecondary hover:text-inkPrimary transition';
+      });
+      renderGuides();
+    }
+
+    function selectSkinState(nextState) {
+      state.skinCheckin = nextState;
+      const styles = {
+        clear: 'border-passBorder bg-passBg text-passText font-semibold',
+        oily: 'border-cautionBorder bg-cautionBg text-cautionText font-semibold',
+        breakout: 'border-dangerBorder bg-dangerBg text-dangerText font-semibold'
+      };
+      document.querySelectorAll('.skin-state-btn').forEach((btn) => {
+        const s = btn.dataset.state;
+        const active = s === nextState;
+        btn.className = `skin-state-btn flex flex-col items-center gap-1.5 py-3 px-2 rounded-xl border text-[12px] transition active:scale-95 ${
+          active ? styles[s] : 'border-borderSubtle bg-alabaster/60 text-inkSecondary font-medium hover:bg-white'
+        }`;
+      });
+      const badge = document.getElementById('checkin-saved-badge');
+      badge.classList.remove('hidden');
+      showToast('오늘 피부 상태가 체크인되었습니다.');
+    }
+
+    // ==================== SCAN SIMULATION & DETAIL SHEET ====================
+    let scanIndex = 0;
+    function triggerScanSimulation() {
+      const overlay = document.getElementById('scan-overlay');
+      overlay.classList.remove('hidden');
+
+      setTimeout(() => {
+        overlay.classList.add('hidden');
+        // Rotate through representative products on repeated scans
+        const target = FOODS[scanIndex % FOODS.length];
+        scanIndex++;
+        openDetailModal(target.id);
+      }, 600);
+    }
+
+    function openDetailModal(foodId) {
+      const food = FOODS.find((f) => f.id === foodId);
+      if (!food) return;
+      state.selectedFood = food;
+
+      const st = getScoreStyle(food.score);
+
+      document.getElementById('modal-brand').textContent = food.brand;
+      document.getElementById('modal-title').textContent = food.name;
+
+      const scoreEl = document.getElementById('modal-score');
+      scoreEl.textContent = food.score;
+      scoreEl.className = `text-[36px] font-extrabold tabular-nums tracking-tight-heading leading-none ${st.text}`;
+
+      const badgeEl = document.getElementById('modal-verdict-badge');
+      badgeEl.textContent = st.verdict;
+      badgeEl.className = `px-3.5 py-2 rounded-xl border text-[13px] font-bold ${st.bg} ${st.text} ${st.border}`;
+
+      // Synergy alert
+      const synEl = document.getElementById('modal-synergy');
+      if (food.synergy) {
+        synEl.classList.remove('hidden');
+        document.getElementById('modal-synergy-text').textContent = food.synergy;
+      } else {
+        synEl.classList.add('hidden');
+      }
+
+      // Triggers
+      document.getElementById('modal-triggers').innerHTML = food.triggers
+        .map((t) => {
+          const dotColor =
+            t.severity === 'high'
+              ? 'bg-dangerText'
+              : t.severity === 'med'
+              ? 'bg-cautionText'
+              : 'bg-passText';
+          return `
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-alabaster border border-borderSubtle text-[12px] font-medium text-inkPrimary">
+              <span class="w-1.5 h-1.5 rounded-full ${dotColor}"></span>
+              ${t.name}
+              <span class="text-[11px] text-inkSecondary">${t.type}</span>
+            </span>
+          `;
+        })
+        .join('');
+
+      document.getElementById('modal-note').textContent = food.note;
+
+      // Clean Swap
+      const swapSec = document.getElementById('modal-swap-section');
+      if (food.swap) {
+        swapSec.classList.remove('hidden');
+        document.getElementById('swap-name').textContent = food.swap.name;
+        document.getElementById('swap-desc').textContent = food.swap.desc;
+        document.getElementById('swap-before').textContent = food.score;
+        document.getElementById('swap-after').textContent = food.swap.score;
+      } else {
+        swapSec.classList.add('hidden');
+      }
+
+      document.getElementById('detail-modal').classList.remove('hidden');
+    }
+
+    function closeDetailModal() {
+      document.getElementById('detail-modal').classList.add('hidden');
+    }
+
+    function applyFoodLog(name, score, dairy, sugar, fat, triggers) {
+      // Update Today's Load smoothly (weighted blend + cap at 100)
+      state.todayScore = Math.min(100, Math.round(state.todayScore + score * 0.35));
+      state.bars.dairy = Math.min(100, Math.round(state.bars.dairy + dairy * 0.4));
+      state.bars.sugar = Math.min(100, Math.round(state.bars.sugar + sugar * 0.4));
+      state.bars.fat = Math.min(100, Math.round(state.bars.fat + fat * 0.4));
+
+      state.logs.unshift({
+        id: 'log-' + Date.now(),
+        time: '방금 전',
+        name,
+        score,
+        triggers,
+        correlation: score <= 30 ? '피부 안정' : score <= 65 ? '관찰 필요' : '72h 주의'
+      });
+
+      renderTodaySummary();
+      renderTimeline();
+      closeDetailModal();
+    }
+
+    function logCurrentItem() {
+      const f = state.selectedFood;
+      if (!f) return;
+      applyFoodLog(
+        f.name,
+        f.score,
+        f.dairy,
+        f.sugar,
+        f.fat,
+        f.triggers.slice(0, 2).map((t) => t.name)
+      );
+      showToast(`'${f.shortName}' 기록 완료 · 오늘 부하 ${state.todayScore}점`);
+    }
+
+    function logSwapItem() {
+      const f = state.selectedFood;
+      if (!f || !f.swap) return;
+      applyFoodLog(
+        f.swap.name,
+        f.swap.score,
+        f.swap.dairy,
+        f.swap.sugar,
+        f.swap.fat,
+        ['클린 스왑 적용']
+      );
+      showToast(`클린 스왑 기록 완료! (부하 ${f.swap.score}점)`);
+    }
+
+    // ==================== INIT ====================
+    window.addEventListener('DOMContentLoaded', () => {
+      renderTodaySummary();
+      renderQuickChips();
+      renderFoodList();
+      renderGuides();
+      renderTimeline();
+    });
+  </script>
+</body>
+</html>

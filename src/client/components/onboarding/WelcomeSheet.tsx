@@ -36,7 +36,7 @@ export function WelcomeSheet({ intro, onTry, onSkipIntro }: { intro: boolean; on
     return (
       <Sheet key="intro" label="스킨패스 시작하기" onClose={() => finish({})}>
         <div className="space-y-5 p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
-          <div className="-mx-4 -mt-4 bg-brand-tint px-4 pb-5 pt-6">
+          <div className="pt-2">
             <h2><Logo large /></h2>
             <p className="mt-3 text-[1.0625rem] leading-relaxed">먹기 전에 바코드를 찍으면, 피부에 부담이 될 수 있는 성분을 점수로 보여 드립니다.</p>
           </div>

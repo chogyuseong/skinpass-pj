@@ -10,22 +10,31 @@
   /* 가장 작은 글자(text-xs)를 12px에서 13px로 올렸다. 하단 메뉴 이름과 등급 표시가 작은 화면에서 읽기 어려웠다(QA-14). */
   --text-xs: 0.8125rem;
   /*
-   * 브랜드: 밤 보라(ink)와 보라(brand), 연보라 바탕(brand-tint). 2026-12-09 지인 베타 전 화면 다듬기.
-   * 등급 색(초록·파랑·주황·빨강)은 판정의 뜻을 가지므로 브랜드 색으로 쓰지 않는다. 특히 초록·민트는 "안전"으로 읽혀 피했다.
-   * 대비(WCAG): ink-muted는 흰 바탕 5.3, canvas 4.9, brand-tint 4.7. 흰 글자는 brand 위에서 7.3.
+   * 브랜드: 사용자가 만든 시안(skinpass.html, 2026-12-09)을 따른다. 미색 바탕(canvas) 위의 흰 카드(surface), 검은 주 버튼(brand).
+   * 등급 색(초록·파랑·주황·빨강)은 판정의 뜻을 가지므로 브랜드 색으로 쓰지 않고, 큰 숫자·점·테두리에만 쓴다.
+   * 대비(WCAG): ink-muted는 흰 바탕 5.1, canvas 4.8. brand-tint(4.5 아래) 위에는 흐린 글자를 쓰지 않는다. 흰 글자는 brand 위에서 17.7.
    */
-  --color-canvas: #f6f5fa;
+  --color-page: #efefed;
+  --color-canvas: #f7f7f5;
   --color-surface: #ffffff;
-  --color-hairline: #e4e2ee;
-  --color-ink: #1c1a33;
-  --color-ink-secondary: #4a4763;
-  --color-ink-muted: #6b6884;
-  --color-brand: #5b3cc4;
-  --color-brand-tint: #f0eefc;
-  /* 모서리: 창(sheet) > 버튼 > 작은 표시 순으로 중요한 것일수록 둥글게. 목록 줄은 둥글게 하지 않는다. */
-  --radius-sheet: 1.25rem;
+  --color-hairline: #eaeae5;
+  --color-ink: #141413;
+  --color-ink-secondary: #57574f;
+  --color-ink-muted: #6e6e6a;
+  --color-brand: #18181b;
+  --color-brand-tint: #f0f0ec;
+  /* 모서리: 창(sheet) > 카드 > 버튼 > 작은 표시 순으로 중요한 것일수록 둥글게. */
+  --radius-sheet: 1.75rem;
+  --radius-card: 1rem;
   --radius-control: 0.75rem;
   --radius-chip: 0.5rem;
+  --shadow-card: 0 2px 12px -2px rgb(20 20 19 / 0.04), 0 1px 3px -1px rgb(20 20 19 / 0.02);
+  --shadow-sheet: 0 -12px 40px -8px rgb(20 20 19 / 0.14);
+  /* 등급 표시의 테두리(시안의 passBorder 등) */
+  --color-clean-line: #a7f3d0;
+  --color-moderate-line: #bfdbfe;
+  --color-caution-line: #fde68a;
+  --color-high-line: #fecdd3;
   --color-clean: #059669;
   --color-clean-tint: #ecfdf5;
   --color-moderate: #2563eb;
@@ -41,7 +50,7 @@
 @layer base {
   html { -webkit-text-size-adjust: 100%; }
   body {
-    background: var(--color-canvas);
+    background: var(--color-page);
     color: var(--color-ink);
     font-family: var(--font-sans);
     font-variant-numeric: tabular-nums;
@@ -70,12 +79,15 @@
     background: var(--color-surface);
     color: inherit;
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    box-shadow: var(--shadow-sheet);
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .sheet[open] { animation: sheet-up 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .sheet[open] { animation: sheet-up 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+  /* 아래에서 올라오는 창 위쪽의 손잡이 모양. 끌어서 닫는 기능은 없고, 창이라는 것을 알려 주는 표시다. */
+  .sheet:not(.sheet-top)::before { content: ''; display: block; width: 2.5rem; height: 0.25rem; margin: 0.75rem auto 0.25rem; border-radius: 9999px; background: #e5e5e5; }
   /* 배경을 스크롤 영역으로 만들어야 overscroll-behavior가 먹어, 배경 위에서 민 동작이 뒤 화면으로 넘어가지 않는다. */
-  .sheet::backdrop { background: rgb(17 24 39 / 0.45); overflow: hidden; overscroll-behavior: contain; }
+  .sheet::backdrop { background: rgb(20 20 19 / 0.45); backdrop-filter: blur(2px); overflow: hidden; overscroll-behavior: contain; }
   .sheet-top { margin: 0 auto auto; border-radius: 0 0 var(--radius-sheet) var(--radius-sheet); }
   .sheet-top[open] { animation: none; }
 }
@@ -86,6 +98,8 @@
   .btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: var(--radius-control); background: var(--color-brand); color: #fff; font-weight: 600; }
   /* 그다음 행동. 테두리만 있다. */
   .btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: var(--radius-control); border: 1px solid var(--color-hairline); background: var(--color-surface); color: var(--color-ink); font-weight: 600; }
+  /* 흰 카드. 목록 한 줄이나 한 덩어리 정보를 담는다. */
+  .card { border-radius: var(--radius-card); border: 1px solid var(--color-hairline); background: var(--color-surface); box-shadow: var(--shadow-card); }
   .btn-primary:active, .btn-secondary:active { transform: scale(0.98); }
   .btn-primary:disabled, .btn-secondary:disabled { opacity: 0.5; transform: none; }
 }

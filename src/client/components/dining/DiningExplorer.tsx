@@ -29,8 +29,8 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
   useEffect(() => { if (focusId === menu.id) ref.current?.scrollIntoView?.({ block: 'center' }); }, [focusId, menu.id]);
   const details: [string, string | null][] = [['숨은 함정', menu.hiddenTrapNote], ['안전하게 주문하기', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];
   return (
-    <li ref={ref}>
-      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-16 w-full items-center justify-between gap-3 px-4 py-2 text-left hover:bg-canvas">
+    <li ref={ref} className="card overflow-hidden">
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-16 w-full items-center justify-between gap-3 px-4 py-3 text-left">
         <span className="min-w-0">
           <span className="block">{menu.menuName}</span>
           <span className="flex flex-wrap items-center gap-x-2 text-sm text-ink-muted">
@@ -44,7 +44,7 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
         </span>
       </button>
       {open && (
-        <div className="bg-canvas px-4 pb-4 pt-3">
+        <div className="border-t border-hairline bg-canvas px-4 pb-4 pt-3">
           <dl className="space-y-3 text-sm">
             {details.map(([term, text]) => text && <div key={term}><dt className="font-semibold">{term}</dt><dd className="text-ink-secondary">{text}</dd></div>)}
           </dl>
@@ -85,27 +85,27 @@ export function DiningExplorer() {
   return (
     <div>
       <h2 className="sr-only">카페·외식 메뉴</h2>
-      <div className="sticky top-0 z-10 border-b border-hairline bg-surface">
-        <label className="flex items-center gap-2 border-b border-hairline px-4">
+      <div className="sticky top-0 z-10 space-y-3 border-b border-hairline/80 bg-canvas/90 px-5 pb-3 pt-4 backdrop-blur-md">
+        <label className="card flex items-center gap-2 px-4">
           <Search size={20} strokeWidth={1.5} className="text-ink-muted" aria-hidden="true" />
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={40} placeholder="브랜드나 메뉴 이름" aria-label="브랜드나 메뉴 이름" className="h-12 min-w-0 flex-1 bg-transparent outline-none" />
         </label>
-        <div className="flex overflow-x-auto px-2" role="group" aria-label="분류">
+        <div className="-mx-5 flex gap-2 overflow-x-auto px-5" role="group" aria-label="분류">
           {CATEGORIES.map(([key, label]) => (
             <button key={label} type="button" aria-pressed={category === key} onClick={() => setCategory(key)}
-              className={`h-11 shrink-0 border-b-2 px-3 text-sm ${category === key ? 'border-ink font-semibold' : 'border-transparent text-ink-secondary'}`}>{label}</button>
+              className={`h-10 shrink-0 rounded-full border px-4 text-sm ${category === key ? 'border-brand bg-brand font-semibold text-white' : 'border-hairline bg-surface text-ink-secondary'}`}>{label}</button>
           ))}
         </div>
-        <label className="flex min-h-11 items-center justify-between border-t border-hairline px-4 text-sm">
+        <label className="flex min-h-11 items-center justify-between px-1 text-sm">
           숨은 유제품 함정만
-          <input type="checkbox" checked={trapsOnly} onChange={(e) => setTrapsOnly(e.target.checked)} className="size-5 accent-ink" />
+          <input type="checkbox" checked={trapsOnly} onChange={(e) => setTrapsOnly(e.target.checked)} className="size-5 accent-[var(--color-brand)]" />
         </label>
       </div>
-      <p className="px-4 py-2 text-sm text-ink-muted" aria-live="polite">메뉴 {visible.length}개</p>
-      <ul className="divide-y divide-hairline border-y border-hairline">
+      <p className="px-6 pb-2 pt-3 text-sm text-ink-muted" aria-live="polite">메뉴 {visible.length}개</p>
+      <ul className="space-y-2 px-5 pb-6">
         {visible.map((m) => <MenuRow key={m.id} menu={m} open={open === m.id} onToggle={() => setOpen(open === m.id ? null : m.id)} />)}
       </ul>
-      {visible.length === 0 && <p className="px-4 py-8 text-ink-secondary">조건에 맞는 메뉴가 없습니다. 검색어를 줄이거나 필터를 꺼 보세요.</p>}
+      {visible.length === 0 && <p className="mx-5 card p-6 text-ink-secondary">조건에 맞는 메뉴가 없습니다. 검색어를 줄이거나 필터를 꺼 보세요.</p>}
     </div>
   );
 }

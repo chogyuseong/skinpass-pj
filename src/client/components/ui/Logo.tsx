@@ -1,29 +1,31 @@
 /**
- * 스킨패스 로고. 둥근 보라 바탕 위의 바코드 막대.
- * 판정을 떠올리게 하는 모양(느낌표, 체크)은 넣지 않는다. 짧은 막대와 점은 "!"로 읽혀 뺐다(2026-12-09).
- * 홈 화면 아이콘(public/icon-192.png, icon-512.png)도 같은 모양이다. 모양을 바꾸면 scripts/make-icons.mjs로 아이콘을 다시 만든다.
+ * 스킨패스 로고. 사용자가 만든 시안(skinpass.html, 2026-12-09)의 표시: 검은 둥근 바탕 위의 흰 방패.
+ * 홈 화면 아이콘(public/icon-192.png, icon-512.png)도 같은 모양이다. 모양을 바꾸면 scripts/make-icons.mjs도 고치고 다시 실행한다.
  */
 
 import { BRAND } from '../../../shared/config/brand.ts';
 
-/** 바코드 막대: [x, 너비, 높이]. 64×64 칸 기준, 가운데 정렬 */
-export const MARK_BARS: readonly [number, number, number][] = [[17.5, 4, 30], [24.5, 2, 30], [29.5, 6, 30], [38.5, 2, 30], [43.5, 3, 30]];
+/** 24×24 칸 기준의 방패 테두리와 안쪽 표시(시안과 같은 경로) */
+export const MARK_PATHS = ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', 'm9 12 2 2 4-4'] as const;
 
 export function LogoMark({ size = 28, className = '' }: { size?: number; className?: string }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true" className={className}>
-      <rect width="64" height="64" rx="16" fill="var(--color-brand)" />
-      {MARK_BARS.map(([x, w, h]) => <rect key={x} x={x} y={17} width={w} height={h} rx={1} fill="#fff" />)}
-    </svg>
+    <span aria-hidden="true" className={`grid shrink-0 place-items-center bg-brand text-white shadow-sm ${className}`}
+      style={{ width: size, height: size, borderRadius: size * 0.29 }}>
+      <svg width={size * 0.57} height={size * 0.57} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+        {MARK_PATHS.map((d) => <path key={d} d={d} />)}
+      </svg>
+    </span>
   );
 }
 
-/** 위쪽 제목줄과 소개 화면의 로고. 글자는 화면 낭독기에도 읽힌다. */
+/** 위쪽 제목줄과 소개 화면의 로고. 글자(스킨패스)는 화면 낭독기에도 읽힌다. BETA 표시는 읽지 않는다. */
 export function Logo({ large = false }: { large?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2">
-      <LogoMark size={large ? 44 : 26} />
-      <span className={`font-extrabold tracking-[-0.02em] ${large ? 'text-[1.75rem]' : 'text-[1.0625rem]'}`}>{BRAND.nameKo}</span>
+      <LogoMark size={large ? 44 : 28} />
+      <span className={`whitespace-nowrap font-bold tracking-[-0.025em] ${large ? 'text-[1.75rem]' : 'text-[1.0625rem]'}`}>{BRAND.nameKo}</span>
+      {!large && <span aria-hidden="true" className="whitespace-nowrap rounded-md border border-hairline bg-surface px-1.5 py-0.5 text-[0.6875rem] font-medium text-ink-secondary">BETA</span>}
     </span>
   );
 }

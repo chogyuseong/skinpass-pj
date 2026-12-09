@@ -82,7 +82,8 @@ describe('확인되지 않음을 설명한다', () => {
 describe('목록의 확인되지 않음', () => {
   const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })}><App /></QueryClientProvider>);
   it('차단 모드의 예시 목록에서 왜 확인되지 않음인지 알린다', () => {
-    useSkinPassStore.setState({ profile: strict });
+    // 앱은 홈부터 열린다(2026-12-09). 예시 목록 창은 스캔 화면에 있다.
+    useSkinPassStore.setState({ profile: strict, tab: 'scan' });
     mount();
     fireEvent.click(screen.getByRole('button', { name: '예시 상품으로 바로 체험' }));
     expect(within(screen.getByRole('dialog')).getByText(/바코드를 비춘 상품만/)).toBeTruthy();
@@ -95,6 +96,7 @@ describe('목록의 확인되지 않음', () => {
     expect(within(screen.getByRole('dialog')).getByText(/바코드를 비춘 상품만/)).toBeTruthy();
   });
   it('차단 모드가 아니면 알리지 않는다', () => {
+    useSkinPassStore.setState({ tab: 'scan' });
     mount();
     fireEvent.click(screen.getByRole('button', { name: '예시 상품으로 바로 체험' }));
     expect(within(screen.getByRole('dialog')).queryByText(/바코드를 비춘 상품만/)).toBeNull();

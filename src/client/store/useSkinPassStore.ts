@@ -26,7 +26,8 @@ import { OPEN_KEY, track } from '../lib/usage.ts';
 export interface ProductRequest { code: string; at: string; checkedAt?: string }
 const MAX_REQUESTS = 20;
 
-export type TabKey = 'scan' | 'dining' | 'log' | 'profile';
+// home은 시안(skinpass.html)의 대시보드. 앱을 열면 홈이 먼저 보이고, 스캔은 아래 탭 가운데 버튼으로 연다.
+export type TabKey = 'home' | 'scan' | 'dining' | 'log' | 'profile';
 export interface Toast { id: number; message: string; undo?: () => void }
 
 interface State {
@@ -276,7 +277,7 @@ export const useSkinPassStore = create<State>()(
       requests: [],
       requestsCheckedOn: null,
       reminderHour: null,
-      tab: 'scan',
+      tab: 'home',
       focusMenuId: null,
       toast: null,
       notice: null,

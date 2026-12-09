@@ -1,0 +1,144 @@
+/**
+ * 홈(대시보드). 사용자가 만든 시안(skinpass.html, 2026-12-09)의 구성을 따른다.
+ * 위에서부터 날짜와 오늘 상태, 오늘의 피부 부하(원 그래프와 항목별 막대), 스캔 카드, 검색, 최근 확인한 상품(없으면 예시 상품).
+ *
+ * 시안에서 가져오지 않은 것(배포이어하기.md 4절 "시안 반영"):
+ * - 건강 효과를 단정하는 문구("트러블 원인 차단", "안심 구간", IGF-1 등). 12-05에 낮춘 문구 기준과 법률 검토 전이라서.
+ * - 실제 브랜드에 붙인 지어낸 점수. 목록은 앱에 들어 있는 상품만 보여 주고 점수는 엔진이 계산한다.
+ * - "AI 성분표 인식". 사진 판독은 쓰지 않기로 결정했다(docs/decisions/0001).
+ * 확인할 테스트: tests/home.test.tsx
+ */
+
+import { ChevronRight, ScanLine, Search } from 'lucide-react';
+import { PRODUCTS } from '../../../shared/data/seedData.ts';
+import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
+import { AXIS_KEYS, type Product } from '../../../shared/types/domain.ts';
+import { AXIS_LABEL, dayKey } from '../../lib/format.ts';
+import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { CheckinReminder } from '../log/CheckinReminder.tsx';
+import { SAMPLE_IDS } from '../scanner/ScannerView.tsx';
+import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
+import { ResultPill } from '../ui/ScorePill.tsx';
+
+/** 오늘 부하가 하루 한도의 어디쯤인지. 색과 함께 글로도 알린다(색만으로 구분하지 않는다). */
+export function loadStatus(load: number, budget: number) {
+  const ratio = load / budget;
+  if (ratio > 1) return { label: '한도를 넘음', stroke: 'var(--color-high)', chip: 'border-high-line bg-high-tint', dot: 'bg-high' };
+  if (ratio > 0.8) return { label: '한도에 가까움', stroke: 'var(--color-caution)', chip: 'border-caution-line bg-caution-tint', dot: 'bg-caution' };
+  return { label: '한도까지 여유', stroke: 'var(--color-clean)', chip: 'border-clean-line bg-clean-tint', dot: 'bg-clean' };
+}
+
+const RING = 2 * Math.PI * 36;
+
+function LoadCard() {
+  const logs = useSkinPassStore((s) => s.logs);
+  const budget = useSkinPassStore((s) => s.profile.dailyLoadBudget);
+  const setTab = useSkinPassStore((s) => s.setTab);
+  const load = todayLoad(logs);
+  const status = loadStatus(load, budget);
+  const today = logs.filter((l) => dayKey(l.consumedAt) === dayKey(new Date()));
+  const axes = AXIS_KEYS.map((axis) => [axis, today.reduce((sum, l) => sum + l.axes[axis], 0)] as const);
+  return (
+    <section aria-labelledby="load-title" className="card p-5">
+      {/* 막대 쪽이 11rem보다 좁아지면(글자를 키운 화면) 원 그래프 아래로 내려간다. */}
+      <div className="flex flex-wrap items-center gap-5">
+        <div className="relative size-[5.25rem] shrink-0" role="img" aria-label={`오늘 피부 부하 ${load}, 하루 한도 ${budget}`}>
+          <svg viewBox="0 0 88 88" className="size-full -rotate-90" aria-hidden="true">
+            <circle cx="44" cy="44" r="36" fill="none" stroke="var(--color-brand-tint)" strokeWidth="7" />
+            {load > 0 && <circle cx="44" cy="44" r="36" fill="none" stroke={status.stroke} strokeWidth="7" strokeLinecap="round"
+              strokeDasharray={RING} strokeDashoffset={RING * (1 - Math.min(1, load / budget))} />}
+          </svg>
+          <span className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
+            <span className="text-[1.375rem] font-bold leading-none tracking-[-0.025em]">{load}</span>
+            <span className="mt-0.5 text-[0.6875rem] font-medium text-ink-muted">/ {budget}</span>
+          </span>
+        </div>
+        <div className="min-w-[min(11rem,100%)] flex-1 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
+            <h2 id="load-title" className="text-sm font-semibold">오늘의 피부 부하</h2>
+            <button type="button" onClick={() => setTab('log')} className="-my-2 -mr-2 inline-flex min-h-11 items-center gap-0.5 px-2 text-xs font-medium text-ink-muted">
+              피부 로그<ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
+            </button>
+          </div>
+          {axes.map(([axis, value]) => (
+            <div key={axis}>
+              <div className="mb-1 flex justify-between text-xs">
+                <span className="font-medium text-ink-secondary">{AXIS_LABEL[axis]}</span>
+                <span className="font-semibold">{value}pt</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-brand-tint" aria-hidden="true">
+                <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (value / budget) * 100)}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => void; onSearch: () => void }) {
+  const profile = useSkinPassStore((s) => s.profile);
+  const recent = useSkinPassStore((s) => s.recentProductIds);
+  const logs = useSkinPassStore((s) => s.logs);
+  const setTab = useSkinPassStore((s) => s.setTab);
+  const status = loadStatus(todayLoad(logs), profile.dailyLoadBudget);
+  const recentProducts = recent.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []);
+  const list = recentProducts.length > 0 ? recentProducts : SAMPLE_IDS.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []);
+  const date = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
+  return (
+    <div className="space-y-5 px-5 pb-6 pt-5">
+      <CheckinReminder />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[0.8125rem] font-medium text-ink-muted">{date}</p>
+          <h2 className="mt-0.5 text-[1.375rem] font-bold tracking-[-0.025em]">오늘 피부는 어떤가요?</h2>
+        </div>
+        <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold ${status.chip}`}>{status.label}</span>
+      </div>
+      <LoadCard />
+      <section aria-labelledby="scan-title" className="rounded-[var(--radius-card)] bg-brand p-5 text-white shadow-[var(--shadow-card)]">
+        <div className="flex items-center justify-between gap-4">
+          <div className="min-w-0 space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2 py-0.5 text-[0.6875rem] font-medium text-white/85">
+              <span className="size-1.5 rounded-full bg-white/70" aria-hidden="true" />바코드 인식
+            </span>
+            <h2 id="scan-title" className="text-lg font-bold leading-snug tracking-[-0.025em]">먹기 전에<br />바코드를 비춰 보세요</h2>
+          </div>
+          <span className="grid size-16 shrink-0 place-items-center rounded-xl border border-white/15 bg-white/10" aria-hidden="true">
+            <ScanLine size={34} strokeWidth={1.75} />
+          </span>
+        </div>
+        <button type="button" onClick={() => setTab('scan')} className="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-[var(--radius-control)] bg-white text-sm font-semibold text-brand active:scale-[0.98]">
+          <ScanLine size={18} strokeWidth={2} aria-hidden="true" />바코드 스캔하기
+        </button>
+      </section>
+      <button type="button" onClick={onSearch} className="card flex h-12 w-full items-center gap-3 px-4 text-left text-sm text-ink-muted">
+        <Search size={18} strokeWidth={2} aria-hidden="true" />상품·메뉴 이름 또는 바코드 숫자로 찾기
+      </button>
+      <section aria-labelledby="list-title" className="space-y-2.5">
+        <div className="flex items-center justify-between">
+          <h2 id="list-title" className="text-sm font-bold">{recentProducts.length > 0 ? '최근 확인한 상품' : '예시 상품으로 체험하기'}</h2>
+          <span className="text-xs text-ink-muted">{list.length}개</span>
+        </div>
+        <ListVerdictNote className="rounded-[var(--radius-control)] border border-hairline" />
+        <ul className="space-y-2">
+          {list.map((p) => (
+            <li key={p.id}>
+              <button type="button" onClick={() => onProduct(p)} className="card flex min-h-16 w-full items-center justify-between gap-3 px-4 py-3 text-left">
+                <span className="min-w-0">
+                  <span className="block text-xs text-ink-muted">{p.brand}</span>
+                  <span className="block font-semibold">{p.name}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-1">
+                  <ResultPill result={tryAnalyzeProduct(p, profile)} product={p} profile={profile} />
+                  <ChevronRight size={18} strokeWidth={1.75} className="text-ink-muted" aria-hidden="true" />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}

@@ -26,7 +26,7 @@ export function ReminderSettings() {
     }
   }
   return (
-    <section aria-label="아침 체크인 알림" className="px-4 py-5">
+    <section aria-label="아침 체크인 알림" className="card p-5">
       <h2 className="font-semibold">아침 체크인 알림</h2>
       {support === 'unsupported' && <p className="mt-1 text-sm text-ink-secondary">이 브라우저에서는 알림을 받을 수 없습니다. 앱을 열면 스캔 화면에서 체크인을 알려 드립니다.</p>}
       {support === 'install-first' && <p className="mt-1 text-sm text-ink-secondary">iPhone에서는 홈 화면에 추가한 앱에서만 알림을 받을 수 있습니다. 먼저 홈 화면에 추가한 뒤 그 앱에서 켜 주세요.</p>}

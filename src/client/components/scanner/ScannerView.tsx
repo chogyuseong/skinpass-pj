@@ -5,7 +5,7 @@
  * 새 작업을 추가할 때도 run()을 거쳐야 늦게 온 결과가 보고 있는 화면을 바꾸지 않는다.
  */
 
-import { Camera, ImageUp, ListChecks, LoaderCircle, X } from 'lucide-react';
+import { Camera, ImageUp, ListChecks, LoaderCircle, ScanBarcode, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { PRODUCTS } from '../../../shared/data/seedData.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
@@ -17,7 +17,6 @@ import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
 import { features } from '../../features.ts';
 import { Sheet } from '../ui/Sheet.tsx';
-import { LogoMark } from '../ui/Logo.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import type { Inspection } from '../result/ResultDrawer.tsx';
 import { CheckinReminder } from '../log/CheckinReminder.tsx';
@@ -25,7 +24,8 @@ import { UnknownProductSheet } from './UnknownProductSheet.tsx';
 import { useCamera } from './useCamera.ts';
 
 // 예시 상품. 여기 적힌 순서로 보인다.
-const SAMPLE_IDS = ['p-shin-black', 'p-type-banana-milk', 'p-dark-choco', 'p-maxim-mocha', 'p-honey-butter', 'p-maeil-soy'];
+// 예시 상품. 홈(home/HomeView.tsx)의 목록도 최근 확인한 상품이 없으면 이것을 보여 준다.
+export const SAMPLE_IDS = ['p-shin-black', 'p-type-banana-milk', 'p-dark-choco', 'p-maxim-mocha', 'p-honey-butter', 'p-maeil-soy'];
 
 export function LoadStrip() {
   const logs = useSkinPassStore((s) => s.logs);
@@ -171,7 +171,8 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
             ) : !cameraStarted ? (
               // 새 기기는 권한 창이 갑자기 뜨지 않도록, 버튼을 누를 때 카메라를 켠다.
               <>
-                <LogoMark size={48} className="mx-auto mb-3" />
+                {/* 방패 로고는 "안전"으로 읽힐 수 있어 스캔 틀 안에는 바코드 그림을 쓴다. */}
+                <span className="mx-auto mb-3 grid size-12 place-items-center rounded-[14px] bg-brand text-white" aria-hidden="true"><ScanBarcode size={24} strokeWidth={1.75} /></span>
                 <p className="font-semibold">바코드를 비추면 상품을 찾아 드립니다</p>
                 <button type="button" onClick={startCamera} className="btn-primary mt-4 min-h-12 px-6">카메라 켜기</button>
               </>

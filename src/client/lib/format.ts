@@ -5,12 +5,13 @@
 
 import type { AxisKey, SkinStatus, VerdictGrade } from '../../shared/types/domain.ts';
 
-export const GRADE: Record<VerdictGrade, { label: string; summary: string; text: string; bg: string; tint: string }> = {
-  CLEAN: { label: '클린', summary: '피부 부담이 적은 편입니다', text: 'text-clean', bg: 'bg-clean', tint: 'bg-clean-tint' },
-  MODERATE: { label: '보통', summary: '오늘 다른 간식은 가볍게 드세요', text: 'text-moderate', bg: 'bg-moderate', tint: 'bg-moderate-tint' },
-  CAUTION: { label: '주의', summary: '피부 부담 요인이 여러 개 있습니다', text: 'text-caution', bg: 'bg-caution', tint: 'bg-caution-tint' },
-  HIGH_LOAD: { label: '부담 높음', summary: '대체품을 먼저 확인해 보세요', text: 'text-high', bg: 'bg-high', tint: 'bg-high-tint' },
-  DAIRY_BLOCKED: { label: '유제품 차단', summary: '유제품 차단 설정에 해당합니다', text: 'text-high', bg: 'bg-high', tint: 'bg-high-tint' },
+// line은 결과 화면의 등급 표시 테두리(시안의 passBorder 등). 색 토큰은 index.css의 --color-*-line.
+export const GRADE: Record<VerdictGrade, { label: string; summary: string; text: string; bg: string; tint: string; line: string }> = {
+  CLEAN: { label: '클린', summary: '피부 부담이 적은 편입니다', text: 'text-clean', bg: 'bg-clean', tint: 'bg-clean-tint', line: 'border-clean-line' },
+  MODERATE: { label: '보통', summary: '오늘 다른 간식은 가볍게 드세요', text: 'text-moderate', bg: 'bg-moderate', tint: 'bg-moderate-tint', line: 'border-moderate-line' },
+  CAUTION: { label: '주의', summary: '피부 부담 요인이 여러 개 있습니다', text: 'text-caution', bg: 'bg-caution', tint: 'bg-caution-tint', line: 'border-caution-line' },
+  HIGH_LOAD: { label: '부담 높음', summary: '대체품을 먼저 확인해 보세요', text: 'text-high', bg: 'bg-high', tint: 'bg-high-tint', line: 'border-high-line' },
+  DAIRY_BLOCKED: { label: '유제품 차단', summary: '유제품 차단 설정에 해당합니다', text: 'text-high', bg: 'bg-high', tint: 'bg-high-tint', line: 'border-high-line' },
 };
 
 export const AXIS_LABEL: Record<AxisKey, string> = { dairy: '유제품', sugar: '정제당', carb: '정제탄수', fat: '산화지방' };

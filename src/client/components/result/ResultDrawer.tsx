@@ -126,7 +126,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
   }
   // 차단 모드에서 막히지 않은 상품은 등급 대신 우유 판정을 앞에 보여준다. 초록색은 포장지로 확인한 상품에만 쓴다.
   const g = verdict?.status === 'absent' ? { ...GRADE.CLEAN, label: '우유 표시 없음', summary: '먹기 전에 포장지를 확인하세요' }
-    : verdict?.status === 'unverified' ? { label: '확인되지 않음', summary: '포장지를 먼저 확인하세요', text: 'text-ink', tint: 'bg-canvas' }
+    : verdict?.status === 'unverified' ? { label: '확인되지 않음', summary: '포장지를 먼저 확인하세요', text: 'text-ink', tint: 'bg-surface', line: 'border-hairline' }
     : GRADE[grade];
   // 고른 양만큼 곱한 점수. 기록과 오늘 합계에 쓴다(결과 화면의 큰 점수는 1개 기준).
   const eaten = scalePortion(result, portion);
@@ -134,23 +134,24 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
   const swaps = cleanOnly(inspection.alternatives, profile);
   return (
     <Sheet label={`${payload.productName} 분석 결과`} onClose={onClose}>
-      <div className={`border-t-4 px-4 pb-4 pt-4 ${g.tint} ${g.text} border-current`}>
-        <div className="flex items-start justify-between gap-4 text-ink">
+      {/* 시안(skinpass.html)의 결과 창: 위에 브랜드와 이름, 그 아래 둥근 점수 상자. 점수 색과 등급 표시는 등급 색을 쓴다. */}
+      <div className="px-5 pb-4 pt-1">
+        <div className="flex items-start justify-between gap-4 border-b border-hairline pb-3">
           <div className="min-w-0">
-            <h2 className="text-lg font-semibold">{payload.productName || '이름 없는 상품'}</h2>
-            {payload.brand && <p className="text-sm text-ink-secondary">{payload.brand}</p>}
+            {payload.brand && <p className="text-xs font-medium text-ink-muted">{payload.brand}</p>}
+            <h2 className="text-[1.1875rem] font-bold tracking-[-0.025em]">{payload.productName || '이름 없는 상품'}</h2>
             {/* 바코드로 연 결과는 그 숫자를 보여 준다. 숫자를 잘못 입력해 다른 상품이 열렸을 때 포장지와 비교할 수 있다. */}
             {inspection.byBarcode && inspection.product?.barcode && <p className="text-sm text-ink-secondary">바코드 {inspection.product.barcode}</p>}
           </div>
           {close}
         </div>
-        <div className="mt-3 flex items-end justify-between gap-4">
+        <div className="mt-4 flex items-center justify-between gap-4 rounded-[var(--radius-card)] border border-hairline bg-canvas p-4">
           {/* 점수는 피부 부하이며 우유 여부와 다르다. 차단 모드에서 헷갈리지 않도록 이름을 붙인다. */}
-          <p className="leading-none">{verdict && <span className="mb-1 block text-sm text-ink-secondary">피부 부하</span>}<span className={`text-6xl font-bold tracking-tight ${g.text}`}>{result.totalScore}</span><span className="ml-1 text-lg text-ink-secondary">/ 100</span></p>
-          <p className="text-right text-ink"><span className="block text-xl font-bold">{g.label}</span><span className="text-sm">{g.summary}</span></p>
+          <p className="leading-none">{verdict && <span className="mb-1 block text-xs font-medium text-ink-secondary">피부 부하</span>}<span className={`text-5xl font-extrabold tracking-[-0.025em] ${g.text}`}>{result.totalScore}</span><span className="ml-1.5 text-sm font-medium text-ink-secondary">/ 100</span></p>
+          <p className={`max-w-[55%] rounded-[var(--radius-control)] border px-3.5 py-2 text-ink ${g.tint} ${g.line}`}><span className="block font-bold">{g.label}</span><span className="text-xs">{g.summary}</span></p>
         </div>
         {/* 숫자의 뜻을 알려 준다. 축 이름은 lib/format.ts의 AXIS_LABEL과 같게 쓴다. */}
-        <p className="mt-2 text-sm text-ink-secondary">피부 부하는 유제품·정제당·정제탄수·산화지방을 더한 점수(0~100)로, 낮을수록 피부 부담이 적습니다.</p>
+        <p className="mt-3 text-sm text-ink-secondary">피부 부하는 유제품·정제당·정제탄수·산화지방을 더한 점수(0~100)로, 낮을수록 피부 부담이 적습니다.</p>
       </div>
       <p role="status" aria-label="정보 상태" className={freshness ? `border-b border-hairline px-4 py-2 text-sm ${inspection.freshness === 'updated' ? 'font-semibold' : 'text-ink-secondary'}` : 'sr-only'}>{freshness}</p>
       {verdict?.status === 'present' && (
