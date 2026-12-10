@@ -20,13 +20,9 @@ import { SAMPLE_IDS } from '../scanner/ScannerView.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import { ResultPill } from '../ui/ScorePill.tsx';
 
-/** 오늘 부하가 하루 한도의 어디쯤인지. 색과 함께 글로도 알린다(색만으로 구분하지 않는다). */
-export function loadStatus(load: number, budget: number) {
-  const ratio = load / budget;
-  if (ratio > 1) return { label: '한도를 넘음', stroke: 'var(--color-high)', chip: 'border-high-line bg-high-tint', dot: 'bg-high' };
-  if (ratio > 0.8) return { label: '한도에 가까움', stroke: 'var(--color-caution)', chip: 'border-caution-line bg-caution-tint', dot: 'bg-caution' };
-  return { label: '한도까지 여유', stroke: 'var(--color-clean)', chip: 'border-clean-line bg-clean-tint', dot: 'bg-clean' };
-}
+import { loadStatus } from '../../lib/loadStatus.ts';
+
+export { loadStatus };
 
 const RING = 2 * Math.PI * 36;
 
@@ -42,15 +38,16 @@ function LoadCard() {
     <section aria-labelledby="load-title" className="card p-5">
       {/* 막대 쪽이 11rem보다 좁아지면(글자를 키운 화면) 원 그래프 아래로 내려간다. */}
       <div className="flex flex-wrap items-center gap-5">
-        <div className="relative size-[5.25rem] shrink-0" role="img" aria-label={`오늘 피부 부하 ${load}, 하루 한도 ${budget}`}>
+        <div className="relative size-[5.25rem] shrink-0" role="img" aria-label={`오늘 피부 부하 ${status.label}`}>
           <svg viewBox="0 0 88 88" className="size-full -rotate-90" aria-hidden="true">
             <circle cx="44" cy="44" r="36" fill="none" stroke="var(--color-brand-tint)" strokeWidth="7" />
             {load > 0 && <circle cx="44" cy="44" r="36" fill="none" stroke={status.stroke} strokeWidth="7" strokeLinecap="round"
               strokeDasharray={RING} strokeDashoffset={RING * (1 - Math.min(1, load / budget))} />}
           </svg>
           <span className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
-            <span className="text-[1.375rem] font-bold leading-none tracking-[-0.025em]">{load}</span>
-            <span className="mt-0.5 text-[0.6875rem] font-medium text-ink-muted">/ {budget}</span>
+            {/* 숫자 대신 한도에 대한 위치를 보인다(lib/loadStatus.ts). 숫자는 피부 로그에 있다. */}
+            <span className="text-[1.0625rem] font-bold leading-none tracking-[-0.025em]">{status.short}</span>
+            <span className="mt-1 text-[0.6875rem] font-medium text-ink-muted">오늘 한도</span>
           </span>
         </div>
         <div className="min-w-[min(11rem,100%)] flex-1 space-y-2">
@@ -62,10 +59,7 @@ function LoadCard() {
           </div>
           {axes.map(([axis, value]) => (
             <div key={axis}>
-              <div className="mb-1 flex justify-between text-xs">
-                <span className="font-medium text-ink-secondary">{AXIS_LABEL[axis]}</span>
-                <span className="font-semibold">{value}pt</span>
-              </div>
+              <div className="mb-1 text-xs font-medium text-ink-secondary">{AXIS_LABEL[axis]}</div>
               <div className="h-1.5 overflow-hidden rounded-full bg-brand-tint" aria-hidden="true">
                 <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (value / budget) * 100)}%` }} />
               </div>

@@ -151,7 +151,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
           <p className={`max-w-[55%] rounded-[var(--radius-control)] border px-3.5 py-2 text-ink ${g.tint} ${g.line}`}><span className="block font-bold">{g.label}</span><span className="text-xs">{g.summary}</span></p>
         </div>
         {/* 숫자의 뜻을 알려 준다. 축 이름은 lib/format.ts의 AXIS_LABEL과 같게 쓴다. */}
-        <p className="mt-3 text-sm text-ink-secondary">피부 부하는 유제품·정제당·정제탄수·산화지방을 더한 점수(0~100)로, 낮을수록 피부 부담이 적습니다.</p>
+        <p className="mt-3 text-sm text-ink-secondary">피부 부하는 유제품·정제당·정제탄수·산화지방을 더한 점수(0~100)로, 낮을수록 피부 부담이 적습니다. 항목별 배점은 연구로 정해진 값이 아니라 이 앱이 정한 어림값이니 참고로만 보세요.</p>
       </div>
       <p role="status" aria-label="정보 상태" className={freshness ? `border-b border-hairline px-4 py-2 text-sm ${inspection.freshness === 'updated' ? 'font-semibold' : 'text-ink-secondary'}` : 'sr-only'}>{freshness}</p>
       {verdict?.status === 'present' && (
@@ -191,7 +191,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
       </ul>
       {swaps.length > 0 && (
         <section className="border-t border-hairline pt-4">
-          <h3 className="px-4 font-semibold">대신 먹을 클린 대체품</h3>
+          <h3 className="px-4 font-semibold">대신 먹을 부담 낮은 대체품</h3>
           {profile.strictDairyFree && <p className="px-4 pt-1 text-sm text-ink-secondary">포장지로 확인한 상품입니다. 고를 때 바코드를 비추고 포장지를 다시 확인하세요.</p>}
           <ul className="mt-2 divide-y divide-hairline">
             {swaps.map((p) => {

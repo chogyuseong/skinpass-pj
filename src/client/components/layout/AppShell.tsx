@@ -19,7 +19,7 @@ import { ImportantNotice, Toast } from '../ui/Toast.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import { Logo } from '../ui/Logo.tsx';
-import { loadStatus } from '../home/HomeView.tsx';
+import { loadStatus } from '../../lib/loadStatus.ts';
 
 // 시안(skinpass.html)처럼 스캔을 가운데에 검은 원으로 둔다. 시안에 없던 프로필은 설정(유제품 차단, 알림, 기록 내보내기)이 있어 남긴다.
 const TABS = [
@@ -37,9 +37,9 @@ function LoadPill() {
   const setTab = useSkinPassStore((s) => s.setTab);
   const status = loadStatus(load, budget);
   return (
-    <button type="button" onClick={() => setTab('log')} aria-label={`오늘 피부 부하 ${load}, ${status.label}. 피부 로그 보기`}
+    <button type="button" onClick={() => setTab('log')} aria-label={`오늘 피부 부하 ${status.label}. 피부 로그 보기`}
       className="flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-hairline bg-surface px-2.5 text-xs font-medium active:scale-95">
-      <span className={`size-2 rounded-full ${status.dot}`} aria-hidden="true" />부하 {load}
+      <span className={`size-2 rounded-full ${status.dot}`} aria-hidden="true" />{status.label}
     </button>
   );
 }
@@ -124,7 +124,7 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
       {menus.map((m) => (
         <button key={m.id} type="button" className={row} onClick={() => { onClose(); setTab('dining', m.id); }}>
           <span><span className="block">{m.menuName}</span><span className="text-sm text-ink-muted">{m.brandName}</span></span>
-          <ScorePill score={m.totalScore} grade={menuGrade(m, profile)} unverified={needsDairyCheck(m, profile)} />
+          <ScorePill grade={menuGrade(m, profile)} unverified={needsDairyCheck(m, profile)} />
         </button>
       ))}
       {products.length + menus.length === 0 && !barcode && (

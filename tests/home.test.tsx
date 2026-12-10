@@ -33,16 +33,18 @@ describe('홈', () => {
   it('오늘 부하와 하루 한도를 보여 주고, 글로도 상태를 알린다', () => {
     useSkinPassStore.setState({ logs: [log(30, 20)] });
     mount();
-    expect(screen.getByRole('img', { name: '오늘 피부 부하 30, 하루 한도 100' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '오늘 피부 부하 한도까지 여유' })).toBeTruthy();
     expect(screen.getAllByText('한도까지 여유').length).toBeGreaterThan(0);
-    expect(screen.getByText('20pt')).toBeTruthy();
+    // 배점에 출처가 없어 홈에는 숫자를 보이지 않는다(lib/loadStatus.ts).
+    expect(screen.queryByText('20pt')).toBeNull();
+    expect(screen.queryByText('30')).toBeNull();
   });
 
   it('한도를 넘으면 한도를 넘었다고 알린다', () => {
     useSkinPassStore.setState({ logs: [log(80), log(40)] });
     mount();
     expect(screen.getAllByText('한도를 넘음').length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /오늘 피부 부하 120, 한도를 넘음/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /오늘 피부 부하 한도를 넘음/ })).toBeTruthy();
   });
 
   it('바코드 스캔하기를 누르면 스캔 탭으로 간다', () => {

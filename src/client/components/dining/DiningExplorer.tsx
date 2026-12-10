@@ -39,7 +39,7 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-1">
-          <ScorePill score={menu.totalScore} grade={menuGrade(menu, profile)} unverified={needsDairyCheck(menu, profile)} />
+          <ScorePill grade={menuGrade(menu, profile)} unverified={needsDairyCheck(menu, profile)} />
           <ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" className={`transition-transform ${open ? 'rotate-180' : ''}`} />
         </span>
       </button>
@@ -101,7 +101,7 @@ export function DiningExplorer() {
           <input type="checkbox" checked={trapsOnly} onChange={(e) => setTrapsOnly(e.target.checked)} className="size-5 accent-[var(--color-brand)]" />
         </label>
       </div>
-      <p className="px-6 pb-2 pt-3 text-sm text-ink-muted" aria-live="polite">메뉴 {visible.length}개</p>
+      <p className="px-6 pb-2 pt-3 text-sm text-ink-muted" aria-live="polite">메뉴 {visible.length}개 · 공개된 메뉴 구성으로 어림잡은 정보입니다</p>
       <ul className="space-y-2 px-5 pb-6">
         {visible.map((m) => <MenuRow key={m.id} menu={m} open={open === m.id} onToggle={() => setOpen(open === m.id ? null : m.id)} />)}
       </ul>

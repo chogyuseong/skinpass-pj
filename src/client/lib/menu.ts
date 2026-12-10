@@ -11,5 +11,13 @@ export function menuGrade(m: FranchiseMenu, profile: SkinProfile): VerdictGrade 
   return profile.strictDairyFree && m.dairyStatus === 'contains' ? 'DAIRY_BLOCKED' : gradeFromTotal(m.totalScore);
 }
 
-/** 외식 메뉴는 포장지로 확인할 수 없으므로, 차단 모드에서는 우유가 있다고 알려진 것 말고는 모두 확인되지 않음이다. */
-export const needsDairyCheck = (m: FranchiseMenu, profile: SkinProfile) => profile.strictDairyFree && m.dairyStatus !== 'contains';
+/**
+ * 등급 대신 "확인되지 않음"으로 보여야 하는지.
+ * - 차단 모드: 외식 메뉴는 포장지로 확인할 수 없으므로, 우유가 있다고 알려진 것 말고는 모두 확인되지 않음이다.
+ * - 일반 모드: 우유 여부를 모르는 메뉴가 "부담 낮음"으로 보이면 안전하다고 읽힌다. 그 경우만 확인되지 않음으로 보인다.
+ *   (우유를 빼고도 보통·부담 높음이면 그 등급은 그대로 의미가 있으므로 보여 준다.)
+ * 확인할 테스트: tests/client.test.tsx의 "우유 미확인 메뉴"
+ */
+export const needsDairyCheck = (m: FranchiseMenu, profile: SkinProfile) => profile.strictDairyFree
+  ? m.dairyStatus !== 'contains'
+  : m.dairyStatus === 'unverified' && gradeFromTotal(m.totalScore) === 'CLEAN';

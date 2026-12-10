@@ -403,7 +403,7 @@ describe('최신 정보 일관성', () => {
     mount();
     click('검색');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '굽네' } });
-    await waitFor(() => expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).toContain('61'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).toContain('부담 높음'));
   });
   it('최신 정보가 오기 전에 기록했다면 기록의 점수도 고친다', async () => {
     let resolve!: (r: Response) => void;
@@ -577,10 +577,26 @@ describe('화면', () => {
     mount();
     click('베이커리');
     fireEvent.click(screen.getByRole('checkbox'));
-    expect(screen.getByText('메뉴 3개')).toBeTruthy();
+    expect(screen.getByText(/메뉴 3개/)).toBeTruthy();
     click(/소금빵/);
     click(/이 메뉴 먹었어요/);
     expect(store().logs[0]?.name).toBe('파리바게뜨 소금빵');
+  });
+  it('일반 모드에서도 우유 미확인 메뉴를 부담 낮음으로 보이지 않는다', () => {
+    store().setTab('dining');
+    mount();
+    // 굽네 오리지널은 우유 여부를 모르고 점수가 0이다. 부담 낮음이면 안전하다고 읽히므로 확인되지 않음으로 보인다.
+    expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).toContain('확인되지 않음');
+    expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).not.toContain('부담 낮음');
+    // 우유가 없다고 알려진 메뉴는 그대로 부담 낮음이다.
+    expect(screen.getAllByRole('button', { name: /아메리카노/ })[0]!.textContent).toContain('부담 낮음');
+    // 우유를 모르지만 다른 항목으로 보통 이상이면 그 등급을 보인다(교촌 허니콤보 58).
+    expect(screen.getByRole('button', { name: /허니콤보/ }).textContent).toContain('부담 높음');
+  });
+  it('목록의 등급 표시에는 숫자를 보이지 않는다', () => {
+    store().setTab('dining');
+    mount();
+    expect(screen.getByRole('button', { name: /돌체라떼/ }).textContent).not.toMatch(/\d/);
   });
   it('차단 모드에서 점수가 낮아도 우유 미확인 메뉴를 표시한다', () => {
     store().updateProfile({ strictDairyFree: true });

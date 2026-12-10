@@ -22,6 +22,7 @@ import type { Inspection } from '../result/ResultDrawer.tsx';
 import { CheckinReminder } from '../log/CheckinReminder.tsx';
 import { UnknownProductSheet } from './UnknownProductSheet.tsx';
 import { useCamera } from './useCamera.ts';
+import { loadStatus } from '../../lib/loadStatus.ts';
 
 // 예시 상품. 여기 적힌 순서로 보인다.
 // 예시 상품. 홈(home/HomeView.tsx)의 목록도 최근 확인한 상품이 없으면 이것을 보여 준다.
@@ -32,15 +33,15 @@ export function LoadStrip() {
   const profile = useSkinPassStore((s) => s.profile);
   const load = todayLoad(logs);
   const ratio = load / profile.dailyLoadBudget;
-  const color = ratio > 1 ? 'bg-high' : ratio > 0.8 ? 'bg-caution' : 'bg-clean';
+  const status = loadStatus(load, profile.dailyLoadBudget);
   return (
     <div className="bg-surface px-4 pb-3 pt-2">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm">오늘 피부 부하 <b className="text-base font-bold">{load}</b> <span className="text-ink-muted">/ {profile.dailyLoadBudget}</span></p>
+        <p className="text-sm">오늘 피부 부하 <b className="font-bold">{status.label}</b></p>
         <span className="shrink-0 rounded-[var(--radius-chip)] bg-brand-tint px-2 py-0.5 text-xs font-semibold text-brand">{profile.strictDairyFree ? '유제품 완전 차단' : '피부 관리'}</span>
       </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-hairline" role="progressbar" aria-label="오늘 피부 부하" aria-valuemin={0} aria-valuemax={profile.dailyLoadBudget} aria-valuenow={Math.min(load, profile.dailyLoadBudget)}>
-        <div className={`h-full rounded-full ${color}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-hairline" role="progressbar" aria-label="오늘 피부 부하" aria-valuemin={0} aria-valuemax={profile.dailyLoadBudget} aria-valuenow={Math.min(load, profile.dailyLoadBudget)} aria-valuetext={status.label}>
+        <div className={`h-full rounded-full ${status.bar}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
       </div>
     </div>
   );

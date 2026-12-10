@@ -1,5 +1,7 @@
 /**
- * 점수와 등급을 보여주는 작은 표시. 색만으로 구분하지 않도록 등급 이름을 함께 적는다.
+ * 등급을 보여주는 작은 표시. 색만으로 구분하지 않도록 등급 이름을 함께 적는다.
+ * 목록에서는 숫자를 보이지 않는다. 배점에 출처가 없어 숫자가 측정값처럼 읽히지 않게 하려는 것이다(docs/scoring-rationale.md).
+ * 숫자는 결과 창을 열었을 때만 보인다.
  */
 
 import type { Product, SkinLoadResult, SkinProfile, VerdictGrade } from '../../../shared/types/domain.ts';
@@ -12,17 +14,16 @@ export function ResultPill({ result, product, profile }: { result: SkinLoadResul
     return <span className={`shrink-0 rounded-[var(--radius-chip)] px-2 py-1 text-xs font-medium ${GRADE.DAIRY_BLOCKED.tint}`}>{GRADE.DAIRY_BLOCKED.label}</span>;
   }
   return result
-    ? <ScorePill score={result.totalScore} grade={result.grade} unverified={profile.strictDairyFree && result.grade !== 'DAIRY_BLOCKED'} />
+    ? <ScorePill grade={result.grade} unverified={profile.strictDairyFree && result.grade !== 'DAIRY_BLOCKED'} />
     : <span className="shrink-0 rounded-[var(--radius-chip)] bg-canvas px-2 py-1 text-xs font-medium">정보 부족</span>;
 }
 
-export function ScorePill({ score, grade, unverified = false }: { score: number; grade: VerdictGrade; unverified?: boolean }) {
+export function ScorePill({ grade, unverified = false }: { grade: VerdictGrade; unverified?: boolean }) {
   const g = unverified ? { label: '확인되지 않음', tint: 'bg-canvas', bg: 'bg-ink-muted' } : GRADE[grade];
   return (
-    <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-chip)] px-2 py-1 text-sm font-semibold ${g.tint}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-[var(--radius-chip)] px-2 py-1 text-xs font-semibold ${g.tint}`}>
       <span className={`size-2 rounded-full ${g.bg}`} aria-hidden="true" />
-      {score}
-      <span className="text-xs font-medium">{g.label}</span>
+      {g.label}
     </span>
   );
 }
