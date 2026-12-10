@@ -4,7 +4,7 @@
 #       scripts/deploy-staging.sh db/seed.sql                         시드를 고친 경우
 #       scripts/deploy-staging.sh db/migrations/2026-12-10-error-context.sql   표 구조가 바뀐 경우
 #
-# 순서(배포이어하기.md 5절과 같음)
+# 순서(배포이어하기.md "배포 순서"과 같음)
 #   1 확인: main 브랜치, 커밋하지 않은 변경 없음, origin/main에 푸시됨, 이 커밋의 GitHub 자동 검사 통과(진행 중이면 기다림)
 #   2 npm ci, 타입 검사, 테스트, 빌드
 #   3 D1 백업(BACKUP_COPY_DIR, 기본 ~/Desktop/skinpass-backups 에도 복사). 2026-12-07에 복사를 빠뜨린 일이 있어 기본으로 켠다
@@ -12,11 +12,11 @@
 #   5 wrangler deploy
 #   6 배포 뒤 확인: 화면 파일이 이번 빌드와 같은지(최대 60초 기다림), /·상태·상품 200, 없는 API 404
 #   7 ops-report. 종료 코드 2(확인할 것 있음)는 배포 실패가 아니므로 알리기만 한다
-# 끝나면 배포이어하기.md에 적을 값(커밋, 버전, 백업 파일)을 출력한다.
+# 끝나면 docs/작업기록.md에 적을 값(커밋, 버전, 백업 파일)을 출력한다.
 #
 # --dry-run: 1·2만 하고, 원격(D1·Worker)에는 아무것도 하지 않은 채 할 일을 보여 준다
 # --yes: 원격을 바꾸기 전에 묻지 않는다
-# 운영 환경에는 쓰지 않는다(운영은 아직 없음. 배포이어하기.md 5절 "운영").
+# 운영 환경에는 쓰지 않는다(운영은 아직 없음. 배포이어하기.md "배포 순서" "운영").
 set -euo pipefail
 
 DB=skinpass-staging
@@ -118,5 +118,5 @@ case "$ops" in
   *) echo "ops-report 실행 실패(종료 코드 $ops)" ;;
 esac
 
-step "배포이어하기.md에 적을 값"
+step "docs/작업기록.md에 적을 값"
 echo "커밋 $short, 버전 ${version:0:8}, 백업 $backup, D1 적용: db/schema.sql$(sql_list), 화면 파일 $js, ops-report 종료 코드 $ops"

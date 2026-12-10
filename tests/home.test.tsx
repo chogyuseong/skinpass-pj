@@ -2,7 +2,7 @@
 // 홈(대시보드, 2026-12-09 시안 반영): 앱을 열면 홈이 먼저 보이고, 오늘 부하·스캔으로 가기·최근 상품을 보여 준다.
 // 함께 볼 코드: src/client/components/home/HomeView.tsx, src/client/components/layout/AppShell.tsx(탭과 부하 표시)
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
 import { loadStatus } from '../src/client/components/home/HomeView.tsx';
@@ -44,7 +44,17 @@ describe('홈', () => {
     useSkinPassStore.setState({ logs: [log(80), log(40)] });
     mount();
     expect(screen.getAllByText('한도를 넘음').length).toBeGreaterThan(0);
-    expect(screen.getByRole('button', { name: /오늘 피부 부하 한도를 넘음/ })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '오늘 피부 부하 한도를 넘음' })).toBeTruthy();
+  });
+
+  it('제목줄의 부하 표시는 홈에서는 숨기고 다른 탭에서는 보인다', () => {
+    useSkinPassStore.setState({ logs: [log(80), log(40)] });
+    mount();
+    // 홈은 부하 카드가 같은 상태를 보여 주므로 제목줄에는 없다.
+    expect(screen.queryByRole('button', { name: /오늘 피부 부하/ })).toBeNull();
+    act(() => store().setTab('dining'));
+    fireEvent.click(screen.getByRole('button', { name: /오늘 피부 부하 한도를 넘음/ }));
+    expect(store().tab).toBe('log');
   });
 
   it('바코드 스캔하기를 누르면 스캔 탭으로 간다', () => {

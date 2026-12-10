@@ -36,7 +36,7 @@
 ## 알림
 아침 체크인 알림은 내용 없는 웹 푸시입니다. 10분마다 도는 예약 실행(`wrangler.toml`의 `[triggers]`)이 고른 시각의 구독에 보냅니다(`src/worker/push/`). 한 시각에 240명까지 받습니다.
 
-켜려면 VAPID 키 쌍이 필요합니다. 공개키와 `VAPID_SUBJECT`(https 주소나 mailto:)는 `wrangler.toml`의 vars에, 개인키(JWK)는 `npx wrangler secret put VAPID_PRIVATE_KEY`로 넣습니다. 키가 없으면 알림을 보내지 않고 나머지 기능은 그대로 동작합니다. 개인키를 잃으면 새 키로 바꾸고, 사용자가 앱을 열 때 구독이 새 키로 다시 만들어집니다. 자세한 절차는 [배포 이어하기](배포이어하기.md) 5절과 [운영 안내](docs/operations.md)의 "아침 체크인 알림"을 봅니다.
+켜려면 VAPID 키 쌍이 필요합니다. 공개키와 `VAPID_SUBJECT`(https 주소나 mailto:)는 `wrangler.toml`의 vars에, 개인키(JWK)는 `npx wrangler secret put VAPID_PRIVATE_KEY`로 넣습니다. 키가 없으면 알림을 보내지 않고 나머지 기능은 그대로 동작합니다. 개인키를 잃으면 새 키로 바꾸고, 사용자가 앱을 열 때 구독이 새 키로 다시 만들어집니다. 자세한 절차는 [배포 이어하기](배포이어하기.md) "배포 순서"와 [운영 안내](docs/operations.md)의 "아침 체크인 알림"을 봅니다.
 
 iPhone은 홈 화면에 추가한 앱에서만 알림을 받습니다. 실제 휴대폰에서 받아 보는 확인은 아직 하지 않았습니다.
 

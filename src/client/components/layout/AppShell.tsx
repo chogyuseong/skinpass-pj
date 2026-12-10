@@ -30,12 +30,17 @@ const TABS = [
   { key: 'profile', label: '프로필', Icon: User },
 ] as const satisfies readonly { key: TabKey; label: string; Icon: unknown }[];
 
-/** 위쪽 제목줄의 오늘 부하 표시. 누르면 피부 로그로 간다. */
+/**
+ * 위쪽 제목줄의 오늘 부하 표시. 누르면 피부 로그로 간다.
+ * 홈에서는 보이지 않는다. 홈의 부하 카드가 같은 상태를 이미 보여 줘서, 한 화면에 같은 말이 세 번 나왔다(2026-12-10).
+ */
 function LoadPill() {
+  const onHome = useSkinPassStore((s) => s.tab === 'home');
   const load = useSkinPassStore((s) => todayLoad(s.logs));
   const budget = useSkinPassStore((s) => s.profile.dailyLoadBudget);
   const setTab = useSkinPassStore((s) => s.setTab);
   const status = loadStatus(load, budget);
+  if (onHome) return null;
   return (
     <button type="button" onClick={() => setTab('log')} aria-label={`오늘 피부 부하 ${status.label}. 피부 로그 보기`}
       className="flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-hairline bg-surface px-2.5 text-xs font-medium active:scale-95">
