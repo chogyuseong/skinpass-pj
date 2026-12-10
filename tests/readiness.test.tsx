@@ -72,8 +72,10 @@ describe('개인정보 안내', () => {
     render(<ProfileView />);
     fireEvent.click(screen.getByRole('button', { name: '개인정보 안내' }));
     const text = within(screen.getByRole('dialog')).getByRole('article').textContent!;
-    for (const word of ['포장지와 달라요', '이 기기', '등록 요청한 바코드', '알림 주소', '푸시 서비스', '바코드 숫자', '오류', 'Cloudflare', 'jsDelivr', '모든 기록 지우기', 'Open Food Facts']) expect(text).toContain(word);
+    for (const word of ['포장지와 달라요', '이 기기', '등록 요청한 바코드', '알림 주소', '푸시 서비스', '바코드 숫자', '오류', 'Cloudflare', '모든 기록 지우기', 'Open Food Facts']) expect(text).toContain(word);
     expect(text).not.toContain('Gemini');
+    // 글꼴을 앱에 넣어 jsDelivr를 쓰지 않는다(src/client/fonts/pretendard/README.md).
+    expect(text).not.toContain('jsDelivr');
   });
 });
 

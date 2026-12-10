@@ -35,7 +35,8 @@ export function serviceWorker(): Plugin {
     generateBundle(_, bundle) {
       // 404.html은 미리 담지 않는다. 서버가 이 주소를 200으로 주지 않아(다른 주소로 돌리거나 404), 하나라도 실패하면 설치 전체가 실패한다.
       const publicFiles = readdirSync('public').filter((f) => !f.startsWith('_') && !f.startsWith('.') && f !== '404.html');
-      const files = ['/', ...Object.keys(bundle).filter((f) => f !== 'index.html'), ...publicFiles].map((f) => (f.startsWith('/') ? f : `/${f}`));
+      // 글꼴 조각(woff2, 92개·3MB)은 미리 받지 않는다. 설치할 때 휴대폰 데이터를 많이 쓴다. 쓸 때 받아 FONTS에 저장한다.
+      const files = ['/', ...Object.keys(bundle).filter((f) => f !== 'index.html' && !f.endsWith('.woff2')), ...publicFiles].map((f) => (f.startsWith('/') ? f : `/${f}`));
       const digest = createHash('sha256').update(JSON.stringify(files));
       const html = bundle['index.html'];
       if (html?.type === 'asset') digest.update(html.source);
@@ -44,14 +45,14 @@ export function serviceWorker(): Plugin {
         type: 'asset',
         fileName: 'sw.js',
         source: `const CACHE = 'skinpass-${version}';
-const FONTS = 'skinpass-fonts';
+const FONTS = 'skinpass-fonts-local';
 const FILES = ${JSON.stringify(files)};
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FONTS).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
-  if (url.origin === 'https://cdn.jsdelivr.net') {
+  if (url.origin === location.origin && url.pathname.startsWith('/assets/') && url.pathname.endsWith('.woff2')) {
     e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
       if (res.ok) { const copy = res.clone(); e.waitUntil(caches.open(FONTS).then((c) => c.put(e.request, copy))); }
       return res;

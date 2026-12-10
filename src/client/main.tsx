@@ -12,6 +12,8 @@ import { useSkinPassStore } from './store/useSkinPassStore.ts';
 import { trackOpen } from './lib/usage.ts';
 // 설치 이벤트는 앱을 불러올 때 한 번만 오므로, 화면을 그리기 전에 받을 준비를 한다.
 import './lib/install.ts';
+// 글꼴은 앱에 넣어 둔 것을 쓴다(fonts/pretendard/README.md). index.css보다 먼저 불러온다.
+import './fonts/pretendard/pretendardvariable-dynamic-subset.css';
 import './index.css';
 
 // 오류 보고에 그때 보던 탭을 함께 남긴다(lib/errorReport.ts).
