@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import { ErrorBoundary } from '../src/client/components/ui/ErrorBoundary.tsx';
 import { ProfileView } from '../src/client/components/profile/ProfileView.tsx';
 import { buildBackup, mergeBackup, parseBackup } from '../src/client/lib/backup.ts';
-import { createReporter, toReport } from '../src/client/lib/errorReport.ts';
+import { appVersion, createReporter, toReport } from '../src/client/lib/errorReport.ts';
 import { useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
 import { DEFAULT_PROFILE, type ConsumptionLog } from '../src/shared/types/domain.ts';
 
@@ -81,12 +81,30 @@ describe('오류 보고', () => {
   const at = (stack: string, name = 'TypeError', message = '비밀 메모 우유 알레르기') => Object.assign(new Error(message), { name, stack });
   it('메시지와 주소, 사용자 정보를 담지 않는다', () => {
     const report = toReport(at('TypeError: 비밀 메모\n    at f (https://x.example/assets/index-AbC_1.js?token=abc:10:25)'));
-    expect(report).toEqual({ name: 'TypeError', source: 'index-AbC_1.js:10:25' });
+    expect(report).toEqual({ name: 'TypeError', source: 'index-AbC_1.js:10:25', via: 'error', kind: 'Error', tab: 'unknown', version: 'unknown' });
+    expect(JSON.stringify(report)).not.toMatch(/비밀|우유|token/);
   });
   it('Safari 형식도 읽는다', () => expect(toReport(at('f@https://x.example/assets/index-A.js:3:4')).source).toBe('index-A.js:3:4'));
   it('다른 곳의 스크립트와 이상한 이름은 숨긴다', () =>
-    expect(toReport(at('at chrome-extension://abc/inject.js:1:1', '내 이름 홍길동'))).toEqual({ name: 'Error', source: 'unknown' }));
-  it('오류가 아닌 값도 처리한다', () => expect(toReport('문자열')).toEqual({ name: 'Error', source: 'unknown' }));
+    expect(toReport(at('at chrome-extension://abc/inject.js:1:1', '내 이름 홍길동'))).toMatchObject({ name: 'Error', source: 'unknown' }));
+  it('오류가 아닌 값은 값의 모양만 남긴다', () => {
+    expect(toReport('문자열 우유')).toMatchObject({ name: 'Error', source: 'unknown', kind: 'string' });
+    expect(JSON.stringify(toReport('문자열 우유'))).not.toContain('우유');
+    expect(toReport(null).kind).toBe('null');
+    expect(toReport(undefined, 'rejection')).toMatchObject({ kind: 'undefined', via: 'rejection' });
+    expect(toReport(new Event('error')).kind).toBe('event');
+    expect(toReport({ secret: '우유' }).kind).toBe('object');
+  });
+  it('오류 객체가 없으면 이벤트의 앱 파일 위치를 쓴다', () => {
+    expect(toReport(null, 'error', undefined, { filename: 'https://x.example/assets/index-A.js', lineno: 7, colno: 9 }).source).toBe('index-A.js:7:9');
+    expect(toReport(null, 'error', undefined, { filename: 'chrome-extension://abc/inject.js', lineno: 1, colno: 1 }).source).toBe('unknown');
+  });
+  it('탭과 앱 버전은 정해진 모양만 남긴다', () => {
+    expect(toReport(new Error('a'), 'render', { tab: 'dining', version: 'index-A.js' })).toMatchObject({ via: 'render', tab: 'dining', version: 'index-A.js' });
+    expect(toReport(new Error('a'), 'error', { tab: '우유', version: 'https://x/?q=1' })).toMatchObject({ tab: 'unknown', version: 'unknown' });
+    expect(appVersion('https://x.example/assets/index-NzR5zP4t.js')).toBe('index-NzR5zP4t.js');
+    expect(appVersion('http://localhost:5173/src/client/lib/errorReport.ts')).toBe('unknown');
+  });
   it('같은 오류는 한 번, 한 번 열 때 최대 5개만 보낸다', () => {
     const send = vi.fn();
     const report = createReporter(send);

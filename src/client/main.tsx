@@ -7,14 +7,18 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import { ErrorBoundary } from './components/ui/ErrorBoundary.tsx';
-import { reportError } from './lib/errorReport.ts';
+import { reportError, setTabReader } from './lib/errorReport.ts';
+import { useSkinPassStore } from './store/useSkinPassStore.ts';
 import { trackOpen } from './lib/usage.ts';
 // 설치 이벤트는 앱을 불러올 때 한 번만 오므로, 화면을 그리기 전에 받을 준비를 한다.
 import './lib/install.ts';
 import './index.css';
 
-window.addEventListener('error', (e) => reportError(e.error));
-window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
+// 오류 보고에 그때 보던 탭을 함께 남긴다(lib/errorReport.ts).
+setTabReader(() => useSkinPassStore.getState().tab);
+// 오류 객체가 없는 error 이벤트도 있어 이벤트의 파일 위치를 함께 넘긴다.
+window.addEventListener('error', (e) => reportError(e.error, 'error', { filename: e.filename, lineno: e.lineno, colno: e.colno }));
+window.addEventListener('unhandledrejection', (e) => reportError(e.reason, 'rejection'));
 // 하루에 한 번 "열었음"만 센다(lib/usage.ts). 개발 중에는 보내지 않는다.
 // 설치한 앱은 다시 불러오지 않고 다음 날 화면으로 돌아오기도 하므로, 보이게 될 때도 확인한다(독립 리뷰 22-3).
 trackOpen();
@@ -27,7 +31,7 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30
 
 createRoot(root).render(
   <StrictMode>
-    <ErrorBoundary onError={reportError}>
+    <ErrorBoundary onError={(error) => reportError(error, 'render')}>
       <QueryClientProvider client={queryClient}><App /></QueryClientProvider>
     </ErrorBoundary>
   </StrictMode>,

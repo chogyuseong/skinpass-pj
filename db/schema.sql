@@ -67,12 +67,17 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
 CREATE INDEX IF NOT EXISTS idx_push_hour ON push_subscriptions (hour);
 
 -- 화면 오류의 날짜별 횟수. 메시지와 사용자 정보는 저장하지 않는다.
+-- via(잡힌 곳)·kind(던져진 값의 모양)·tab·version(앱 파일 이름)은 2026-12-10에 더함(db/migrations/2026-12-10-error-context.sql).
 CREATE TABLE IF NOT EXISTS error_events (
   day TEXT NOT NULL,
   name TEXT NOT NULL,
   source TEXT NOT NULL,
+  via TEXT NOT NULL DEFAULT 'unknown',
+  kind TEXT NOT NULL DEFAULT 'unknown',
+  tab TEXT NOT NULL DEFAULT 'unknown',
+  version TEXT NOT NULL DEFAULT 'unknown',
   event_count INTEGER NOT NULL,
-  PRIMARY KEY (day, name, source)
+  PRIMARY KEY (day, name, source, via, kind, tab, version)
 );
 
 -- 사용 횟수의 날짜별 합계(src/worker/routes/usage.ts). 이름은 정해진 목록만 받고, 누가 보냈는지는 저장하지 않는다.

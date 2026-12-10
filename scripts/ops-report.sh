@@ -14,7 +14,7 @@ query() {
 }
 
 status=0
-errors=$(query "SELECT day, name, source, event_count FROM error_events WHERE day >= date('now', '-1 day') ORDER BY event_count DESC LIMIT 20")
+errors=$(query "SELECT day, name, source, via, kind, tab, version, event_count FROM error_events WHERE day >= date('now', '-1 day') ORDER BY event_count DESC LIMIT 20")
 echo "최근 이틀의 화면 오류: $errors"
 [ "$errors" = '[]' ] || status=2
 
