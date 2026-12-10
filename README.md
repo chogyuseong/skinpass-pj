@@ -2,12 +2,13 @@
 
 식품 라벨과 카페·외식 메뉴의 피부 부하를 계산하는 모바일 PWA입니다. 점수는 `src/shared/engine`의 순수 함수가 계산합니다. API 키 없이 동작합니다.
 
-이어서 작업할 때는 [현재 상태](현재상태.md)(한 쪽 요약)를 먼저 읽고, 자세한 기록과 절차는 [배포 이어하기](배포이어하기.md)를 봅니다. 출시 준비는 [docs/launch](docs/launch), 설계 결정은 [docs/decisions](docs/decisions)에 있습니다.
+이어서 작업할 때는 [현재 상태](현재상태.md)(한 쪽 요약)를 먼저 읽고, 남은 일과 배포 절차는 [배포 이어하기](배포이어하기.md), 끝난 일과 배포·검증 기록은 [작업 기록](docs/작업기록.md)을 봅니다. 출시 준비는 [docs/launch](docs/launch), 설계 결정은 [docs/decisions](docs/decisions)에 있습니다.
 
 ## 주요 기능
 - 바코드 스캔. 카메라를 쓸 수 없으면 검색에 바코드 숫자를 입력합니다.
 - 이름, 초성(`ㅅㄹㅁ`), 영문(`almond`) 검색. 초성과 영문은 내장 상품과 메뉴만 찾습니다. 상품이나 메뉴를 추가하면 `src/shared/data/searchAliases.ts`에도 한 줄 더합니다.
 - 피부 부하 점수, 유제품 완전 차단, 카페·외식 메뉴, 식단 기록과 72시간 트리거 분석. 점수의 뜻과 "확인되지 않음"의 이유를 화면에서 설명합니다.
+- 목록과 홈은 숫자 없이 부담 낮음·보통·부담 높음 세 단계와 "한도까지 여유/가까움/넘음"으로 보여 주고, 숫자는 결과 창에만 보입니다(배점에 출처가 없어서. `src/client/lib/format.ts`의 `GRADE`, `src/client/lib/loadStatus.ts`). 우유 여부를 모르는 메뉴는 "부담 낮음" 대신 "확인되지 않음"으로 보입니다.
 - 먹은 양(절반·1개·1.5개·2개)을 고르면 점수를 그만큼 곱해 기록합니다(`src/client/lib/portion.ts`).
 - 등록되지 않은 음식은 이름과 들어 있던 것을 골라 어림 점수로 직접 기록합니다(`src/client/lib/manualLog.ts`).
 - 지난 7일까지 기록 시각과 체크인을 고칠 수 있습니다.
@@ -16,6 +17,7 @@
 - 처음 열면 소개를 보여 주고 예시 상품으로 체험하게 한 뒤 우유·피부 타입을 묻고 홈 화면 설치를 알립니다. 카메라는 "카메라 켜기" 버튼을 한 번 눌러야 켜집니다.
 - 기록은 기기에만 저장합니다. 서버에 남는 것은 등록 요청·신고한 바코드, 오류와 사용 종류의 날짜별 횟수([지표](docs/metrics.md)), 그리고 알림을 켠 경우의 알림 주소와 시각뿐입니다.
 - 오프라인에서는 내장 정보로 동작합니다.
+- 글꼴(Pretendard)은 앱에 들어 있어 외부로 연결하지 않습니다(`src/client/fonts/pretendard`). 프로필의 "오픈소스 라이선스"에서 쓰인 패키지와 글꼴의 라이선스를 볼 수 있습니다(`public/licenses.txt`).
 
 ## 실행
     npm install
@@ -45,7 +47,7 @@ iPhone은 홈 화면에 추가한 앱에서만 알림을 받습니다. 실제 �
 
 ## 상품 데이터 채우기
 1. `FOODSAFETY_API_KEY=... npm run data:collect -- 바코드목록.txt` 로 식품안전나라 정보를 `data/review/pending.json`에 모읍니다.
-   키가 없으면 2번부터 시작합니다. `npm run data:review`의 화면에서 새 상품을 직접 추가할 수 있습니다.
+   키가 없으면 2번부터 시작합니다. `npm run data:review`의 화면에서 새 상품을 직접 추가할 수 있습니다. 베타 참가자에게 포장지 사진을 받아 입력할 때는 [사진 받기](docs/launch/사진제보받기.md)의 규칙을 따릅니다(같은 사진을 다른 날 다시 보는 것은 2차 검수가 아님).
 2. `npm run data:review`를 열고 **포장지를 보고** 원재료, 알레르기 표시, `milkOnLabel`, `reviewedOn`을 채웁니다. 식품안전나라 정보에는 알레르기 표시가 없어 우유 없음을 판단할 수 없습니다.
 3. `npm run data:apply` 로 SQL을 만들고, 내용을 확인한 뒤 출력된 명령을 순서대로 실행합니다. `…-1.sql`이 본문이고, `…-2-check.sql`은 "우유 있음" 검수가 있을 때만 생기는 확인 조회입니다. 확인 결과의 `"results"`가 `[]`여야 정상이며, 바코드가 나오면 [운영 안내](docs/operations.md)를 봅니다.
 
@@ -57,7 +59,16 @@ iPhone은 홈 화면에 추가한 앱에서만 알림을 받습니다. 실제 �
 백업, 복원, 오류 확인은 [docs/operations.md](docs/operations.md)를 봅니다. 운영 점검(`scripts/ops-report.sh <DB> [환경]`)은 최근 7일 사용 횟수도 함께 보여 줍니다. 매일 자동 점검(`.github/workflows/ops.yml`)은 저장소 시크릿에 Cloudflare 토큰을 넣어야 동작하고, 지금은 건너뜁니다. 법률 문서는 [docs/legal](docs/legal)의 초안이며 검토 전입니다.
 
 ## 배포
-`wrangler.toml`의 배포 순서를 따릅니다. `npm run seed:generate`로 `db/seed.sql`을 갱신합니다. 새 D1에는 `db/schema.sql`만 적용하면 되고, `db/migrations/`는 이미 있는 D1을 바꿀 때 씁니다. `schema.sql`은 여러 번 적용해도 안전하므로 배포할 때마다 먼저 적용합니다(새 표 `usage_events`도 이것으로 만들어집니다). 없는 주소에는 `public/404.html`이 404로 나갑니다.
+스테이징은 커밋을 `main`에 푸시한 뒤 한 줄로 배포합니다.
+
+    scripts/deploy-staging.sh --dry-run          # 확인·빌드·테스트만(원격은 건드리지 않음)
+    scripts/deploy-staging.sh                    # 코드만 바뀐 경우
+    scripts/deploy-staging.sh db/seed.sql        # 시드를 고친 경우
+    scripts/deploy-staging.sh db/migrations/<파일>.sql   # 표 구조가 바뀐 경우(코드보다 먼저 적용됨)
+
+푸시·GitHub 자동 검사 확인, 빌드와 테스트, D1 백업(바탕화면 복사), `db/schema.sql`과 인자로 준 SQL 적용, 배포, 배포 뒤 확인, `ops-report`까지 한 번에 하고, 끝에 [작업 기록](docs/작업기록.md)에 적을 값을 출력합니다. 자세한 순서와 운영 환경은 [배포 이어하기](배포이어하기.md) "배포 순서"를 봅니다.
+
+`npm run seed:generate`로 `db/seed.sql`을 갱신합니다. 새 D1에는 `db/schema.sql`만 적용하면 되고, `db/migrations/`는 이미 있는 D1을 바꿀 때 씁니다. `schema.sql`은 여러 번 적용해도 안전하므로 배포할 때마다 먼저 적용합니다(새 표 `usage_events`도 이것으로 만들어집니다). 없는 주소에는 `public/404.html`이 404로 나갑니다.
 
 ## 주의
 - 점수의 배점에는 아직 출처가 없습니다([점수 근거](docs/scoring-rationale.md)). 예방·치료 효과를 말하지 마세요.
@@ -65,3 +76,5 @@ iPhone은 홈 화면에 추가한 앱에서만 알림을 받습니다. 실제 �
 - 시드 데이터는 상품마다 `sourceNote`에 근거를 적습니다. 추정 바코드는 넣지 않습니다.
 - 우유가 없음을 보장하지 않습니다. "알레르기 안전"으로 안내하지 마세요.
 - 일부 데이터는 [Open Food Facts](https://world.openfoodfacts.org)(ODbL)에서 가져왔습니다.
+- 의존성을 더하거나 버전을 올리면 `npm run licenses`로 `public/licenses.txt`를 다시 만듭니다. 빠뜨리면 `tests/licenses.test.ts`가 실패합니다.
+- 오프라인 동작은 로컬 `vite preview`가 아니라 스테이징에서 확인합니다. 미리보기 서버가 보내는 `Vary: Origin` 때문에 로컬에서는 오프라인 새로고침이 빈 화면이 됩니다.
