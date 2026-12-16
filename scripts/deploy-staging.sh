@@ -74,7 +74,7 @@ fi
 
 step "3 D1 백업"
 backup_out=$(scripts/backup.sh "$DB" "$ENV" 2>&1) || { echo "$backup_out" >&2; fail "백업 실패. 아무것도 바꾸지 않았습니다"; }
-echo "$backup_out" | grep -E '^(products|franchise_menus):|백업 확인 완료|복사함'
+echo "$backup_out" | grep -E '^(확인 수단|products|franchise_menus):|백업 확인 완료|복사함'
 backup=$(echo "$backup_out" | sed -n 's/^백업 확인 완료: //p')
 
 step "4 D1 적용"

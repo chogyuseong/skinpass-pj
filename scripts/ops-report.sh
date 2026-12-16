@@ -7,10 +7,27 @@ set -eu
 db=${1:?데이터베이스 이름이 필요합니다}
 env=${2:-}
 
+# JSON은 jq 없이 node로 다룬다(wrangler 때문에 node는 어디서나 있다. Windows에서는 jq를 설치해도 실행이 막힐 수 있다).
+# node -e 코드에는 명령줄 인코딩 문제를 피하려고 ASCII만 쓴다.
+# 응답에서 결과 행을 한 줄 JSON으로 꺼낸다(jq -c와 같은 모양). 응답을 읽지 못하거나 success가 아니면 종료 코드 5(jq의 error와 같음).
+RESULTS_JS='
+let r;
+try { r = JSON.parse(require("fs").readFileSync(0, "utf8")); } catch (e) { console.error("query failed: unreadable response"); process.exit(5); }
+if (!(Array.isArray(r) && r[0] && r[0].success)) { console.error("query failed: success is not true"); process.exit(5); }
+const rows = r[0].results;
+process.stdout.write(JSON.stringify(rows === undefined ? null : rows) + "\n");
+if (rows === null || rows === undefined || rows === false) process.exit(1);
+'
+# 표 개수 응답([{products, menus}])에서 두 값이 모두 0보다 크면 0, 아니면(읽지 못한 경우 포함) 1.
+COUNTS_JS='
+const r = JSON.parse(require("fs").readFileSync(0, "utf8"));
+process.exit(r[0].products > 0 && r[0].menus > 0 ? 0 : 1);
+'
+
 # SQL 하나를 실행해 결과 행만 JSON으로 출력한다. 응답을 읽지 못하면 '이상 없음'으로 넘어가지 않고 멈춘다.
 query() {
   if [ -n "$env" ]; then out=$(npx wrangler d1 execute "$db" --env "$env" --remote --json --command "$1"); else out=$(npx wrangler d1 execute "$db" --remote --json --command "$1"); fi
-  printf '%s' "$out" | jq -ec 'if .[0].success then .[0].results else error("조회 실패") end'
+  printf '%s' "$out" | node -e "$RESULTS_JS"
 }
 
 status=0
@@ -45,5 +62,5 @@ echo "다시 검수할 상품: $expiring"
 
 counts=$(query "SELECT (SELECT count(*) FROM products) AS products, (SELECT count(*) FROM franchise_menus) AS menus")
 echo "전체: $counts"
-printf '%s' "$counts" | jq -e '.[0].products > 0 and .[0].menus > 0' >/dev/null || status=2
+printf '%s' "$counts" | node -e "$COUNTS_JS" >/dev/null 2>&1 || status=2
 exit "$status"
