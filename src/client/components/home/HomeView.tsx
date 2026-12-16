@@ -1,6 +1,7 @@
 /**
  * 홈(대시보드). 사용자가 만든 시안(skinpass.html, 2026-12-09)의 구성을 따른다.
- * 위에서부터 날짜와 오늘 상태, 오늘의 피부 부하(원 그래프와 항목별 막대), 스캔 카드, 검색, 최근 확인한 상품(없으면 예시 상품).
+ * 위에서부터 날짜와 오늘 상태, 오늘의 피부 부하(원 그래프와 항목별 막대), 스캔 카드, 검색, (설치 권유), 최근 확인한 상품(없으면 예시 상품).
+ * 설치 권유는 식단 기록이 2번 이상 쌓이면 한 번 보인다. 닫거나 설치 창을 띄우면 다시 보이지 않고, 홈 화면 앱으로 열었으면 보이지 않는다(lib/install.ts).
  *
  * 시안에서 가져오지 않은 것(docs/작업기록.md "사용자 시안 반영"):
  * - 건강 효과를 단정하는 문구("트러블 원인 차단", "안심 구간", IGF-1 등). 12-05에 낮춘 문구 기준과 법률 검토 전이라서.
@@ -16,15 +17,28 @@ import { AXIS_KEYS, type Product } from '../../../shared/types/domain.ts';
 import { AXIS_LABEL, dayKey } from '../../lib/format.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { CheckinReminder } from '../log/CheckinReminder.tsx';
+import { InstallHint } from '../onboarding/InstallHint.tsx';
 import { SAMPLE_IDS } from '../scanner/ScannerView.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import { ResultPill } from '../ui/ScorePill.tsx';
 
+import { isStandalone } from '../../lib/install.ts';
 import { loadStatus } from '../../lib/loadStatus.ts';
 
 export { loadStatus };
 
 const RING = 2 * Math.PI * 36;
+
+/** 설치를 권하는 데 필요한 식단 기록 수. 쓸모를 느낀 뒤에 권하려고 처음 열 때가 아니라 기록이 쌓인 뒤로 미뤘다. */
+export const INSTALL_HINT_AFTER_LOGS = 2;
+
+function HomeInstallHint() {
+  const enough = useSkinPassStore((s) => s.logs.length >= INSTALL_HINT_AFTER_LOGS);
+  const dismissed = useSkinPassStore((s) => s.installHintDismissed);
+  const dismiss = useSkinPassStore((s) => s.dismissInstallHint);
+  if (!enough || dismissed || isStandalone()) return null;
+  return <section aria-label="홈 화면 설치 안내" className="card overflow-hidden"><InstallHint onDismiss={dismiss} /></section>;
+}
 
 function LoadCard() {
   const logs = useSkinPassStore((s) => s.logs);
@@ -110,6 +124,7 @@ export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => v
       <button type="button" onClick={onSearch} className="card flex h-12 w-full items-center gap-3 px-4 text-left text-sm text-ink-muted">
         <Search size={18} strokeWidth={2} aria-hidden="true" />상품·메뉴 이름 또는 바코드 숫자로 찾기
       </button>
+      <HomeInstallHint />
       <section aria-labelledby="list-title" className="space-y-2.5">
         <div className="flex items-center justify-between">
           <h2 id="list-title" className="text-sm font-bold">{recentProducts.length > 0 ? '최근 확인한 상품' : '예시 상품으로 체험하기'}</h2>

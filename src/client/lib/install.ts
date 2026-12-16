@@ -3,6 +3,8 @@
  *
  * 기록은 이 기기에만 저장된다. iPhone Safari는 홈 화면에 추가하지 않은 사이트를 한동안 쓰지 않으면 저장된 값을 지울 수 있어,
  * 설치를 권한다. 함께 고칠 곳: components/onboarding/InstallHint.tsx. 확인할 테스트: tests/onboarding.test.tsx
+ * 권하는 시점: 처음 열 때가 아니라 식단 기록이 2번 쌓인 뒤 홈에서 한 번 권한다(components/home/HomeView.tsx). 쓸모를 느끼기 전에는 설치할 이유가 약하기 때문이다.
+ * 프로필의 "내 데이터"에는 늘 있다.
  */
 
 interface InstallPromptEvent extends Event {

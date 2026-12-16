@@ -2,7 +2,7 @@
  * 처음 여는 사람에게 보이는 시작 안내. 소개 → (예시 체험) → 질문 순서다.
  *
  * - 소개 단계(intro): 앱이 무엇인지 말하고, 예시 상품 체험이나 바로 시작을 고르게 한다. 질문은 아직 묻지 않는다.
- * - 질문 단계: 유제품을 피해야 하는지와 피부 타입을 묻고, 홈 화면 설치를 권한다.
+ * - 질문 단계: 유제품을 피해야 하는지와 피부 타입을 묻는다. 홈 화면 설치는 여기서 권하지 않고, 기록이 2번 쌓인 뒤 홈에서 권한다(lib/install.ts).
  * - 예시 체험은 App이 결과 창을 연다. 결과 창을 닫으면 질문 단계가 다시 뜬다(소개를 봤는지는 App의 상태).
  * - 유제품 차단은 기본이 꺼짐이라, 묻지 않으면 우유를 피하려고 설치한 사람이 프로필 탭을 찾아가야 했다.
  * - "알레르기 안전"으로 안내하지 않는다. 차단을 켜도 포장지를 확인하라고 적는다(배포이어하기.md "꼭 지킬 것").
@@ -15,7 +15,6 @@ import { useState } from 'react';
 import type { SkinType } from '../../../shared/types/domain.ts';
 import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { Sheet } from '../ui/Sheet.tsx';
-import { InstallHint } from './InstallHint.tsx';
 import { Logo } from '../ui/Logo.tsx';
 
 const SKIN_TYPES: readonly [SkinType, string][] = [['OILY_ACNE', '지성·여드름'], ['COMBINATION', '복합성'], ['DRY_SENSITIVE', '건성·민감'], ['NORMAL', '중성']];
@@ -80,7 +79,6 @@ export function WelcomeSheet({ intro, onTry, onSkipIntro }: { intro: boolean; on
           </div>
           <p className="mt-2 text-sm text-ink-secondary">지금은 안내 문구에만 쓰고, 점수에는 쓰지 않습니다.</p>
         </fieldset>
-        <InstallHint />
         <button type="button" onClick={start} className="btn-primary h-12 w-full">시작하기</button>
       </div>
     </Sheet>

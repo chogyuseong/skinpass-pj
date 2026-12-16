@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // 확인할 테스트: 시작 안내, 처음 카메라 켜기(버튼으로 켬, 한 번 켠 기기는 자동).
+// 홈의 설치 권유: 식단 기록이 2번 쌓인 뒤 한 번(components/home/HomeView.tsx, lib/install.ts).
 // 처음 여는 사람을 위한 시작 안내(components/onboarding/WelcomeSheet.tsx)와 그 저장(store/useSkinPassStore.ts의 onboarded).
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -7,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
 import { ProfileView } from '../src/client/components/profile/ProfileView.tsx';
 import { dayKey } from '../src/client/lib/format.ts';
-import { readCameraStarted, readOnboarded, readOnboardedOn, useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
+import { readCameraStarted, readInstallHintDismissed, readOnboarded, readOnboardedOn, useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
 
 const store = () => useSkinPassStore.getState();
 beforeEach(() => {
@@ -161,16 +162,9 @@ describe('시작 안내 화면', () => {
     expect(within(welcome()).getByText(/점수에는 쓰지 않습니다/)).toBeTruthy();
   });
 
-  it('홈 화면에 추가하라고 안내하고, 기록이 이 기기에만 있다는 이유를 말한다', () => {
+  it('시작 안내에서는 설치를 권하지 않는다(기록이 쌓인 뒤 홈에서 권한다)', () => {
     mount();
-    skipIntro();
-    expect(within(welcome()).getByText('홈 화면에 추가해 두세요')).toBeTruthy();
-    expect(within(welcome()).getByText(/이 기기에만 저장/)).toBeTruthy();
-  });
-
-  it('이미 홈 화면 앱으로 열었으면 설치 안내를 하지 않는다', () => {
-    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(display-mode: standalone)', addEventListener() {}, removeEventListener() {} }));
-    mount();
+    expect(within(welcome()).queryByText('홈 화면에 추가해 두세요')).toBeNull();
     skipIntro();
     expect(within(welcome()).queryByText('홈 화면에 추가해 두세요')).toBeNull();
   });
@@ -222,5 +216,56 @@ describe('프로필의 설치 안내', () => {
   it('홈 화면 앱이 아니면 프로필에도 설치 안내가 있다', () => {
     render(<ProfileView />);
     expect(screen.getByText('홈 화면에 추가해 두세요')).toBeTruthy();
+  });
+});
+
+describe('홈의 설치 권유', () => {
+  const log = (n: number) => ({ id: `l${n}`, name: '시험 상품', consumedAt: new Date().toISOString(), totalScore: 5, axes: { dairy: 0, sugar: 5, carb: 0, fat: 0 } });
+  const onHome = (logs: number) => useSkinPassStore.setState({ onboarded: true, tab: 'home', logs: Array.from({ length: logs }, (_, i) => log(i)) });
+  const standalone = () => vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(display-mode: standalone)', addEventListener() {}, removeEventListener() {} }));
+
+  it('기록이 1번뿐이면 권하지 않는다', () => {
+    onHome(1);
+    mount();
+    expect(screen.queryByText('홈 화면에 추가해 두세요')).toBeNull();
+  });
+
+  it('기록이 2번 쌓이면 홈에서 권하고, 기록이 이 기기에만 있다는 이유를 말한다', () => {
+    onHome(2);
+    mount();
+    const hint = screen.getByRole('region', { name: '홈 화면 설치 안내' });
+    expect(within(hint).getByText('홈 화면에 추가해 두세요')).toBeTruthy();
+    expect(within(hint).getByText(/이 기기에만 저장/)).toBeTruthy();
+  });
+
+  it('닫으면 다시 띄우지 않고, 기기에 저장한다', () => {
+    onHome(3);
+    const view = mount();
+    fireEvent.click(screen.getByRole('button', { name: '설치 안내 닫기' }));
+    expect(screen.queryByText('홈 화면에 추가해 두세요')).toBeNull();
+    expect(JSON.parse(localStorage.getItem('skinpass') ?? '{}').state.installHintDismissed).toBe(true);
+    view.unmount();
+    mount();
+    expect(screen.queryByText('홈 화면에 추가해 두세요')).toBeNull();
+  });
+
+  it('이미 홈 화면 앱으로 열었으면 권하지 않는다', () => {
+    standalone();
+    onHome(5);
+    mount();
+    expect(screen.queryByRole('region', { name: '홈 화면 설치 안내' })).toBeNull();
+  });
+
+  it('닫았는지는 저장된 true만 믿는다(이전 버전 기기도 한 번은 본다)', () => {
+    expect(readInstallHintDismissed(undefined)).toBe(false);
+    expect(readInstallHintDismissed({ onboarded: true })).toBe(false);
+    expect(readInstallHintDismissed({ installHintDismissed: true })).toBe(true);
+    expect(readInstallHintDismissed({ installHintDismissed: 'yes' })).toBe(false);
+  });
+
+  it('모든 기록을 지우면 다시 권할 수 있다', () => {
+    store().dismissInstallHint();
+    store().resetAll();
+    expect(store().installHintDismissed).toBe(false);
   });
 });

@@ -1,8 +1,9 @@
 /**
  * 앱의 상태와 기기 저장(localStorage). 로그인이 없으므로 사용자의 기록은 여기에만 있다.
  *
- * 저장하는 값은 partialize에 적힌 10개뿐이다. 탭이나 알림은 저장하지 않는다.
- * onboarded(시작 안내를 마쳤는지), requests·requestsCheckedOn(등록 요청한 바코드, lib/requestWatch.ts), reminderHour(아침 알림 시각, lib/push.ts), cameraStarted(카메라를 켠 적이 있는지), onboardedOn(시작 안내를 마친 날)은 기록이 아니라 기기의 상태라서 내보내기 파일(Saved)에는 넣지 않는다.
+ * 저장하는 값은 partialize에 적힌 12개뿐이다. 탭이나 알림은 저장하지 않는다.
+ * onboarded(시작 안내를 마쳤는지), requests·requestsCheckedOn(등록 요청한 바코드, lib/requestWatch.ts), reminderHour(아침 알림 시각, lib/push.ts), cameraStarted(카메라를 켠 적이 있는지), onboardedOn(시작 안내를 마친 날),
+ * labelChecks(등록되지 않은 바코드에 사용자가 포장지에서 본 우유 표시), installHintDismissed(홈의 설치 권유를 닫았는지)는 기록이 아니라 기기의 상태라서 내보내기 파일(Saved)에는 넣지 않는다.
  *
  * 저장할 값을 추가하려면
  *   1. State와 EMPTY에 더한다
@@ -26,6 +27,14 @@ import { OPEN_KEY, track } from '../lib/usage.ts';
 export interface ProductRequest { code: string; at: string; checkedAt?: string }
 const MAX_REQUESTS = 20;
 
+/**
+ * 등록되지 않은 바코드에 대해 사용자가 포장지의 알레르기 표시에서 직접 본 우유 표시(components/scanner/UnknownProductSheet.tsx).
+ * 앱이 검수한 정보가 아니다. 그 바코드의 미등록 안내에 사용자 자신의 메모로만 보여 주고, 점수·판정·대체품 추천에는 쓰지 않는다.
+ * 서버로 보내지 않는다(docs/decisions/0003). "모르겠음"은 저장하지 않고 지운다.
+ */
+export interface LabelCheck { code: string; milk: 'yes' | 'no'; at: string }
+const MAX_LABEL_CHECKS = 100;
+
 // home은 시안(skinpass.html)의 대시보드. 앱을 열면 홈이 먼저 보이고, 스캔은 아래 탭 가운데 버튼으로 연다.
 export type TabKey = 'home' | 'scan' | 'dining' | 'log' | 'profile';
 export interface Toast { id: number; message: string; undo?: () => void }
@@ -48,6 +57,13 @@ interface State {
   requestsCheckedOn: string | null;
   /** 아침 체크인 알림을 받는 시각(한국 시각). 끄면 null */
   reminderHour: number | null;
+  /** 사용자가 포장지에서 확인한 우유 표시(바코드별). 앱이 검수한 정보가 아니다. */
+  labelChecks: LabelCheck[];
+  /** 바코드의 우유 표시 메모를 남긴다. null이면 지운다(모르겠음). */
+  setLabelCheck(code: string, milk: LabelCheck['milk'] | null): void;
+  /** 홈의 설치 권유(기록이 2번 쌓인 뒤 한 번)를 닫았는지. 프로필의 설치 안내와는 상관없다. */
+  installHintDismissed: boolean;
+  dismissInstallHint(): void;
   tab: TabKey;
   focusMenuId: string | null;
   toast: Toast | null;
@@ -177,6 +193,20 @@ export function readReminderHour(saved: unknown): number | null {
   return typeof value === 'number' && Number.isInteger(value) && value >= 5 && value <= 11 ? value : null;
 }
 
+const labelCheckSchema = z.object({ code: z.string().regex(/^\d{8,14}$/), milk: z.enum(['yes', 'no']), at: isoText });
+
+/** 저장된 우유 표시 메모를 읽는다. 이 값이 생기기 전의 저장값이나 잘못된 항목은 버린다. */
+export function readLabelChecks(saved: unknown): LabelCheck[] {
+  const value = typeof saved === 'object' && saved !== null ? (saved as { labelChecks?: unknown }).labelChecks : undefined;
+  return Array.isArray(value) ? value.flatMap((item) => { const r = labelCheckSchema.safeParse(item); return r.success ? [r.data] : []; }).slice(-MAX_LABEL_CHECKS) : [];
+}
+
+/** 저장된 값에서 홈의 설치 권유를 닫았는지 읽는다. 이 값이 생기기 전의 기기도 아직 닫지 않은 것으로 본다(한 번 보여 준다). */
+export function readInstallHintDismissed(saved: unknown): boolean {
+  const value = typeof saved === 'object' && saved !== null ? (saved as { installHintDismissed?: unknown }).installHintDismissed : undefined;
+  return value === true;
+}
+
 const EMPTY = { profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [] };
 
 // ── 기기 저장 ──
@@ -257,7 +287,7 @@ function pullOtherTab(): void {
     }
     // 다른 탭에서 시작 안내를 마쳤으면 이 탭에서도 다시 묻지 않는다.
     // 다른 탭이 남긴 등록 요청과 확인한 날도 받는다(같은 날 두 탭이 함께 묻지 않게).
-    const shared = { requests: readRequests(state), requestsCheckedOn: readCheckedOn(state), reminderHour: readReminderHour(state), cameraStarted: readCameraStarted(state), onboardedOn: readOnboardedOn(state) };
+    const shared = { requests: readRequests(state), requestsCheckedOn: readCheckedOn(state), reminderHour: readReminderHour(state), cameraStarted: readCameraStarted(state), onboardedOn: readOnboardedOn(state), labelChecks: readLabelChecks(state), installHintDismissed: readInstallHintDismissed(state) };
     useSkinPassStore.setState(readOnboarded(state) ? { ...next, ...shared, onboarded: true } : { ...next, ...shared });
   } catch {
     // 읽을 수 없는 값은 무시하고 현재 상태를 유지한다.
@@ -277,6 +307,8 @@ export const useSkinPassStore = create<State>()(
       requests: [],
       requestsCheckedOn: null,
       reminderHour: null,
+      labelChecks: [],
+      installHintDismissed: false,
       tab: 'home',
       focusMenuId: null,
       toast: null,
@@ -291,6 +323,14 @@ export const useSkinPassStore = create<State>()(
         pullOtherTab();
         set((s) => ({ requests: [...s.requests.filter((r) => r.code !== code), { code, at: new Date().toISOString() }].slice(-MAX_REQUESTS) }));
       },
+      setLabelCheck: (code, milk) => {
+        pullOtherTab();
+        set((s) => {
+          const rest = s.labelChecks.filter((c) => c.code !== code);
+          return { labelChecks: milk === null ? rest : [...rest, { code, milk, at: new Date().toISOString() }].slice(-MAX_LABEL_CHECKS) };
+        });
+      },
+      dismissInstallHint: () => { pullOtherTab(); set({ installHintDismissed: true }); },
       markRequestsChecked: (day, done, asked = [], at = new Date().toISOString()) => {
         pullOtherTab();
         set((s) => ({ requestsCheckedOn: day, requests: s.requests.filter((r) => !done.includes(r.code)).map((r) => (asked.includes(r.code) ? { ...r, checkedAt: at } : r)) }));
@@ -362,7 +402,7 @@ export const useSkinPassStore = create<State>()(
       resetAll: () => {
         lastOwn = null;
         try { localStorage.removeItem(DAMAGED_KEY); localStorage.removeItem(OPEN_KEY); } catch { /* 저장소를 쓸 수 없으면 지울 것도 없다 */ }
-        set({ ...EMPTY, onboarded: false, cameraStarted: false, onboardedOn: null, requests: [], requestsCheckedOn: null, reminderHour: null, checkinReminderHidden: false, toast: null, notice: null });
+        set({ ...EMPTY, onboarded: false, cameraStarted: false, onboardedOn: null, requests: [], requestsCheckedOn: null, reminderHour: null, labelChecks: [], installHintDismissed: false, checkinReminderHidden: false, toast: null, notice: null });
       },
     }),
     {
@@ -370,8 +410,8 @@ export const useSkinPassStore = create<State>()(
       version: 1,
       storage: createJSONStorage(() => storage),
       // 기기에 저장하는 값. 여기에 없으면 새로고침할 때 사라진다.
-      partialize: ({ profile, logs, checkins, recentProductIds, onboarded, cameraStarted, onboardedOn, requests, requestsCheckedOn, reminderHour }) => ({ profile, logs, checkins, recentProductIds, onboarded, cameraStarted, onboardedOn, requests, requestsCheckedOn, reminderHour }),
-      merge: (saved, current) => ({ ...current, ...restore(saved), onboarded: readOnboarded(saved), cameraStarted: readCameraStarted(saved), onboardedOn: readOnboardedOn(saved), requests: readRequests(saved), requestsCheckedOn: readCheckedOn(saved), reminderHour: readReminderHour(saved) }),
+      partialize: ({ profile, logs, checkins, recentProductIds, onboarded, cameraStarted, onboardedOn, requests, requestsCheckedOn, reminderHour, labelChecks, installHintDismissed }) => ({ profile, logs, checkins, recentProductIds, onboarded, cameraStarted, onboardedOn, requests, requestsCheckedOn, reminderHour, labelChecks, installHintDismissed }),
+      merge: (saved, current) => ({ ...current, ...restore(saved), onboarded: readOnboarded(saved), cameraStarted: readCameraStarted(saved), onboardedOn: readOnboardedOn(saved), requests: readRequests(saved), requestsCheckedOn: readCheckedOn(saved), reminderHour: readReminderHour(saved), labelChecks: readLabelChecks(saved), installHintDismissed: readInstallHintDismissed(saved) }),
     },
   ),
 );

@@ -1,6 +1,9 @@
 /**
  * 등록되지 않은 음식을 직접 기록하는 창. 이름과 들어 있던 것을 고르면 어림 점수로 기록한다(lib/manualLog.ts).
  * 먹은 시각은 지금으로 남기고, 바꾸려면 기록 목록에서 시각을 누른다. 확인할 테스트: tests/manualLog.test.tsx
+ *
+ * 등록되지 않은 바코드의 안내(components/scanner/UnknownProductSheet.tsx)에서도 연다. 이때는 바코드를 보여 주고,
+ * 사용자가 포장지에서 우유 표시를 봤다고 답했으면 우유 항목을 미리 골라 둔다(initialSelected). 고른 것은 사용자가 바꿀 수 있다.
  */
 
 import { X } from 'lucide-react';
@@ -12,10 +15,17 @@ import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { PortionPicker } from '../ui/PortionPicker.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 
-export function ManualLogSheet({ onClose }: { onClose: () => void }) {
+export function ManualLogSheet({ onClose, onSaved, barcode, initialSelected = [] }: {
+  onClose: () => void;
+  /** 기록한 뒤 부른다. 없으면 onClose를 부른다. */
+  onSaved?: () => void;
+  /** 등록되지 않은 바코드에서 열었을 때 그 바코드 */
+  barcode?: string;
+  initialSelected?: readonly AxisKey[];
+}) {
   const addLog = useSkinPassStore((s) => s.addLog);
   const [name, setName] = useState('');
-  const [selected, setSelected] = useState<AxisKey[]>([]);
+  const [selected, setSelected] = useState<AxisKey[]>([...initialSelected]);
   const [portion, setPortion] = useState<Portion>(1);
   const [missing, setMissing] = useState(false);
   const eaten = scalePortion(estimateManual(selected), portion);
@@ -24,7 +34,7 @@ export function ManualLogSheet({ onClose }: { onClose: () => void }) {
     const trimmed = name.trim();
     if (!trimmed) return setMissing(true);
     addLog({ name: `${trimmed} (직접 기록)`, ...eaten, ...(portion === 1 ? {} : { portion }) });
-    onClose();
+    (onSaved ?? onClose)();
   }
   return (
     <Sheet label="직접 기록" onClose={onClose}>
@@ -33,6 +43,7 @@ export function ManualLogSheet({ onClose }: { onClose: () => void }) {
           <h2 className="text-lg font-semibold">직접 기록</h2>
           <button type="button" onClick={onClose} aria-label="닫기" className="-mr-3 -mt-2 grid size-11 shrink-0 place-items-center"><X size={20} strokeWidth={1.5} /></button>
         </div>
+        {barcode && <p className="-mt-3 text-sm text-ink-muted">바코드 {barcode}</p>}
         <div>
           <label htmlFor="manual-name" className="block text-sm font-semibold">음식 이름</label>
           <input id="manual-name" data-autofocus type="text" maxLength={40} value={name} onChange={(e) => { setName(e.target.value); setMissing(false); }}
