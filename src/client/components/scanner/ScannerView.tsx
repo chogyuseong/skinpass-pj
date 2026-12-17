@@ -172,8 +172,8 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
             ) : !cameraStarted ? (
               // 새 기기는 권한 창이 갑자기 뜨지 않도록, 버튼을 누를 때 카메라를 켠다.
               <>
-                {/* 방패 로고는 "안전"으로 읽힐 수 있어 스캔 틀 안에는 바코드 그림을 쓴다. */}
-                <span className="mx-auto mb-3 grid size-12 place-items-center rounded-[14px] bg-brand text-white" aria-hidden="true"><ScanBarcode size={24} strokeWidth={1.75} /></span>
+                {/* 방패 로고는 "안전"으로 읽힐 수 있어 스캔 틀 안에는 바코드 그림을 쓴다. 모서리는 따로 정한 14px 대신 버튼과 같은 radius-control 토큰을 쓴다. */}
+                <span className="mx-auto mb-3 grid size-12 place-items-center rounded-[var(--radius-control)] bg-brand text-white" aria-hidden="true"><ScanBarcode size={24} strokeWidth={1.75} /></span>
                 <p className="font-semibold">바코드를 비추면 상품을 찾아 드립니다</p>
                 <button type="button" onClick={startCamera} className="btn-primary mt-4 min-h-12 px-6">카메라 켜기</button>
               </>

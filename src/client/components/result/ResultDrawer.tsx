@@ -126,7 +126,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
   }
   // 차단 모드에서 막히지 않은 상품은 등급 대신 우유 판정을 앞에 보여준다. 초록색은 포장지로 확인한 상품에만 쓴다.
   const g = verdict?.status === 'absent' ? { ...GRADE.CLEAN, label: '우유 표시 없음', summary: '먹기 전에 포장지를 확인하세요' }
-    : verdict?.status === 'unverified' ? { label: '확인되지 않음', summary: '포장지를 먼저 확인하세요', text: 'text-ink', tint: 'bg-surface', line: 'border-hairline' }
+    : verdict?.status === 'unverified' ? { label: '확인되지 않음', summary: '포장지를 먼저 확인하세요', text: 'text-ink', line: 'border-hairline' }
     : GRADE[grade];
   // 고른 양만큼 곱한 점수. 기록과 오늘 합계에 쓴다(결과 화면의 큰 점수는 1개 기준).
   const eaten = scalePortion(result, portion);
@@ -134,12 +134,14 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
   const swaps = cleanOnly(inspection.alternatives, profile);
   return (
     <Sheet label={`${payload.productName} 분석 결과`} onClose={onClose}>
-      {/* 시안(skinpass.html)의 결과 창: 위에 브랜드와 이름, 그 아래 둥근 점수 상자. 점수 색과 등급 표시는 등급 색을 쓴다. */}
+      {/* 시안(skinpass.html)의 결과 창: 위에 브랜드와 이름, 그 아래 둥근 점수 상자. 등급 색은 큰 점수, 판정 상자의 테두리와 제목, 아래 항목 막대에만 쓴다.
+          판정 상자는 식품 포장지의 알레르기 표시 상자처럼 바탕을 칠하지 않는다(흰 바탕 + 1px 등급 테두리). 설명 글자는 보조 글자색이다(2026-12-17).
+          모서리: 바깥 회색 상자(radius-card 16px, 안쪽 여백 16px) 안에 든 판정 상자는 16 - 16 = 0이라 최소값 4px(rounded-sm)로 둔다. */}
       <div className="px-5 pb-4 pt-1">
         <div className="flex items-start justify-between gap-4 border-b border-hairline pb-3">
           <div className="min-w-0">
             {payload.brand && <p className="text-xs font-medium text-ink-muted">{payload.brand}</p>}
-            <h2 className="text-[1.1875rem] font-bold tracking-[-0.025em]">{payload.productName || '이름 없는 상품'}</h2>
+            <h2 className="text-lg font-bold">{payload.productName || '이름 없는 상품'}</h2>
             {/* 바코드로 연 결과는 그 숫자를 보여 준다. 숫자를 잘못 입력해 다른 상품이 열렸을 때 포장지와 비교할 수 있다. */}
             {inspection.byBarcode && inspection.product?.barcode && <p className="text-sm text-ink-secondary">바코드 {inspection.product.barcode}</p>}
           </div>
@@ -147,8 +149,8 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
         </div>
         <div className="mt-4 flex items-center justify-between gap-4 rounded-[var(--radius-card)] border border-hairline bg-canvas p-4">
           {/* 점수는 피부 부하이며 우유 여부와 다르다. 차단 모드에서 헷갈리지 않도록 이름을 붙인다. */}
-          <p className="leading-none">{verdict && <span className="mb-1 block text-xs font-medium text-ink-secondary">피부 부하</span>}<span className={`text-5xl font-extrabold tracking-[-0.025em] ${g.text}`}>{result.totalScore}</span><span className="ml-1.5 text-sm font-medium text-ink-secondary">/ 100</span></p>
-          <p className={`max-w-[55%] rounded-[var(--radius-control)] border px-3.5 py-2 text-ink ${g.tint} ${g.line}`}><span className="block font-bold">{g.label}</span><span className="text-xs">{g.summary}</span></p>
+          <p className="leading-none">{verdict && <span className="mb-1 block text-xs font-medium text-ink-secondary">피부 부하</span>}<span className={`text-5xl font-bold tracking-[-0.02em] ${g.text}`}>{result.totalScore}</span><span className="ml-1 text-sm font-medium text-ink-secondary">/ 100</span></p>
+          <p className={`max-w-[55%] rounded-sm border bg-surface px-3 py-2 ${g.line}`}><span className={`block font-bold ${g.text}`}>{g.label}</span><span className="text-xs text-ink-secondary">{g.summary}</span></p>
         </div>
         {/* 숫자의 뜻을 알려 준다. 축 이름은 lib/format.ts의 AXIS_LABEL과 같게 쓴다. */}
         <p className="mt-3 text-sm text-ink-secondary">피부 부하는 유제품·정제당·정제탄수·산화지방을 더한 점수(0~100)로, 낮을수록 피부 부담이 적습니다. 항목별 배점은 연구로 정해진 값이 아니라 이 앱이 정한 어림값이니 참고로만 보세요.</p>

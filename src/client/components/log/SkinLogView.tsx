@@ -122,12 +122,13 @@ export function SkinLogView() {
       <section className="card p-5" aria-labelledby="checkin-title">
         <h2 id="checkin-title" className="font-semibold">{isToday ? '오늘 아침 피부는 어떤가요' : `${label} 아침 피부는 어땠나요`}</h2>
         {/* 빠뜨린 날을 채울 수 있게 최근 7일 중 날을 고른다. 체크인한 날은 이름 아래에 표시한다. */}
-        <div className="-mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1" role="group" aria-label="체크인할 날">
+        {/* 스크롤바는 숨기고(index.css의 scrollbar-none) 밀어서 넘기는 동작만 남긴다. */}
+        <div className="scrollbar-none -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1" role="group" aria-label="체크인할 날">
           {days.map((key) => (
             <button key={key} type="button" aria-pressed={day === key} onClick={() => setDay(key)}
               className={`flex min-h-11 shrink-0 flex-col items-center justify-center rounded-full border px-4 text-sm ${day === key ? 'border-brand bg-brand font-semibold text-white' : 'border-hairline bg-surface text-ink-secondary'}`}>
               {dayLabel(key)}
-              {checked.has(key) && <span className={`text-[11px] ${day === key ? 'text-white/80' : 'text-ink-muted'}`}><span className="sr-only"> </span>체크인함</span>}
+              {checked.has(key) && <span className={`text-2xs ${day === key ? 'text-white/80' : 'text-ink-muted'}`}><span className="sr-only"> </span>체크인함</span>}
             </button>
           ))}
         </div>

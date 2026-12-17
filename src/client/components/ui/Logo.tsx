@@ -19,13 +19,17 @@ export function LogoMark({ size = 28, className = '' }: { size?: number; classNa
   );
 }
 
-/** 위쪽 제목줄과 소개 화면의 로고. 글자(스킨패스)는 화면 낭독기에도 읽힌다. BETA 표시는 읽지 않는다. */
+/**
+ * 위쪽 제목줄과 소개 화면의 로고. 글자(스킨패스)는 화면 낭독기에도 읽힌다. 베타 표시는 읽지 않는다.
+ * 베타 표시는 영문 대문자 배지(BETA) 대신 테두리 없는 흐린 한글 글자로 둔다. 배지가 이름보다 눈에 띄었다(2026-12-17).
+ * 글자 크기는 index.css의 단계를 따른다: 제목줄 18px(자간 그대로), 소개 화면 28px(자간 -0.02em).
+ */
 export function Logo({ large = false }: { large?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2">
       <LogoMark size={large ? 44 : 28} />
-      <span className={`whitespace-nowrap font-bold tracking-[-0.025em] ${large ? 'text-[1.75rem]' : 'text-[1.0625rem]'}`}>{BRAND.nameKo}</span>
-      {!large && <span aria-hidden="true" className="whitespace-nowrap rounded-md border border-hairline bg-surface px-1.5 py-0.5 text-[0.6875rem] font-medium text-ink-secondary">BETA</span>}
+      <span className={`whitespace-nowrap font-bold ${large ? 'text-hero tracking-[-0.02em]' : 'text-lg'}`}>{BRAND.nameKo}</span>
+      {!large && <span aria-hidden="true" className="whitespace-nowrap text-2xs font-medium text-ink-muted">베타</span>}
     </span>
   );
 }

@@ -3,7 +3,7 @@
  */
 
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, Search, TriangleAlert } from 'lucide-react';
+import { ChevronDown, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { FRANCHISE_MENUS } from '../../../shared/data/seedData.ts';
 import { isDairyTrap, matchByAlias, matchMenus } from '../../../shared/engine/search.ts';
@@ -33,9 +33,11 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-16 w-full items-center justify-between gap-3 px-4 py-3 text-left">
         <span className="min-w-0">
           <span className="block">{menu.menuName}</span>
-          <span className="flex flex-wrap items-center gap-x-2 text-sm text-ink-muted">
+          {/* 함정 메뉴가 많아 줄마다 주황 경고 아이콘이 붙으면 경고가 경고로 읽히지 않는다. 상호명 뒤에 같은 흐린 글자로만 적는다(2026-12-17).
+              삼각형 경고 아이콘은 결과 창의 시너지 경고처럼 드문 진짜 경고에만 쓴다. */}
+          <span className="block text-sm text-ink-muted">
             {menu.brandName}
-            {isDairyTrap(menu) && <span className="inline-flex items-center gap-1 text-ink-secondary"><TriangleAlert size={14} strokeWidth={1.5} className="text-caution" aria-hidden="true" />숨은 함정</span>}
+            {isDairyTrap(menu) && <> · 숨은 함정</>}
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-1">
@@ -90,7 +92,7 @@ export function DiningExplorer() {
           <Search size={20} strokeWidth={1.5} className="text-ink-muted" aria-hidden="true" />
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={40} placeholder="브랜드나 메뉴 이름" aria-label="브랜드나 메뉴 이름" className="h-12 min-w-0 flex-1 bg-transparent outline-none" />
         </label>
-        <div className="-mx-5 flex gap-2 overflow-x-auto px-5" role="group" aria-label="분류">
+        <div className="scrollbar-none -mx-5 flex gap-2 overflow-x-auto px-5" role="group" aria-label="분류">
           {CATEGORIES.map(([key, label]) => (
             <button key={label} type="button" aria-pressed={category === key} onClick={() => setCategory(key)}
               className={`h-10 shrink-0 rounded-full border px-4 text-sm ${category === key ? 'border-brand bg-brand font-semibold text-white' : 'border-hairline bg-surface text-ink-secondary'}`}>{label}</button>

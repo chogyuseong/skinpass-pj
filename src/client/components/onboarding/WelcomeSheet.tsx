@@ -37,7 +37,7 @@ export function WelcomeSheet({ intro, onTry, onSkipIntro }: { intro: boolean; on
         <div className="space-y-5 p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
           <div className="pt-2">
             <h2><Logo large /></h2>
-            <p className="mt-3 text-[1.0625rem] leading-relaxed">먹기 전에 바코드를 찍으면, 피부에 부담이 될 수 있는 성분을 점수로 보여 드립니다.</p>
+            <p className="mt-3 text-lg leading-relaxed">먹기 전에 바코드를 찍으면, 피부에 부담이 될 수 있는 성분을 점수로 보여 드립니다.</p>
           </div>
           <ul className="list-disc space-y-2 pl-5 text-sm text-ink-secondary marker:text-brand">
             <li>우유·당·기름 성분을 원재료에서 찾아 알려 드립니다</li>

@@ -3,15 +3,23 @@
 /*
  * 디자인 토큰. 여기에 --color-이름을 더하면 bg-이름, text-이름 클래스로 쓸 수 있다.
  * 색은 화면 여러 곳에서 쓰므로 컴포넌트에 색상 값을 직접 적지 않고 토큰을 쓴다.
- * 작은 글자에는 ink 계열을 쓴다. 등급 색은 대비가 낮아 큰 숫자와 표시에만 쓴다.
+ * 작은 글자에는 ink 계열을 쓴다. 등급 색은 흰 바탕 대비 4.5를 넘지만, 화면을 조용하게 두려고 결과 창의 점수·막대·판정 상자와 등급 표시에만 쓴다.
  */
 @theme {
   --font-sans: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
   /* 가장 작은 글자(text-xs)를 12px에서 13px로 올렸다. 하단 메뉴 이름과 등급 표시가 작은 화면에서 읽기 어려웠다(QA-14). */
   --text-xs: 0.8125rem;
+  /* 12px. 아주 작은 표시(날짜 칩의 "체크인함", 원 그래프 안의 "오늘 한도", 로고 옆 "베타")에만 쓴다. 본문과 버튼에는 쓰지 않는다. */
+  --text-2xs: 0.75rem;
+  /*
+   * 글자 크기 단계: 12(text-2xs) · 13(text-xs) · 14(text-sm) · 16(text-base) · 18(text-lg) · 22(text-title) · 28(text-hero) · 48(text-5xl).
+   * 이 단계 밖의 크기(17px, 19px, 11px 등)는 쓰지 않는다. 20px 미만 글자에는 자간을 좁히지 않고, 22px 이상 제목만 -0.02em까지 좁힌다(2026-12-17).
+   */
+  --text-title: 1.375rem;
+  --text-hero: 1.75rem;
   /*
    * 브랜드: 사용자가 만든 시안(skinpass.html, 2026-12-09)을 따른다. 미색 바탕(canvas) 위의 흰 카드(surface), 검은 주 버튼(brand).
-   * 등급 색(초록·파랑·주황·빨강)은 판정의 뜻을 가지므로 브랜드 색으로 쓰지 않고, 큰 숫자·점·테두리에만 쓴다.
+   * 등급 색(초록·파랑·주황·빨강)은 판정의 뜻을 가지므로 브랜드 색으로 쓰지 않고, 큰 숫자·막대·테두리·판정 글자에만 쓴다.
    * 대비(WCAG): ink-muted는 흰 바탕 5.1, canvas 4.8. brand-tint(4.5 아래) 위에는 흐린 글자를 쓰지 않는다. 흰 글자는 brand 위에서 17.7.
    */
   --color-page: #efefed;
@@ -30,21 +38,29 @@
   --radius-chip: 0.5rem;
   --shadow-card: 0 2px 12px -2px rgb(20 20 19 / 0.04), 0 1px 3px -1px rgb(20 20 19 / 0.02);
   --shadow-sheet: 0 -12px 40px -8px rgb(20 20 19 / 0.14);
-  /* 등급 표시의 테두리(시안의 passBorder 등) */
-  --color-clean-line: #a7f3d0;
-  --color-moderate-line: #bfdbfe;
-  --color-caution-line: #fde68a;
-  --color-high-line: #fecdd3;
-  --color-clean: #059669;
-  --color-clean-tint: #ecfdf5;
-  --color-moderate: #2563eb;
-  --color-moderate-tint: #eff6ff;
-  --color-caution: #d97706;
-  --color-caution-tint: #fffbeb;
-  --color-high: #dc2626;
-  --color-high-tint: #fef2f2;
+  /*
+   * 등급 색. 식품 포장지 뒷면의 알레르기 표시 상자처럼, 판정은 채운 바탕이 아니라 가는 테두리(*-line)와 글자색으로 보인다.
+   * 색을 쓰는 곳은 결과 창의 큰 점수·항목 막대·판정 상자와 목록의 등급 표시뿐이다. 채도를 낮춰 화면이 조용하게 보이도록 했다(2026-12-17).
+   * 대비(WCAG, 흰 바탕 / canvas / 각 tint): clean 5.29 / 4.93 / 4.75, moderate 6.16 / 5.74 / 5.49, caution 5.02 / 4.68 / 4.51, high 5.65 / 5.27 / 5.02.
+   * 그래서 등급 색 글자는 흰 바탕·canvas·tint 어디에 놓아도 4.5를 넘는다.
+   * *-line은 등급 색을 흰색과 35%로 섞은 값(테두리 전용, 글자에 쓰지 않는다).
+   * *-tint는 등급 색을 #fafaf8과 5%로 섞은 거의 무채색 바탕. tint 위의 ink-muted도 4.5를 넘는다(4.55~4.60).
+   */
+  --color-clean-line: #b1d0c4;
+  --color-moderate-line: #b6c7e4;
+  --color-caution-line: #e5c3a9;
+  --color-high-line: #e7bab7;
+  --color-clean: #1f7a55;
+  --color-clean-tint: #eff4f0;
+  --color-moderate: #2f5fb3;
+  --color-moderate-tint: #f0f2f5;
+  --color-caution: #b45309;
+  --color-caution-tint: #f7f2ec;
+  --color-high: #b93a32;
+  --color-high-tint: #f7f0ee;
+  /* 피부 로그 그래프의 두 막대. 맑은 날은 moderate와 같은 값을 써 왔으므로 함께 낮췄다. 트러블 난 날(흰 바탕 5.18)은 원래 차분해 그대로 둔다. */
   --color-flare: #c2410c;
-  --color-clear-day: #2563eb;
+  --color-clear-day: #2f5fb3;
 }
 
 @layer base {
@@ -102,6 +118,15 @@
   .card { border-radius: var(--radius-card); border: 1px solid var(--color-hairline); background: var(--color-surface); box-shadow: var(--shadow-card); }
   .btn-primary:active, .btn-secondary:active { transform: scale(0.98); }
   .btn-primary:disabled, .btn-secondary:disabled { opacity: 0.5; transform: none; }
+}
+
+/*
+ * 가로로 미는 칩 줄(피부 로그의 날짜 고르기 등)의 스크롤바를 숨긴다. 스크롤은 그대로 된다.
+ * 데스크톱 브라우저에서 칩 아래에 회색 스크롤바가 보여 칸이 지저분해 보였다.
+ */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
 }
 
 @keyframes sheet-up { from { transform: translateY(100%); } }

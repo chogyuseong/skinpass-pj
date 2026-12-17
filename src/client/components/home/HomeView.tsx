@@ -60,8 +60,8 @@ function LoadCard() {
           </svg>
           <span className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden="true">
             {/* 숫자 대신 한도에 대한 위치를 보인다(lib/loadStatus.ts). 숫자는 피부 로그에 있다. */}
-            <span className="text-[1.0625rem] font-bold leading-none tracking-[-0.025em]">{status.short}</span>
-            <span className="mt-1 text-[0.6875rem] font-medium text-ink-muted">오늘 한도</span>
+            <span className="text-lg font-bold leading-none">{status.short}</span>
+            <span className="mt-1 text-2xs font-medium text-ink-muted">오늘 한도</span>
           </span>
         </div>
         <div className="min-w-[min(11rem,100%)] flex-1 space-y-2">
@@ -99,19 +99,17 @@ export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => v
       <CheckinReminder />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[0.8125rem] font-medium text-ink-muted">{date}</p>
-          <h2 className="mt-0.5 text-[1.375rem] font-bold tracking-[-0.025em]">오늘 피부는 어떤가요?</h2>
+          <p className="text-xs font-medium text-ink-muted">{date}</p>
+          <h2 className="mt-1 text-title font-bold tracking-[-0.02em]">오늘 피부는 어떤가요?</h2>
         </div>
         <span className={`shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold ${status.chip}`}>{status.label}</span>
       </div>
       <LoadCard />
       <section aria-labelledby="scan-title" className="rounded-[var(--radius-card)] bg-brand p-5 text-white shadow-[var(--shadow-card)]">
         <div className="flex items-center justify-between gap-4">
-          <div className="min-w-0 space-y-1.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2 py-0.5 text-[0.6875rem] font-medium text-white/85">
-              <span className="size-1.5 rounded-full bg-white/70" aria-hidden="true" />바코드 인식
-            </span>
-            <h2 id="scan-title" className="text-lg font-bold leading-snug tracking-[-0.025em]">먹기 전에<br />바코드를 비춰 보세요</h2>
+          {/* 제목 위에 있던 "바코드 인식" 작은 표시는 제목과 같은 말을 되풀이해 뺐다(2026-12-17). 제목 하나만 둔다. */}
+          <div className="min-w-0">
+            <h2 id="scan-title" className="text-lg font-bold leading-snug">먹기 전에<br />바코드를 비춰 보세요</h2>
           </div>
           <span className="grid size-16 shrink-0 place-items-center rounded-xl border border-white/15 bg-white/10" aria-hidden="true">
             <ScanLine size={34} strokeWidth={1.75} />
