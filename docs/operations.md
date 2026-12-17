@@ -118,9 +118,7 @@
 
 받은 파일을 빈 SQLite에 복원해 `products`·`franchise_menus` 행 수와 `PRAGMA integrity_check`를 확인합니다. `sqlite3` 명령이 있으면 그것을, 없으면 Python의 `sqlite3` 모듈(`python3`, `python` 순)을 쓰고, 어느 것으로 확인했는지 "확인 수단:" 줄에 나옵니다. 둘 다 없으면 실패합니다. 이미 받은 파일만 다시 확인하려면 `scripts/verify-backup.sh <SQL 파일>`을 씁니다.
 
-    BACKUP_COPY_DIR="$HOME/Desktop/skinpass-backups" scripts/backup.sh <DB> [환경]
-
-`BACKUP_COPY_DIR`을 주면 확인을 마친 백업을 그 폴더에도 복사합니다. 지금은 바탕화면의 `skinpass-backups`에 모읍니다(2026-12-05). **바탕화면은 iCloud 동기화가 꺼져 있어 같은 컴퓨터 안에 있습니다.** 컴퓨터를 잃어도 남게 하려면 이 폴더를 외장 디스크나 클라우드에도 주 1회 복사합니다. 백업에는 알림 구독 주소가 들어 있으므로 클라우드에 올릴 때는 암호를 걸어 압축합니다.
+확인을 마친 백업은 바탕화면의 `skinpass-backups`(`$HOME/Desktop/skinpass-backups`)에도 복사합니다. 2026-12-17부터 따로 돌릴 때도 기본으로 복사합니다(배포 스크립트와 같음). 다른 폴더에 두려면 `BACKUP_COPY_DIR="경로"`, 복사하지 않으려면 `BACKUP_COPY_DIR=""`를 명령 앞에 붙입니다. **바탕화면은 클라우드로 동기화되지 않아 같은 컴퓨터 안에 있습니다.** 컴퓨터를 잃어도 남게 하려면 이 폴더를 외장 디스크나 클라우드에도 주 1회 복사합니다. 백업에는 알림 구독 주소가 들어 있으므로 클라우드에 올릴 때는 암호를 걸어 압축합니다.
 
 ## 복원
 1. 새 D1을 만들고 백업 파일을 적용합니다. 운영 중인 DB에 바로 덮어쓰지 않습니다.
