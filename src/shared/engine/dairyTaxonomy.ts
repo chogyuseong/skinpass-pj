@@ -65,15 +65,16 @@ export const SUGAR_GROUPS: readonly KeywordGroup[] = [
 ];
 
 // 정제 탄수화물: topThree는 앞 3개 원재료에 있을 때의 점수다.
+// '쌀'은 쌀과자·쌀국수도 함께 찾는다(쌀로 만든 것이 맞다). 쌀식초·쌀겨·현미쌀처럼 흰쌀이 아닌 말은 아래 AXIS_SAFE_TOKENS.carb에서 막는다.
 export const CARB_GROUPS: readonly KeywordGroup[] = [
   {
     id: 'REFINED_CARB', axis: 'carb', tier: 'MEDIUM', base: 14, topThree: 20,
-    terms: ['소맥분', '밀가루', '강력분', '박력분', '중력분', '백미', '찹쌀', '말토덱스트린', '덱스트린', '변성전분', '옥수수전분', '타피오카전분', '포도당'],
+    terms: ['소맥분', '밀가루', '강력분', '박력분', '중력분', '쌀', '백미', '멥쌀', '맵쌀', '찹쌀', '쌀가루', '멥쌀가루', '찹쌀가루', '말토덱스트린', '덱스트린', '변성전분', '옥수수전분', '타피오카전분', '포도당'],
     explanation: '정제한 곡물이나 전분에서 온 탄수화물입니다.',
   },
 ];
 
-// 지방: 두 묶음은 서로 더해진다.
+// 지방: TRANS_FAT은 나머지와 더해진다. PALM_FAT과 FRIED는 같은 튀김 기름을 두 번 세지 않도록 높은 쪽 하나만 쓴다(skinLoadEngine.ts의 scoreFat).
 export const FAT_GROUPS: readonly KeywordGroup[] = [
   {
     id: 'TRANS_FAT', axis: 'fat', tier: 'HIGH', base: 15,
@@ -84,6 +85,12 @@ export const FAT_GROUPS: readonly KeywordGroup[] = [
     id: 'PALM_FAT', axis: 'fat', tier: 'MEDIUM', base: 10,
     terms: ['팜유', '팜올레인유', '식물성크림'],
     explanation: '포화지방이 많은 기름 원료입니다.',
+  },
+  {
+    // '유탕'만 넣지 않는다. "우유탕종"(빵 반죽)에도 들어 있는 글자다.
+    id: 'FRIED', axis: 'fat', tier: 'MEDIUM', base: 10,
+    terms: ['유탕면', '유탕처리', '유탕 처리', '튀김', '튀긴'],
+    explanation: '기름에 튀긴 식품이라는 표시입니다.',
   },
 ];
 
@@ -101,17 +108,25 @@ export const AXIS_SAFE_TOKENS: Record<AxisKey, readonly string[]> = {
   // '천연유청'은 유청으로 따로 잡히므로 천연유를 막아도 놓치지 않는다.
   dairy: ['식물성크림', '식물성크림분말', '천연유', '자연유', '가공유지', '팜유지방산', '유지방산에스테르', '유지방산글리세'],
   sugar: ['무설탕'],
-  carb: ['과당포도당액당', '난소화성말토덱스트린', '난소화성덱스트린', '통밀가루', '호밀가루', '메밀가루'],
-  fat: [],
+  carb: ['과당포도당액당', '난소화성말토덱스트린', '난소화성덱스트린', '통밀가루', '호밀가루', '메밀가루',
+    // 도정하지 않았거나 쌀이 아닌 곡물
+    '현미쌀', '현미쌀가루', '현미멥쌀', '현미멥쌀가루', '현미찹쌀', '현미찹쌀가루', '찹쌀현미', '보리쌀', '보리쌀가루', '쌀보리', '쌀귀리', '좁쌀', '수수쌀', '기장쌀',
+    // 쌀에서 나왔지만 탄수화물 원료가 아닌 것
+    '쌀겨', '쌀눈', '쌀배아', '쌀단백', '쌀기름', '쌀식초'],
+  // 튀기는 데 쓰는 재료나 맛을 뜻할 뿐, 튀긴 식품이라는 표시가 아닌 말
+  fat: ['튀김가루', '튀김믹스', '튀김용', '튀김맛', '튀김향', '비유탕면', '비유탕처리', '비유탕 처리', '유탕처리하지'],
 };
 
 export const ALL_GROUPS: readonly KeywordGroup[] = [...DAIRY_GROUPS, ...SUGAR_GROUPS, ...CARB_GROUPS, ...FAT_GROUPS];
 
+// 벌어진 글자를 붙이지 않는 단어. "우 유 탕면"에서 유탕면을 먼저 붙이면 "우 유탕면"이 되어 우유를 놓친다.
+// '유'로 시작하는 단어를 유제품이 아닌 축에 넣을 때는 여기에도 더한다.
+const NOT_JOINED = /유탕/;
 // 긴 단어부터 처리해야 "탈지분유"가 "분유"보다 먼저 맞는다.
 const byLength = (a: string, b: string) => b.length - a.length;
 const HANGUL_TOKENS = [
   ...new Set([...ALL_GROUPS.flatMap((g) => g.terms), ...SAFE_TOKENS, ...Object.values(AXIS_SAFE_TOKENS).flat()]),
-].filter((t) => /^[가-힣]+$/.test(t)).sort(byLength);
+].filter((t) => /^[가-힣]{2,}$/.test(t) && !NOT_JOINED.test(t)).sort(byLength);
 
 // 점수에 쓰이는 모든 단어(안전한 단어는 빼고)
 const RISKY_TERMS = new Set(ALL_GROUPS.flatMap((g) => g.terms));

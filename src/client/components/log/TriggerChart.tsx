@@ -9,8 +9,9 @@ import { AXIS_KEYS } from '../../../shared/types/domain.ts';
 import { AXIS_LABEL } from '../../lib/format.ts';
 
 // SVG 좌표: LEFT 이름 칸, WIDTH 막대 최대 길이, ROW 한 줄 높이, BAR 막대 두께
-const LEFT = 64;
-const WIDTH = 280;
+// 이름 칸은 가장 긴 축 이름("흰쌀·밀가루", 13px로 약 70)이 막대에 닿지 않는 폭이다.
+const LEFT = 78;
+const WIDTH = 266;
 const ROW = 52;
 const BAR = 12;
 

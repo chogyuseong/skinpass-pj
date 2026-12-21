@@ -136,6 +136,16 @@ describe('탄수화물 축', () => {
     expect(run({ ingredients: ['감자'], nutrition: { fiberGrams: 9 } }).axes.carb).toBe(0));
   it('과당포도당액당은 포도당으로 중복 계산하지 않는다', () =>
     expect(list('과당포도당액당').axes).toMatchObject({ sugar: 14, carb: 0 }));
+  test.each(['쌀', '쌀(국산) 100%', '멥쌀', '쌀가루', '쌀 가루', '멥쌀가루', '찹쌀가루', '백미', '쌀과자', '쌀국수'])('%s은(는) 흰쌀로 본다', (name) =>
+    expect(list(name).axes.carb).toBe(20));
+  it('흰쌀이 앞 3개 밖이면 14점이다', () => expect(list('감자', '소금', '양파', '쌀가루').axes.carb).toBe(14));
+  it('쌀밥과 쌀과자가 0점이 아니다', () => {
+    expect(list('쌀').totalScore).toBe(20);
+    expect(run({ rawIngredientsText: '쌀(국산), 정제수' }).totalScore).toBe(20);
+  });
+  it('현미쌀과 흰쌀이 함께 있으면 흰쌀은 센다', () => expect(list('현미쌀, 쌀').axes.carb).toBe(20));
+  test.each(['현미', '현미쌀', '현미쌀가루', '현미찹쌀', '현미찹쌀가루', '찹쌀현미', '보리쌀', '보리 쌀', '찰보리쌀', '쌀보리', '쌀귀리', '좁쌀', '쌀겨', '쌀겨추출물', '쌀눈', '쌀눈유', '쌀배아', '쌀단백', '쌀식초'])(
+    '%s은(는) 정제 탄수화물이 아니다', (name) => expect(list(name).axes.carb).toBe(0));
   test.each(['통밀가루', '호밀가루', '메밀가루', '난소화성말토덱스트린'])('%s는 정제 탄수화물이 아니다', (name) =>
     expect(list(name).axes.carb).toBe(0));
 });
@@ -146,6 +156,35 @@ describe('지방 축', () => {
   test.each([['쇼트닝', 15], ['부분경화유', 15], ['팜유', 10], ['식물성크림', 10]])('%s -> %i', (name, expected) =>
     expect(list(name).axes.fat).toBe(expected));
   it('20점에서 자른다', () => expect(list('쇼트닝', '팜유').axes.fat).toBe(20));
+  test.each(['유탕면', '유탕처리제품', '유탕 처리', '감자튀김', '튀김', '튀긴마늘', '튀긴 양파'])('튀긴 식품 표시 %s은(는) 10점', (name) =>
+    expect(list('소금', name).axes.fat).toBe(10));
+  test.each(['튀김가루', '튀김믹스', '튀김용 빵가루', '새우튀김맛시즈닝', '비유탕면', '비유탕처리', '우유탕종'])('%s은(는) 튀긴 식품 표시가 아니다', (name) =>
+    expect(list('소금', name).axes.fat).toBe(0));
+  it('같은 튀김 기름을 두 번 세지 않고, 트랜스지방 원료와는 더한다', () => {
+    expect(list('유탕면', '팜유').axes.fat).toBe(10);
+    expect(list('유탕면', '쇼트닝').axes.fat).toBe(20);
+  });
+});
+
+describe('감자칩류 추정', () => {
+  const estimated = (...ingredients: string[]) => list(...ingredients).matches.some((m) => m.term === '감자칩류로 추정');
+  it('감자, 해바라기유, 정제소금은 0점이 아니고 추정이라고 밝힌다', () => {
+    const result = list('감자', '해바라기유', '정제소금');
+    expect([result.axes.fat, result.totalScore]).toEqual([10, 10]);
+    expect(result.matches).toContainEqual(expect.objectContaining({ axis: 'fat', positionIndex: -1, explanation: expect.stringContaining('추정') }));
+  });
+  test.each([
+    '감자(국산) 90%, 카놀라유, 소금', '감자 70%, 정제소금, 채종유', '생감자, 옥수수유(외국산), 소금', '생 감자[미국산], 대두유', '국산 감자, 미강유', '감자, 식용유', '감자, 대두유(외국산), 정제소금', '감자, 콩기름', '감자, 혼합식용유(해바라기유, 카놀라유), 소금',
+    '감자, 식물성유지(해바라기유), 소금', '원재료명: 감자, 고올레산해바라기유, 소금',
+  ])('%s', (rawIngredientsText) => expect(run({ rawIngredientsText }).axes.fat).toBe(10));
+  test.each([
+    '감자전분, 해바라기유', '감자분말, 해바라기유', '감자플레이크, 대두유', '돼지감자, 해바라기유', '고구마, 해바라기유', '감자, 소금', '감자, 소금, 양파, 해바라기유', '해바라기유, 감자', '감자, 대두, 시즈닝(대두유)', '감자, 대두유청분말',
+  ])('%s은(는) 추정하지 않는다', (rawIngredientsText) => expect(run({ rawIngredientsText }).axes.fat).toBe(0));
+  it('팜유나 튀김 표시로 이미 점수가 붙었으면 더하지 않는다', () => {
+    for (const items of [['감자', '팜유', '해바라기유'], ['감자', '해바라기유', '소금', '팜올레인유'], ['감자', '해바라기유', '유탕처리']]) {
+      expect([list(...items).axes.fat, estimated(...items)]).toEqual([10, false]);
+    }
+  });
 });
 
 describe('시너지와 등급', () => {

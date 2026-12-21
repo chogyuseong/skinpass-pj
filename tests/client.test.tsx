@@ -447,7 +447,7 @@ describe('검수 기반 판정 화면', () => {
     const dialog = await scanSoy();
     expect(dialog.textContent).toContain('우유 표시 없음');
     expect(dialog.textContent).toContain('포장지를 확인');
-    expect(dialog.textContent).toContain('피부 부하0');
+    expect(dialog.textContent).toContain('피부 부하(우유 여부와 별개) 부담 낮음');
     expect(dialog.textContent).not.toContain('안전');
   });
   it('서버 확인이 끝나기 전과 실패한 뒤에는 확인되지 않음이다', async () => {
@@ -518,7 +518,7 @@ describe('화면', () => {
   it('예시 상품을 확인하고 기록한다', () => {
     mount();
     openSample(/바나나맛 가공유/);
-    expect(screen.getByRole('dialog').textContent).toContain('시너지 경고');
+    expect(screen.getByRole('dialog').textContent).toContain('유제품과 당이 함께 많습니다');
     click(/오늘 식단에 기록/);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(store().logs[0]).toMatchObject({ name: '바나나맛 가공유', totalScore: 72 });
@@ -609,13 +609,31 @@ describe('화면', () => {
   it('체크인 전에는 진행 상태를, 미리보기에서는 예시 표시를 보여준다', () => {
     store().setTab('log');
     mount();
-    expect(screen.getByText('체크인 3번을 더 하면 분석을 시작합니다.')).toBeTruthy();
+    expect(screen.getByText('체크인 14번을 더 하면 분석을 시작합니다.')).toBeTruthy();
+    expect(screen.getByText('14번 중 0번')).toBeTruthy();
+    const progress = screen.getByRole('progressbar', { name: '분석 준비' });
+    expect(['aria-valuemin', 'aria-valuemax', 'aria-valuenow'].map((a) => progress.getAttribute(a))).toEqual(['0', '14', '0']);
     click('14일 예시 기록으로 리포트 미리보기');
     expect(screen.getByText('예시 데이터로 만든 화면입니다')).toBeTruthy();
+    expect(screen.getByText(/유제품을 많이 먹은 날의 1~3일 뒤에 트러블이 더 잦았습니다/)).toBeTruthy();
+    expect(screen.getByText(/수면, 스트레스, 생리 주기, 화장품처럼 기록하지 않은 이유일 수도 있습니다/)).toBeTruthy();
     expect(store().logs).toEqual([]);
     expect(store().checkins).toEqual([]);
     click('예시 지우기');
     expect(screen.queryByText('예시 데이터로 만든 화면입니다')).toBeNull();
+  });
+  it('뚜렷한 차이가 없으면 기록을 이어가면 된다고 알린다', () => {
+    const day = (i: number, hour: number) => new Date(2026, 10, 1 + i, hour).toISOString();
+    const axes = { dairy: 10, sugar: 10, carb: 10, fat: 10 };
+    useSkinPassStore.setState({
+      tab: 'log',
+      logs: Array.from({ length: 16 }, (_, i) => ({ id: `l${i}`, name: '음식', consumedAt: day(i, 12), axes, totalScore: 40 })),
+      checkins: Array.from({ length: 16 }, (_, i) => ({ id: `c${i}`, checkedAt: day(i, 8), status: i % 2 ? 'CLEAR' as const : 'INFLAMED_ACNE' as const })),
+    });
+    mount();
+    expect(screen.getByText('아직 뚜렷한 트리거가 보이지 않습니다')).toBeTruthy();
+    expect(screen.getByText(/식단 기록과 체크인을 이어가면/)).toBeTruthy();
+    expect(screen.getByText(/원인을 확정하는 결과가 아닙니다/)).toBeTruthy();
   });
   it('검색 결과에서도 우유 미확인 메뉴를 클린으로 표시하지 않는다', async () => {
     store().updateProfile({ strictDairyFree: true });

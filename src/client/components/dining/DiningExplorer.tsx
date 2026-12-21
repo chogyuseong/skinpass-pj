@@ -34,7 +34,7 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
         <span className="min-w-0">
           <span className="block">{menu.menuName}</span>
           {/* 함정 메뉴가 많아 줄마다 주황 경고 아이콘이 붙으면 경고가 경고로 읽히지 않는다. 상호명 뒤에 같은 흐린 글자로만 적는다(2026-12-17).
-              삼각형 경고 아이콘은 결과 창의 시너지 경고처럼 드문 진짜 경고에만 쓴다. */}
+              삼각형 경고 아이콘은 결과 창의 "유제품과 당이 함께 많습니다"처럼 드문 진짜 경고에만 쓴다. */}
           <span className="block text-sm text-ink-muted">
             {menu.brandName}
             {isDairyTrap(menu) && <> · 숨은 함정</>}

@@ -110,6 +110,7 @@ export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => v
           {/* 제목 위에 있던 "바코드 인식" 작은 표시는 제목과 같은 말을 되풀이해 뺐다(2026-12-17). 제목 하나만 둔다. */}
           <div className="min-w-0">
             <h2 id="scan-title" className="text-lg font-bold leading-snug">먹기 전에<br />바코드를 비춰 보세요</h2>
+            <p className="mt-1.5 text-sm text-white/80">베타라 등록된 상품이 아직 적습니다</p>
           </div>
           <span className="grid size-16 shrink-0 place-items-center rounded-xl border border-white/15 bg-white/10" aria-hidden="true">
             <ScanLine size={34} strokeWidth={1.75} />

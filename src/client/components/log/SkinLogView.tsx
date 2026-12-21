@@ -7,7 +7,7 @@
 
 import { ChevronDown, Trash2, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { MIN_CHECKINS, analyzeCorrelation } from '../../../shared/engine/correlationEngine.ts';
+import { MIN_CHECKINS, MIN_GROUP_SIZE, analyzeCorrelation } from '../../../shared/engine/correlationEngine.ts';
 import type { ConsumptionLog, SkinStatus } from '../../../shared/types/domain.ts';
 import { STATUS_LABEL, dayKey, dayLabel, timeLabel } from '../../lib/format.ts';
 import { buildPreview } from '../../lib/previewData.ts';
@@ -40,17 +40,20 @@ function Report() {
       {!report.ready ? (
         <div className="mt-3">
           <p className="text-ink-secondary">체크인 {report.remainingCheckins}번을 더 하면 분석을 시작합니다.</p>
-          <div className="mt-3 grid grid-cols-3 gap-0.5" role="progressbar" aria-label="분석 준비" aria-valuemin={0} aria-valuemax={MIN_CHECKINS} aria-valuenow={done}>
-            {Array.from({ length: MIN_CHECKINS }, (_, i) => <span key={i} className={`h-1.5 rounded-full ${i < done ? 'bg-brand' : 'bg-brand-tint'}`} />)}
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-tint" role="progressbar" aria-label="분석 준비" aria-valuemin={0} aria-valuemax={MIN_CHECKINS} aria-valuenow={done}>
+            <div className="h-full rounded-full bg-brand" style={{ width: `${(done / MIN_CHECKINS) * 100}%` }} />
           </div>
+          <p className="mt-1 text-sm text-ink-muted">{MIN_CHECKINS}번 중 {done}번</p>
         </div>
       ) : report.insights.length === 0 ? (
         <p className="mt-3 text-ink-secondary">트러블이 난 날과 맑은 날의 식단 기록이 모두 있어야 비교할 수 있습니다. 식단을 기록하며 체크인을 이어가 주세요.</p>
       ) : (
         <div className="mt-3">
           <p className="text-lg font-semibold">{report.topTrigger ? report.topTrigger.message : '아직 뚜렷한 트리거가 보이지 않습니다'}</p>
-          <p className="mb-4 mt-1 text-sm text-ink-muted">트러블 {report.flareCount}번, 맑음 {report.clearCount}번을 비교했습니다. 원인을 확정하는 결과는 아닙니다.</p>
+          {!report.topTrigger && <p className="mt-1 text-sm text-ink-secondary">식단 기록과 체크인을 이어가면 그때마다 다시 비교합니다. 트러블이 난 날과 맑은 날이 각각 {MIN_GROUP_SIZE}번은 있어야 합니다.</p>}
+          <p className="mb-4 mt-1 text-sm text-ink-muted">트러블 {report.flareCount}번, 맑음 {report.clearCount}번을 비교했습니다.</p>
           <TriggerChart insights={report.insights} />
+          <p className="mt-3 text-sm text-ink-secondary">수면, 스트레스, 생리 주기, 화장품처럼 기록하지 않은 이유일 수도 있습니다. 원인을 확정하는 결과가 아닙니다.</p>
         </div>
       )}
       {!preview && (

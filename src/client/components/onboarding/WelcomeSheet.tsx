@@ -37,13 +37,15 @@ export function WelcomeSheet({ intro, onTry, onSkipIntro }: { intro: boolean; on
         <div className="space-y-5 p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
           <div className="pt-2">
             <h2><Logo large /></h2>
-            <p className="mt-3 text-lg leading-relaxed">먹기 전에 바코드를 찍으면, 피부에 부담이 될 수 있는 성분을 점수로 보여 드립니다.</p>
+            <p className="mt-3 text-lg leading-relaxed">먹기 전에 바코드를 찍으면, 피부에 부담이 될 수 있는 정도를 낮음·보통·높음으로 보여 드립니다.</p>
           </div>
           <ul className="list-disc space-y-2 pl-5 text-sm text-ink-secondary marker:text-brand">
             <li>우유·당·기름 성분을 원재료에서 찾아 알려 드립니다</li>
             <li>카페·외식 메뉴도 찾아볼 수 있습니다</li>
             <li>기록은 이 기기에만 저장됩니다</li>
           </ul>
+          {/* 처음 찍은 상품이 없을 때 앱이 고장 났다고 여기지 않도록 먼저 알린다. */}
+          <p className="rounded-[var(--radius-control)] border border-hairline bg-canvas px-3 py-2.5 text-sm"><b className="font-semibold">베타라 등록된 상품이 아직 적습니다.</b> 없는 상품은 등록을 요청하거나 직접 기록할 수 있습니다.</p>
           <button type="button" onClick={onTry} className="btn-primary h-12 w-full">예시 상품으로 체험하기</button>
           <button type="button" onClick={onSkipIntro} className="mx-auto block min-h-11 px-4 text-sm font-semibold text-ink-secondary underline underline-offset-4">바로 시작하기</button>
         </div>

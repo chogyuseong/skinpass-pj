@@ -292,7 +292,7 @@ function scan(ingredients: string[], groups: readonly KeywordGroup[]): Found[] {
   return [...found.values()];
 }
 
-// 영양성분표나 알레르기 표시에서 나온 항목. 원재료 위치가 없으므로 -1이다.
+// 영양성분표나 알레르기 표시에서 나왔거나 여러 원재료로 추정한 항목. 원재료 위치가 없으므로 -1이다.
 const nutritionMatch = (axis: AxisKey, term: string, tier: TriggerMatch['tier'], explanation: string): TriggerMatch => ({
   term, axis, tier, positionIndex: -1, explanation,
 });
@@ -356,7 +356,21 @@ function scoreCarb(ingredients: string[], fiberGrams: number | null) {
   return { score: cap('carb', groupScore(found, 'REFINED_CARB') - offset), matches: found.map((f) => f.match) };
 }
 
-// 지방 축. 트랜스지방 표시, 가공유지, 팜유를 더하고 20점에서 자른다.
+// ── 감자칩류 추정 ──
+// 감자칩의 라벨에는 보통 "튀김"이라는 말이 없다. 첫 원재료가 감자이고 앞 3개 안에 식물성 기름이 있으면 튀긴 것으로 추정한다.
+// 원재료의 이름만 본다. 괄호 안(산지, 하위 원재료)과 함량 숫자는 떼어낸다.
+// 이 단계의 글은 이미 가려져 있어 "대두유"가 "대[SAFE_TOKEN]"(안의 두유를 가림)이 된다. 기름을 알아보도록 되돌린다.
+const headName = (item: string) => item.replaceAll('대[SAFE_TOKEN]', '대두유').replace(/^\s*원재료명?\s*:/, '').split(/[([{:\d]/, 1)[0]!.trim();
+// 감자전분·감자분말·감자플레이크는 통감자가 아니므로 이름이 감자로 끝나야 한다.
+const POTATO = /^(?:(?:국산|국내산|미국산|호주산|수입산) ?)?(?:생 ?)?감자$/;
+// "대두유청분말"처럼 다른 단어의 일부인 것을 기름으로 보지 않도록 이름의 끝에서만 찾는다.
+const FRYING_OIL = /(?:해바라기씨?|카놀라|채종|옥수수|대두|미강|현미|쌀눈|포도씨|면실|식용)유$|(?:콩|식물성) ?기름$|식물성 ?(?:유지|오일)$/;
+const CHIP_POINTS = 10;
+const looksLikePotatoChips = (ingredients: string[]) =>
+  POTATO.test(headName(ingredients[0] ?? '')) && ingredients.slice(1, 3).some((item) => FRYING_OIL.test(headName(item)));
+
+// 지방 축. 트랜스지방 표시, 가공유지, 튀김 기름을 더하고 20점에서 자른다.
+// 팜유·튀김 표시·감자칩 추정은 같은 기름을 가리키므로 더하지 않고 하나만 센다.
 function scoreFat(ingredients: string[], transFatGrams: number | null) {
   const found = scan(ingredients, FAT_GROUPS);
   const matches = found.map((f) => f.match);
@@ -364,7 +378,12 @@ function scoreFat(ingredients: string[], transFatGrams: number | null) {
   if (fromNutrition > 0) {
     matches.push(nutritionMatch('fat', `트랜스지방 ${transFatGrams}g`, 'HIGH', '영양성분표에 트랜스지방이 표시되어 있습니다.'));
   }
-  return { score: cap('fat', fromNutrition + groupScore(found, 'TRANS_FAT') + groupScore(found, 'PALM_FAT')), matches };
+  let fryingOil = Math.max(groupScore(found, 'PALM_FAT'), groupScore(found, 'FRIED'));
+  if (fryingOil === 0 && looksLikePotatoChips(ingredients)) {
+    fryingOil = CHIP_POINTS;
+    matches.push(nutritionMatch('fat', '감자칩류로 추정', 'MEDIUM', '첫 원재료가 감자이고 앞쪽에 식물성 기름이 있어, 기름에 튀긴 감자칩류로 추정했습니다.'));
+  }
+  return { score: cap('fat', fromNutrition + groupScore(found, 'TRANS_FAT') + fryingOil), matches };
 }
 
 // 축별 안내. 먹지 말라는 말 대신 할 수 있는 행동을 적는다(tests/copy.test.ts가 표현을 검사한다).

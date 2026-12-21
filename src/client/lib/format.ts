@@ -3,7 +3,7 @@
  * Tailwind가 클래스를 찾을 수 있도록 색 클래스는 'text-clean'처럼 완성된 글자로 적는다(조립하지 않는다).
  */
 
-import type { AxisKey, SkinStatus, VerdictGrade } from '../../shared/types/domain.ts';
+import type { SkinStatus, VerdictGrade } from '../../shared/types/domain.ts';
 
 // 화면에는 세 단계(부담 낮음·보통·부담 높음)로만 보인다. 배점에 출처가 없어(docs/scoring-rationale.md) 주의와 부담 높음을 나눠 보이지 않는다.
 // 엔진의 네 등급(CLEAN·MODERATE·CAUTION·HIGH_LOAD)은 그대로 두고 이름과 색만 합친다.
@@ -20,7 +20,16 @@ export const GRADE: Record<VerdictGrade, { label: string; summary: string; text:
 // 등급을 정할 수 없을 때(확인되지 않음·정보 부족)의 표시. 등급 색 대신 회색 테두리와 보조 글자색을 쓴다.
 export const NEUTRAL_MARK = { text: 'text-ink-secondary', line: 'border-hairline' } as const;
 
-export const AXIS_LABEL: Record<AxisKey, string> = { dairy: '유제품', sugar: '정제당', carb: '정제탄수', fat: '산화지방' };
+// 축 이름은 분석 문구와 같은 말을 쓰도록 shared/types/domain.ts에서 정한다.
+export { AXIS_LABEL } from '../../shared/types/domain.ts';
+
+/** 한 항목이 상한의 얼마나 되는지를 말과 막대 색으로. 숫자는 결과 창의 "점수 자세히 보기"에만 보인다. */
+export function axisLevel(ratio: number): { label: string; bar: string } {
+  if (ratio <= 0) return { label: '없음', bar: '' };
+  if (ratio < 0.4) return { label: '적음', bar: 'bg-moderate' };
+  if (ratio < 0.7) return { label: '보통', bar: 'bg-caution' };
+  return { label: '많음', bar: 'bg-high' };
+}
 
 export const STATUS_LABEL: Record<SkinStatus, string> = { CLEAR: '맑음', OILY_CONGESTED: '유분·좁쌀', INFLAMED_ACNE: '화농성', REDNESS: '홍조' };
 

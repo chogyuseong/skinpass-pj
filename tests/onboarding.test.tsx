@@ -66,6 +66,7 @@ describe('시작 안내 화면', () => {
   it('처음 열면 소개를 보여 준다', () => {
     mount();
     expect(within(welcome()).getByRole('heading', { name: '스킨패스' })).toBeTruthy();
+    expect(within(welcome()).getByText(/등록된 상품이 아직 적습니다/)).toBeTruthy();
     expect(within(welcome()).queryByText('우유(유제품)를 피해야 하나요?')).toBeNull();
   });
 

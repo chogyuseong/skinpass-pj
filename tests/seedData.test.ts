@@ -35,6 +35,15 @@ test.each(PRODUCTS.filter((p) => p.cleanAlternativeIds.length > 0).map((p) => [p
       expect(alternative && analyze(alternative).grade).toBe('CLEAN');
     }
   });
+it('내장 상품의 점수는 의도하지 않게 바뀌지 않는다', () => {
+  // 쌀·튀김·감자칩 항목을 더하기 전(2026-12-21)의 점수. 배점을 일부러 바꿀 때만 고친다.
+  expect(Object.fromEntries(PRODUCTS.map((p) => [p.id, analyze(p).totalScore]))).toEqual({
+    'p-shin-black': 55, 'p-sarigomtang': 45, 'p-maxim-mocha': 53, 'p-type-coolpis-peach': 79, 'p-type-ottogi-curry': 52, 'p-type-vienna': 42,
+    'p-consomme-popcorn': 69, 'p-type-banana-milk': 72, 'p-choco-emong': 72, 'p-honey-butter': 69, 'p-type-cream-bread': 100, 'p-type-strawberry-milk': 79,
+    'p-buldak-carbo': 62, 'p-type-hirice': 50, 'p-cup-noodle': 45, 'p-americano': 0, 'p-type-almond-breeze': 0, 'p-maeil-soy': 0,
+    'p-baked-egg': 0, 'p-chicken-sausage': 0, 'p-tofu-noodle': 0, 'p-trevi': 0, 'p-almond': 0, 'p-dark-choco': 0,
+  });
+});
 it('우유 표시가 있는 컵누들은 차단되고 대체품으로 추천되지 않는다', () => {
   expect(analyze(PRODUCTS.find((p) => p.id === 'p-cup-noodle')!).grade).toBe('DAIRY_BLOCKED');
   expect(PRODUCTS.some((p) => p.cleanAlternativeIds.includes('p-cup-noodle'))).toBe(false);

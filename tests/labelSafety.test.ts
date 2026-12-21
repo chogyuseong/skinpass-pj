@@ -164,6 +164,31 @@ describe('네 번째 리뷰에서 찾은 미탐', () => {
     expect(() => run({ ingredients: [], rawIngredientsText })).toThrow());
 });
 
+// 쌀·튀김·감자칩을 점수에 넣으면서 더한 말이 유제품 탐지를 가리지 않는지 확인한다(2026-12-21).
+describe('쌀·튀김·감자칩과 함께 있는 유제품', () => {
+  const neighbors = ['쌀', '멥쌀', '쌀가루', '찹쌀가루', '현미쌀', '보리쌀', '쌀겨', '쌀눈', '쌀식초', '유탕면', '유탕처리', '비유탕면', '튀김', '튀긴', '튀김가루', '튀김용', '감자, 해바라기유', '감자, 대두유'];
+  const terms = ['우유', '유청', '유당', '분유', '탈지분유', '유청분말', '카제인나트륨', '버터', '치즈', '크림', '밀크'];
+  it('어떤 순서와 구분으로 붙어도 점수와 차단을 놓치지 않는다', () => {
+    const missed: string[] = [];
+    for (const near of neighbors) for (const t of terms) for (const gap of [', ', ' ', '', '\n']) for (const text of [near + gap + t, t + gap + near]) {
+      for (const input of [{ rawIngredientsText: text, ingredients: [] }, { ingredients: text.split(', ') }, { allergyStatement: `${text} 함유` }]) {
+        const result = run(input);
+        if (result.grade !== 'DAIRY_BLOCKED' || result.axes.dairy === 0) missed.push(JSON.stringify(input));
+      }
+    }
+    expect(missed).toEqual([]);
+  }, 30_000);
+  test.each([['쌀, 탈지분유', 29], ['감자, 해바라기유, 유청분말', 29], ['우유탕종', 29], ['우 유 탕면', 29], ['분 유\n탕면', 29], ['튀김 유 당', 29]])('%j의 유제품 점수는 %i', (rawIngredientsText, dairy) =>
+    expect(run({ rawIngredientsText, ingredients: [] })).toMatchObject({ grade: 'DAIRY_BLOCKED', axes: { dairy } }));
+  test.each(['쌀, 정제수', '감자, 해바라기유, 정제소금', '유탕면', '비유탕면', '튀김가루', '현미쌀, 유자'])('%s에는 유제품이 없다', (rawIngredientsText) =>
+    expect(run({ rawIngredientsText, ingredients: [] })).toMatchObject({ grade: 'CLEAN', axes: { dairy: 0 } }));
+  test.each(['쌀 ', '현미쌀', '유 탕 ', '튀 김 ', '감자, 해바라기유, ', '감자(', '생 감자 '])('반복 입력 %j도 1초 안에 끝난다', (unit) => {
+    const started = performance.now();
+    run({ rawIngredientsText: unit.repeat(Math.floor(6000 / unit.length)), ingredients: Array<string>(200).fill(unit.repeat(Math.floor(1000 / unit.length))) });
+    expect(performance.now() - started).toBeLessThan(1000);
+  }, 30_000);
+});
+
 describe('차단 모드 안전망', () => {
   const off = { ...DEFAULT_PROFILE, strictDairyFree: false };
   const payload = { isFoodLabel: true, productName: '', rawIngredientsText: '', ingredients: ['감자', '강원 유자'], allergyStatement: '', crossContaminationText: '', nutrition: { sugarGrams: null, transFatGrams: null, carbsGrams: null, fiberGrams: null } };

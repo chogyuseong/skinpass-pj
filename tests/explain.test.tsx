@@ -3,9 +3,10 @@
 // 판정 조건은 바꾸지 않고 이유 문구만 나눈다. 판정 자체는 tests/dairyVerdict.test.ts가 지킨다.
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
 import { ResultDrawer } from '../src/client/components/result/ResultDrawer.tsx';
+import { axisLevel } from '../src/client/lib/format.ts';
 import { useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
 import { PRODUCTS } from '../src/shared/data/seedData.ts';
 import { dairyVerdict } from '../src/shared/engine/dairyVerdict.ts';
@@ -52,6 +53,28 @@ describe('결과 화면의 점수 안내', () => {
   it('피부 부하가 무엇이고 낮을수록 좋다고 알린다', () => {
     const d = drawer(base);
     expect(within(d).getByText(/낮을수록 피부 부담이 적습니다/)).toBeTruthy();
+  });
+  it('겉에는 등급과 말만 보이고, 숫자는 접힌 자세히 보기 안에 어림값 설명과 함께 둔다', () => {
+    const d = drawer(PRODUCTS.find((p) => p.id === 'p-type-banana-milk')!);
+    const details = within(d).getByText('점수 자세히 보기').closest('details')!;
+    expect(details.open).toBe(false);
+    for (const text of ['유제품29 / 35', '당류28 / 35', '흰쌀·밀가루0 / 20', '기름·지방0 / 20', '유제품과 당이 함께 많음+15', '총점72 / 100', '연구로 정해진 값이 아니라']) expect(details.textContent).toContain(text);
+    details.remove();
+    expect(within(d).getAllByText('부담 높음')).toHaveLength(1);
+    expect(d.textContent).toContain('이 앱이 정한 어림 기준');
+    // 맨 아래의 "오늘 합계 72 / 100pt"와 기록 버튼은 하루 한도가 pt라서 숫자로 남긴다.
+    expect(d.textContent!.replace(/기록하면 오늘 합계.*$/, '')).not.toMatch(/72|\/ ?35|\+15|시너지/);
+    expect(within(d).getByRole('list', { name: '항목별 부하' }).textContent).toMatch(/유제품많음.*당류많음.*흰쌀·밀가루없음.*기름·지방없음/);
+  });
+  test.each([[0, '없음'], [0.01, '적음'], [0.39, '적음'], [0.4, '보통'], [0.69, '보통'], [0.7, '많음'], [1, '많음']])('상한의 %f이면 %s', (ratio, label) => expect(axisLevel(ratio).label).toBe(label));
+  it('차단 모드에서는 우유 판정만 크게 보이고 피부 부하는 색 없이 작게 보인다', () => {
+    const d = drawer(make({ milkOnLabel: null, verifiedOn: null }), { profile: strict });
+    const big = [...d.querySelectorAll('.text-hero')];
+    expect(big.map((e) => e.textContent)).toEqual(['확인되지 않음']);
+    expect(d.querySelector('.text-clean, .border-clean-line')).toBeNull();
+    expect(within(d).getByText(/피부 부하\(우유 여부와 별개\) 부담 낮음/).className).toContain('text-ink-secondary');
+    // 유제품 0점을 "없음"이라고 하면 우유가 없다는 말로 읽힌다.
+    expect(within(d).getByRole('list', { name: '항목별 부하' }).textContent).toMatch(/^유제품찾지 못함/);
   });
   it('기록하면 오늘 합계가 얼마가 되는지 하루 한도와 함께 보여 준다', () => {
     const score = analyzeProduct(base, DEFAULT_PROFILE).totalScore;

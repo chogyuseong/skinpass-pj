@@ -17,6 +17,8 @@ export type FranchiseCategory = 'cafe' | 'chicken' | 'bunsik' | 'bakery';
 export type AxisKey = 'dairy' | 'sugar' | 'carb' | 'fat';
 export type AxisScores = Record<AxisKey, number>;
 export const AXIS_KEYS: readonly AxisKey[] = ['dairy', 'sugar', 'carb', 'fat'];
+/** 화면과 분석 문구에 쓰는 축 이름. 여기 한 곳에서만 정한다(전에는 화면과 분석이 다른 말을 썼다). 길이를 바꾸면 TriggerChart의 이름 칸도 확인한다. */
+export const AXIS_LABEL: Record<AxisKey, string> = { dairy: '유제품', sugar: '당류', carb: '흰쌀·밀가루', fat: '기름·지방' };
 
 export interface NutritionInfo {
   servingSizeLabel?: string | undefined;
