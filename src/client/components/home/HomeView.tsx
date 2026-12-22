@@ -16,6 +16,8 @@ import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import { AXIS_KEYS, type Product } from '../../../shared/types/domain.ts';
 import { AXIS_LABEL, dayKey } from '../../lib/format.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { keyDate, useToday } from '../../lib/useToday.ts';
+import { useRecentProducts } from '../../lib/useRecentProducts.ts';
 import { CheckinReminder } from '../log/CheckinReminder.tsx';
 import { InstallHint } from '../onboarding/InstallHint.tsx';
 import { SAMPLE_IDS } from '../scanner/ScannerView.tsx';
@@ -44,9 +46,11 @@ function LoadCard() {
   const logs = useSkinPassStore((s) => s.logs);
   const budget = useSkinPassStore((s) => s.profile.dailyLoadBudget);
   const setTab = useSkinPassStore((s) => s.setTab);
-  const load = todayLoad(logs);
+  // 켜 둔 채 날짜가 바뀌면 새 오늘로 센다(QA-01, lib/useToday.ts).
+  const todayKey = useToday();
+  const load = todayLoad(logs, keyDate(todayKey));
   const status = loadStatus(load, budget);
-  const today = logs.filter((l) => dayKey(l.consumedAt) === dayKey(new Date()));
+  const today = logs.filter((l) => dayKey(l.consumedAt) === todayKey);
   const axes = AXIS_KEYS.map((axis) => [axis, today.reduce((sum, l) => sum + l.axes[axis], 0)] as const);
   return (
     <section aria-labelledby="load-title" className="card p-5">
@@ -87,13 +91,16 @@ function LoadCard() {
 
 export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => void; onSearch: () => void }) {
   const profile = useSkinPassStore((s) => s.profile);
-  const recent = useSkinPassStore((s) => s.recentProductIds);
   const logs = useSkinPassStore((s) => s.logs);
   const setTab = useSkinPassStore((s) => s.setTab);
-  const status = loadStatus(todayLoad(logs), profile.dailyLoadBudget);
-  const recentProducts = recent.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []);
-  const list = recentProducts.length > 0 ? recentProducts : SAMPLE_IDS.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []);
-  const date = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(new Date());
+  // 켜 둔 채 날짜가 바뀌면 날짜와 오늘 상태를 새 오늘로 다시 그린다(QA-01).
+  const today = keyDate(useToday());
+  const status = loadStatus(todayLoad(logs, today), profile.dailyLoadBudget);
+  // 서버에만 있는 상품도 최근 목록에 넣는다(QA-02, lib/useRecentProducts.ts).
+  // 최근 상품이 있으면 불러오는 중이거나 못 불러왔어도 예시 상품으로 바꾸지 않는다. 제목이 "예시"로 바뀌면 기록이 사라진 것처럼 읽힌다.
+  const recent = useRecentProducts();
+  const list = recent.hasRecent ? recent.products : SAMPLE_IDS.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []);
+  const date = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(today);
   return (
     <div className="space-y-5 px-5 pb-6 pt-5">
       <CheckinReminder />
@@ -126,10 +133,17 @@ export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => v
       <HomeInstallHint />
       <section aria-labelledby="list-title" className="space-y-2.5">
         <div className="flex items-center justify-between">
-          <h2 id="list-title" className="text-sm font-bold">{recentProducts.length > 0 ? '최근 확인한 상품' : '예시 상품으로 체험하기'}</h2>
+          <h2 id="list-title" className="text-sm font-bold">{recent.hasRecent ? '최근 확인한 상품' : '예시 상품으로 체험하기'}</h2>
           <span className="text-xs text-ink-muted">{list.length}개</span>
         </div>
         <ListVerdictNote className="rounded-[var(--radius-control)] border border-hairline" />
+        {recent.loading > 0 && list.length === 0 && <p role="status" className="px-1 text-sm text-ink-secondary">최근 확인한 상품을 불러오는 중입니다.</p>}
+        {recent.failed > 0 && (
+          <div role="status" className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-hairline bg-surface pl-3 text-sm text-ink-secondary">
+            <span className="py-3">서버에서 상품 {recent.failed}개를 불러오지 못했습니다.</span>
+            <button type="button" onClick={recent.retry} className="min-h-11 shrink-0 px-3 font-semibold underline underline-offset-4">다시 시도</button>
+          </div>
+        )}
         <ul className="space-y-2">
           {list.map((p) => (
             <li key={p.id}>

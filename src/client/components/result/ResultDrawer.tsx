@@ -17,6 +17,7 @@ import { AXIS_KEYS, type AxisKey, type ExtractedFoodPayload, type Product, type 
 import { AXIS_LABEL, GRADE, axisLevel } from '../../lib/format.ts';
 import { ApiError, reportLabel } from '../../lib/api.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { keyDate, useToday } from '../../lib/useToday.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
 import { PortionPicker } from '../ui/PortionPicker.tsx';
 import { scalePortion, type Portion } from '../../lib/portion.ts';
@@ -100,8 +101,9 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
 }) {
   const profile = useSkinPassStore((s) => s.profile);
   const addLog = useSkinPassStore((s) => s.addLog);
-  // 기록하면 오늘 합계가 얼마가 되는지 보여 주려고 읽는다.
-  const loadToday = useSkinPassStore((s) => todayLoad(s.logs));
+  // 기록하면 오늘 합계가 얼마가 되는지 보여 주려고 읽는다. 켜 둔 채 날짜가 바뀌면 새 오늘로 센다(QA-01).
+  const today = useToday();
+  const loadToday = useSkinPassStore((s) => todayLoad(s.logs, keyDate(today)));
   const { payload } = inspection;
   const result = useMemo(() => {
     try {

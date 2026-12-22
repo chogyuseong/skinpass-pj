@@ -20,6 +20,8 @@ import { Sheet } from '../ui/Sheet.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import { Logo } from '../ui/Logo.tsx';
 import { loadStatus } from '../../lib/loadStatus.ts';
+import { keyDate, useToday } from '../../lib/useToday.ts';
+import { useRecentProducts } from '../../lib/useRecentProducts.ts';
 
 // 시안(skinpass.html)처럼 스캔을 가운데에 검은 원으로 둔다. 시안에 없던 프로필은 설정(유제품 차단, 알림, 기록 내보내기)이 있어 남긴다.
 const TABS = [
@@ -36,7 +38,9 @@ const TABS = [
  */
 function LoadPill() {
   const onHome = useSkinPassStore((s) => s.tab === 'home');
-  const load = useSkinPassStore((s) => todayLoad(s.logs));
+  // 켜 둔 채 날짜가 바뀌면 새 오늘로 센다(QA-01, lib/useToday.ts).
+  const today = useToday();
+  const load = useSkinPassStore((s) => todayLoad(s.logs, keyDate(today)));
   const budget = useSkinPassStore((s) => s.profile.dailyLoadBudget);
   const setTab = useSkinPassStore((s) => s.setTab);
   const status = loadStatus(load, budget);
@@ -56,7 +60,8 @@ function LoadPill() {
 function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; onProduct: (p: Product) => void; onBarcode: (code: string) => void }) {
   const [query, setQuery] = useState('');
   const profile = useSkinPassStore((s) => s.profile);
-  const recent = useSkinPassStore((s) => s.recentProductIds);
+  // 서버에만 있는 상품도 최근 목록에 넣는다(QA-02, lib/useRecentProducts.ts). 못 불러온 항목만 빠진다.
+  const recent = useRecentProducts();
   const setTab = useSkinPassStore((s) => s.setTab);
   const trimmed = query.trim();
   // 첫소리만 넣은 검색어("ㅅㄹㅁ")는 내장 상품과 메뉴에서 찾는다. 서버도 같은 규칙으로 찾아 최신 정보를 돌려준다(shared/engine/search.ts).
@@ -93,7 +98,7 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
   const products = trimmed
     // 서버의 답이 있으면 그것을 앞에 두고, 내장 정보에서 찾은 것 중 서버 답에 없는 것만 덧붙인다(서버에 닿지 못했을 때를 위해서다).
     ? withAliases(remote ? merge(remote, byInitials ? local : []) : local, PRODUCTS)
-    : recent.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []);
+    : recent.products;
   const menus = !trimmed ? [] : byInitials ? matchMenusByInitials(allMenus, trimmed) : withAliases(matchMenus(allMenus, { q: trimmed, category: null, trapsOnly: false }), allMenus);
   const row = 'flex min-h-14 w-full items-center justify-between gap-3 border-b border-hairline px-4 py-2 text-left hover:bg-canvas';
   return (

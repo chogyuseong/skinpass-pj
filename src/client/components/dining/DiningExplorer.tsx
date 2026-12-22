@@ -11,6 +11,7 @@ import type { FranchiseCategory, FranchiseMenu } from '../../../shared/types/dom
 import { fetchMenus } from '../../lib/api.ts';
 import { menuAxes, menuGrade, needsDairyCheck } from '../../lib/menu.ts';
 import { todayCountOf, useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { keyDate, useToday } from '../../lib/useToday.ts';
 import { ScorePill } from '../ui/ScorePill.tsx';
 import { PortionPicker } from '../ui/PortionPicker.tsx';
 import { scalePortion, type Portion } from '../../lib/portion.ts';
@@ -24,7 +25,9 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
   const ref = useRef<HTMLLIElement>(null);
   const [portion, setPortion] = useState<Portion>(1);
   const logName = `${menu.brandName} ${menu.menuName}`;
-  const todayCount = useSkinPassStore((s) => todayCountOf(s.logs, logName));
+  // 켜 둔 채 날짜가 바뀌면 "오늘 n번"을 새 오늘로 다시 센다(QA-01).
+  const today = useToday();
+  const todayCount = useSkinPassStore((s) => todayCountOf(s.logs, logName, keyDate(today)));
   const eaten = scalePortion({ axes: menuAxes(menu), totalScore: menu.totalScore }, portion);
   useEffect(() => { if (focusId === menu.id) ref.current?.scrollIntoView?.({ block: 'center' }); }, [focusId, menu.id]);
   const details: [string, string | null][] = [['숨은 함정', menu.hiddenTrapNote], ['안전하게 주문하기', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];

@@ -98,6 +98,18 @@ describe('피부 로그 화면', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: '저장' }));
     expect(within(sheet).getByRole('alert').textContent).toContain('최근 7일');
   });
+  it('시각을 비우고 저장하면 오류 없이 창에서 알린다(QA-03)', () => {
+    store().addLog({ name: '과자', axes: AXES, totalScore: 10 });
+    const before = store().logs[0]!.consumedAt;
+    render(<SkinLogView />);
+    fireEvent.click(screen.getByRole('button', { name: '과자 먹은 시각 바꾸기' }));
+    const sheet = screen.getByRole('dialog', { name: '먹은 시각 바꾸기' });
+    fireEvent.change(within(sheet).getByLabelText('먹은 시각'), { target: { value: '' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: '저장' }));
+    expect(within(sheet).getByRole('alert').textContent).toContain('최근 7일');
+    expect(screen.getByRole('dialog', { name: '먹은 시각 바꾸기' })).toBeTruthy();
+    expect(store().logs[0]!.consumedAt).toBe(before);
+  });
   it('지난 날을 골라 체크인한다', () => {
     render(<SkinLogView />);
     fireEvent.click(screen.getByRole('button', { name: '어제' }));

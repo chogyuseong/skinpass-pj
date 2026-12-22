@@ -10,12 +10,15 @@
 
 import { X } from 'lucide-react';
 import { dayKey } from '../../lib/format.ts';
+import { useToday } from '../../lib/useToday.ts';
 import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
 
 export function CheckinReminder() {
-  const done = useSkinPassStore((s) => s.checkins.some((c) => dayKey(c.checkedAt) === dayKey(new Date())));
+  // 켜 둔 채 날짜가 바뀌면 새 오늘로 다시 본다(QA-01, lib/useToday.ts).
+  const today = useToday();
+  const done = useSkinPassStore((s) => s.checkins.some((c) => dayKey(c.checkedAt) === today));
   const hidden = useSkinPassStore((s) => s.checkinReminderHidden);
-  const startedToday = useSkinPassStore((s) => s.onboardedOn === dayKey(new Date()));
+  const startedToday = useSkinPassStore((s) => s.onboardedOn === today);
   const onboarded = useSkinPassStore((s) => s.onboarded);
   const hide = useSkinPassStore((s) => s.hideCheckinReminder);
   const setTab = useSkinPassStore((s) => s.setTab);

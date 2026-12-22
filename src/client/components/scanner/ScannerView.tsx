@@ -14,6 +14,7 @@ import { ApiError, lookupBarcode, scanLabel, type BarcodeResult } from '../../li
 import { track } from '../../lib/usage.ts';
 import { compressImage } from '../../lib/imageCompress.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { keyDate, useToday } from '../../lib/useToday.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
 import { features } from '../../features.ts';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -31,7 +32,8 @@ export const SAMPLE_IDS = ['p-shin-black', 'p-type-banana-milk', 'p-dark-choco',
 export function LoadStrip() {
   const logs = useSkinPassStore((s) => s.logs);
   const profile = useSkinPassStore((s) => s.profile);
-  const load = todayLoad(logs);
+  // 켜 둔 채 날짜가 바뀌면 새 오늘로 센다(QA-01).
+  const load = todayLoad(logs, keyDate(useToday()));
   const ratio = load / profile.dailyLoadBudget;
   const status = loadStatus(load, profile.dailyLoadBudget);
   return (

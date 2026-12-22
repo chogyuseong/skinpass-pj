@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
 import { loadStatus } from '../src/client/components/home/HomeView.tsx';
 import { useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
-import { DEFAULT_PROFILE } from '../src/shared/types/domain.ts';
+import { PRODUCTS } from '../src/shared/data/seedData.ts';
+import { DEFAULT_PROFILE, type Product } from '../src/shared/types/domain.ts';
 
 const store = () => useSkinPassStore.getState();
 beforeEach(() => {
@@ -94,5 +95,93 @@ describe('홈', () => {
     expect(loadStatus(81, 100).label).toBe('한도에 가까움');
     expect(loadStatus(100, 100).label).toBe('한도에 가까움');
     expect(loadStatus(101, 100).label).toBe('한도를 넘음');
+  });
+});
+
+// QA-02: 앱에 내장되지 않고 서버(D1)에만 있는 상품도 최근 목록에 나와야 한다(lib/useRecentProducts.ts).
+describe('서버에만 있는 상품의 최근 목록', () => {
+  const base = PRODUCTS.find((p) => p.id === 'p-maeil-soy')!;
+  const server = (id: string, name: string): Product => ({ ...base, id, name, barcode: null });
+  const products: Record<string, Product> = { 'd1-a': server('d1-a', '서버 전용 과자'), 'd1-b': server('d1-b', '서버 전용 음료') };
+  // 서버의 상품 조회를 흉내 낸다. down에 든 ID는 연결이 끊긴 것처럼 실패한다.
+  const serve = (down: Set<string> = new Set()) => {
+    const fetchMock = vi.fn(async (url: string) => {
+      const id = decodeURIComponent(String(url).match(/\/api\/products\/id\/(.+)$/)?.[1] ?? '');
+      if (!id || down.has(id)) throw new TypeError('offline');
+      const product = products[id];
+      return product ? Response.json({ product, alternatives: [] }) : Response.json({ message: '없음' }, { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+  const productCalls = (fetchMock: ReturnType<typeof serve>) => fetchMock.mock.calls.filter(([url]) => String(url).includes('/api/products/id/'));
+  const names = (list: HTMLElement) => within(list).getAllByRole('button').map((b) => b.textContent ?? '');
+
+  it('서버에서 조회해 저장된 순서대로 보이고, 우유 판정은 목록 규칙(확인되지 않음)을 따른다', async () => {
+    serve();
+    useSkinPassStore.setState({ recentProductIds: ['d1-a', 'p-maeil-soy', 'd1-b'], profile: { ...DEFAULT_PROFILE, strictDairyFree: true } });
+    mount();
+    const list = screen.getByRole('region', { name: '최근 확인한 상품' });
+    await within(list).findByText('서버 전용 음료');
+    const rows = names(list);
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toContain('서버 전용 과자');
+    expect(rows[1]).toContain(base.name);
+    expect(rows[2]).toContain('서버 전용 음료');
+    // 바코드를 비춘 것이 아니므로 "우유 표시 없음"으로 보이지 않는다.
+    expect(rows[0]).toContain('확인되지 않음');
+    expect(rows.join('')).not.toContain('우유 표시 없음');
+    // 상품 내용은 기기에 저장하지 않는다.
+    expect(localStorage.getItem('skinpass') ?? '').not.toContain('서버 전용');
+    expect(JSON.stringify(localStorage)).not.toContain('서버 전용');
+  });
+
+  it('불러오지 못한 항목만 빠지고, 다시 시도하면 채워진다', async () => {
+    const down = new Set(['d1-a']);
+    serve(down);
+    useSkinPassStore.setState({ recentProductIds: ['d1-a', 'p-maeil-soy', 'd1-b'] });
+    mount();
+    const list = screen.getByRole('region', { name: '최근 확인한 상품' });
+    await within(list).findByText('서버 전용 음료');
+    expect(await within(list).findByText(/상품 1개를 불러오지 못했습니다/)).toBeTruthy();
+    expect(names(list).filter((n) => !n.includes('다시 시도'))).toHaveLength(2);
+    down.clear();
+    fireEvent.click(within(list).getByRole('button', { name: '다시 시도' }));
+    await within(list).findByText('서버 전용 과자');
+    expect(names(list)[0]).toContain('서버 전용 과자');
+    expect(within(list).queryByText(/불러오지 못했습니다/)).toBeNull();
+  });
+
+  it('모두 못 불러와도 예시 상품으로 바꾸지 않는다', async () => {
+    serve(new Set(['d1-a']));
+    useSkinPassStore.setState({ recentProductIds: ['d1-a'] });
+    mount();
+    expect(screen.queryByRole('region', { name: '예시 상품으로 체험하기' })).toBeNull();
+    const list = screen.getByRole('region', { name: '최근 확인한 상품' });
+    expect(within(list).getByText(/불러오는 중/)).toBeTruthy();
+    expect(await within(list).findByText(/불러오지 못했습니다/)).toBeTruthy();
+    expect(within(list).queryByText(/바나나맛 가공유/)).toBeNull();
+  });
+
+  it('내장 상품만 있으면 서버에 묻지 않는다', () => {
+    const fetchMock = serve();
+    useSkinPassStore.setState({ recentProductIds: ['p-maeil-soy', 'p-shin-black'] });
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: '상품·메뉴 이름 또는 바코드 숫자로 찾기' }));
+    expect(productCalls(fetchMock)).toHaveLength(0);
+  });
+
+  it('검색 창의 최근 목록에도 보이고, 누르면 결과를 열며 다시 조회한다', async () => {
+    const fetchMock = serve();
+    useSkinPassStore.setState({ recentProductIds: ['d1-a'] });
+    mount();
+    await within(screen.getByRole('region', { name: '최근 확인한 상품' })).findByText('서버 전용 과자');
+    fireEvent.click(screen.getByRole('button', { name: '상품·메뉴 이름 또는 바코드 숫자로 찾기' }));
+    const sheet = screen.getByRole('dialog', { name: '상품과 메뉴 검색' });
+    const before = productCalls(fetchMock).length;
+    fireEvent.click(within(sheet).getByRole('button', { name: /서버 전용 과자/ }));
+    expect(await screen.findByRole('dialog', { name: '서버 전용 과자 분석 결과' })).toBeTruthy();
+    // 오래된 목록 정보로 판정하지 않도록 열 때 다시 조회한다(App의 showProduct).
+    expect(productCalls(fetchMock).length).toBeGreaterThan(before);
   });
 });

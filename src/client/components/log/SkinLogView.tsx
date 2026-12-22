@@ -13,6 +13,7 @@ import { STATUS_LABEL, dayKey, dayLabel, timeLabel } from '../../lib/format.ts';
 import { buildPreview } from '../../lib/previewData.ts';
 import { portionLabel } from '../../lib/portion.ts';
 import { backfillDays, useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { keyDate, useToday } from '../../lib/useToday.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { TriggerChart } from './TriggerChart.tsx';
 import { ManualLogSheet } from './ManualLogSheet.tsx';
@@ -77,8 +78,9 @@ function LogTimeSheet({ log, onClose }: { log: ConsumptionLog; onClose: () => vo
   oldest.setHours(0, 0, 0, 0);
   function save() {
     // datetime-local 값은 시간대가 없어 기기 시간대로 읽힌다.
+    // 칸을 비우면 읽을 수 없는 날짜가 되어 toISOString()이 RangeError를 냈다(QA-03). 저장소에 넘기기 전에 거른다.
     const at = new Date(value);
-    if (setLogTime(log.id, at.toISOString())) onClose();
+    if (!Number.isNaN(at.getTime()) && setLogTime(log.id, at.toISOString())) onClose();
     else setError(true);
   }
   return (
@@ -104,11 +106,15 @@ export function SkinLogView() {
   const checkins = useSkinPassStore((s) => s.checkins);
   const checkIn = useSkinPassStore((s) => s.checkIn);
   const removeLog = useSkinPassStore((s) => s.removeLog);
-  const days = backfillDays();
-  const [day, setDay] = useState(days[0]!);
+  const today = useToday();
+  const days = backfillDays(keyDate(today));
+  // 고른 날. 오늘을 고른 상태는 null로 둔다. 그래야 켜 둔 채 날짜가 바뀌면 새 오늘로 따라가고(QA-01),
+  // 일부러 고른 지난 날은 7일 안에 있는 동안 그대로 남는다(벗어나면 오늘로).
+  const [picked, setPicked] = useState<string | null>(null);
+  const day = picked !== null && picked !== today && days.includes(picked) ? picked : today;
   const checked = new Map(checkins.map((c) => [dayKey(c.checkedAt), c.status]));
   const status = checked.get(day);
-  const isToday = day === days[0];
+  const isToday = day === today;
   const label = dayLabel(day);
   const [editing, setEditing] = useState<ConsumptionLog | null>(null);
   const [manual, setManual] = useState(false);
@@ -128,7 +134,7 @@ export function SkinLogView() {
         {/* 스크롤바는 숨기고(index.css의 scrollbar-none) 밀어서 넘기는 동작만 남긴다. */}
         <div className="scrollbar-none -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1" role="group" aria-label="체크인할 날">
           {days.map((key) => (
-            <button key={key} type="button" aria-pressed={day === key} onClick={() => setDay(key)}
+            <button key={key} type="button" aria-pressed={day === key} onClick={() => setPicked(key === today ? null : key)}
               className={`flex min-h-11 shrink-0 flex-col items-center justify-center rounded-full border px-4 text-sm ${day === key ? 'border-brand bg-brand font-semibold text-white' : 'border-hairline bg-surface text-ink-secondary'}`}>
               {dayLabel(key)}
               {checked.has(key) && <span className={`text-2xs ${day === key ? 'text-white/80' : 'text-ink-muted'}`}><span className="sr-only"> </span>체크인함</span>}
