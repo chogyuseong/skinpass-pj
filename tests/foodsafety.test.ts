@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appendItem } from '../scripts/foodsafety/pending.ts';
 import { buildSeedSql } from '../scripts/seedSql.ts';
-import { PRODUCTS } from '../src/shared/data/seedData.ts';
+import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
 
 const body = (svc: string, row: object[], code = 'INFO-000') => Response.json({ [svc]: { total_count: String(row.length), row, RESULT: { CODE: code, MSG: '' } } });
 const barcodeRow = { BAR_CD: '8801037006391', PRDLST_NM: '상품', BSSH_NM: '회사', PRDLST_DCNM: '커피', PRDLST_REPORT_NO: '123', END_DT: '', CLSBIZ_DT: '' };
@@ -97,7 +97,8 @@ describe('저장과 적용 순서', () => {
     d.exec(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8'));
     d.exec("INSERT INTO products (id, barcode, name, brand, category, raw_ingredients, allergy_statement, source_note, updated_at) VALUES ('b-8801121768440', '8801121768440', 'x', '', '', '두유', '우유 함유', '', '2026-12-01')");
     d.exec(buildSeedSql());
-    expect(d.prepare('SELECT count(*) n FROM franchise_menus').get()?.n).toBe(24);
+    // 시드 파일이 끝까지 실행됐는지(마지막에 넣는 메뉴가 모두 있는지) 본다.
+    expect(d.prepare('SELECT count(*) n FROM franchise_menus').get()?.n).toBe(FRANCHISE_MENUS.length);
     expect(allergy(d, '8801121768440')).toBe('우유 함유');
     d.exec(buildUpdateSql([review({ reviewedOn: '2026-12-02', allergyStatement: '대두, 우유 함유' })], PRODUCTS, '2026-12-31').sql);
     expect(allergy(d, '8801121768440')).toBe('대두, 우유 함유');
@@ -263,7 +264,7 @@ describe('두 번 확인', () => {
       d.exec(`UPDATE products SET barcode = NULL, updated_at = '2026-01-01' WHERE id = 'p-trevi'; ${bRow('2026-01-02', 1)}`);
       d.exec(buildSeedSql());
       expect(trevi(d)).toEqual([{ id: 'p-trevi', m: 1, v: '2026-01-02' }]);
-      expect(d.prepare('SELECT count(*) n FROM franchise_menus').get()).toEqual({ n: 24 });
+      expect(d.prepare('SELECT count(*) n FROM franchise_menus').get()).toEqual({ n: FRANCHISE_MENUS.length });
       d.exec(`UPDATE products SET id = 'b-${TREVI}' WHERE id = 'p-trevi'; ${idRow('2026-01-01', null)}`);
       apply(d, item({ barcode: TREVI, ...milk }));
       expect(trevi(d)).toEqual([{ id: 'p-trevi', m: 1, v: '2026-12-02' }]);

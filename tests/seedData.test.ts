@@ -2,9 +2,12 @@ import { readFileSync } from 'node:fs';
 import { expect, it, test } from 'vitest';
 import { buildSeedSql } from '../scripts/seedSql.ts';
 import { DatabaseSync } from 'node:sqlite';
-import { FRANCHISE_MENUS, PRODUCTS, TYPE_EXAMPLE_BRAND } from '../src/shared/data/seedData.ts';
+import { CORE_MENU_IDS, CORE_PRODUCT_IDS, FRANCHISE_MENUS, PRODUCTS, TYPE_EXAMPLE_BRAND } from '../src/shared/data/seedData.ts';
+import { COOKED_EXAMPLE, FRESH_EXAMPLE, MENU_SCALE, TYPE_EXAMPLE } from '../src/shared/data/seedHelpers.ts';
+import { OFF_PRODUCTS } from '../src/shared/data/offProducts.ts';
+import { TYPE_EXAMPLE_PRODUCTS } from '../src/shared/data/typeExamples.ts';
 import { analyzeFoodSkinLoad, splitIngredients, synergyFor } from '../src/shared/engine/skinLoadEngine.ts';
-import { cleanOnly } from '../src/shared/engine/productAnalysis.ts';
+import { cleanOnly, tryAnalyzeProduct } from '../src/shared/engine/productAnalysis.ts';
 import { DEFAULT_PROFILE, type Product } from '../src/shared/types/domain.ts';
 
 const REPLACED = ['p-almond-breeze', 'p-banana-milk', 'p-coolpis-peach', 'p-cream-bread', 'p-hirice', 'p-ottogi-curry', 'p-strawberry-milk', 'p-vienna'];
@@ -16,9 +19,19 @@ const analyze = (p: Product) =>
     nutrition: { sugarGrams: p.sugarG, transFatGrams: p.transFatG, carbsGrams: p.carbsG, fiberGrams: p.fiberG },
   }, { ...DEFAULT_PROFILE, strictDairyFree: true });
 
-it('상품 24개와 메뉴 24개, ID와 바코드는 고유하다', () => {
-  expect([PRODUCTS.length, FRANCHISE_MENUS.length]).toEqual([24, 24]);
-  expect(new Set([...PRODUCTS, ...FRANCHISE_MENUS].map((x) => x.id)).size).toBe(48);
+it('Open Food Facts에서 옮긴 상품은 바코드와 출처가 있고, 우유 표기가 있으면 모두 차단된다', () => {
+  for (const p of OFF_PRODUCTS) {
+    expect([p.id, p.barcode !== null, p.sourceNote.includes('Open Food Facts(ODbL)'), p.brand === TYPE_EXAMPLE_BRAND]).toEqual([p.id, true, true, false]);
+    // 엔진과 따로, 원재료와 알레르기 표시의 글자만 보고 우유가 든 상품을 고른다. 교차오염 문구는 보지 않는다.
+    if (/우유|유크림|분유|유청|유당|치즈|버터|원유|연유|카제인/.test(`${p.rawIngredients} ${p.allergyStatement}`)) expect([p.id, analyze(p).grade]).toEqual([p.id, 'DAIRY_BLOCKED']);
+  }
+});
+
+it('처음 넣은 상품 24개와 메뉴 24개가 그대로 있고, 전체 개수와 ID, 바코드는 고유하다', () => {
+  expect([CORE_PRODUCT_IDS.length, CORE_MENU_IDS.length]).toEqual([24, 24]);
+  // 2026-12-23: 유형 예시 163개, 실제 상품 39개, 메뉴 94개를 더했다. 일부러 더하거나 뺄 때만 고친다.
+  expect([PRODUCTS.length, FRANCHISE_MENUS.length]).toEqual([226, 118]);
+  expect(new Set([...PRODUCTS, ...FRANCHISE_MENUS].map((x) => x.id)).size).toBe(PRODUCTS.length + FRANCHISE_MENUS.length);
   const barcodes = PRODUCTS.flatMap((p) => p.barcode ?? []);
   expect(new Set(barcodes).size).toBe(barcodes.length);
 });
@@ -36,8 +49,8 @@ test.each(PRODUCTS.filter((p) => p.cleanAlternativeIds.length > 0).map((p) => [p
     }
   });
 it('내장 상품의 점수는 의도하지 않게 바뀌지 않는다', () => {
-  // 쌀·튀김·감자칩 항목을 더하기 전(2026-12-21)의 점수. 배점을 일부러 바꿀 때만 고친다.
-  expect(Object.fromEntries(PRODUCTS.map((p) => [p.id, analyze(p).totalScore]))).toEqual({
+  // 쌀·튀김·감자칩 항목을 더하기 전(2026-12-21)의 점수. 배점을 일부러 바꿀 때만 고친다. 처음 넣은 24개만 본다.
+  expect(Object.fromEntries(PRODUCTS.filter((p) => CORE_PRODUCT_IDS.includes(p.id)).map((p) => [p.id, analyze(p).totalScore]))).toEqual({
     'p-shin-black': 55, 'p-sarigomtang': 45, 'p-maxim-mocha': 53, 'p-type-coolpis-peach': 79, 'p-type-ottogi-curry': 52, 'p-type-vienna': 42,
     'p-consomme-popcorn': 69, 'p-type-banana-milk': 72, 'p-choco-emong': 72, 'p-honey-butter': 69, 'p-type-cream-bread': 100, 'p-type-strawberry-milk': 79,
     'p-buldak-carbo': 62, 'p-type-hirice': 50, 'p-cup-noodle': 45, 'p-americano': 0, 'p-type-almond-breeze': 0, 'p-maeil-soy': 0,
@@ -73,6 +86,7 @@ it('특정 상품이 아닌 항목은 유형 예시임을 드러낸다', () => {
   const examples = PRODUCTS.filter((p) => p.brand === TYPE_EXAMPLE_BRAND);
   expect(examples.map((p) => p.id).sort()).toEqual([
     'p-almond', 'p-americano', 'p-baked-egg', 'p-chicken-sausage', 'p-consomme-popcorn', 'p-dark-choco', ...REPLACED.map((id) => id.replace('p-', 'p-type-')),
+    ...TYPE_EXAMPLE_PRODUCTS.map((p) => p.id),
   ].sort());
   // 근거 없이 통째로 추정한 정보는 실제 상품처럼 내놓지 않는다.
   expect(PRODUCTS.filter((p) => p.sourceNote.startsWith('제품 유형 기준 추정')).map((p) => p.id)).toEqual([]);
@@ -111,7 +125,75 @@ it('이미 배포된 D1에서 브랜드 추정 행만 지우고, 검수했거나
   db.exec(read('migrations/2026-12-05-brand-estimates.sql') + read('migrations/2026-12-05-almond-breeze.sql'));
   const left = db.prepare(`SELECT id FROM products WHERE id IN (${REPLACED.map(() => '?').join(', ')}) ORDER BY id`).all(...REPLACED);
   expect(left.map((r) => r.id)).toEqual(['p-coolpis-peach', 'p-cream-bread', 'p-hirice', 'p-vienna']);
-  expect(db.prepare("SELECT count(*) AS n FROM products WHERE id LIKE 'p-type-%'").get()).toEqual({ n: REPLACED.length });
+  // 마이그레이션이 유형 예시 행을 지우거나 겹치게 만들지 않았다(2026-12-23에 더한 유형 예시도 모두 p-type-로 시작한다).
+  expect(db.prepare("SELECT count(*) AS n FROM products WHERE id LIKE 'p-type-%'").get()).toEqual({ n: PRODUCTS.filter((p) => p.id.startsWith('p-type-')).length });
 });
 it('db/seed.sql은 시드 데이터와 일치한다', () =>
   expect(readFileSync(new URL('../db/seed.sql', import.meta.url), 'utf8')).toBe(buildSeedSql()));
+
+// ── 2026-12-23에 더한 유형 예시와 메뉴 ──
+const STRICT = { ...DEFAULT_PROFILE, strictDairyFree: true };
+const coreMenu = (id: string) => CORE_MENU_IDS.includes(id);
+
+it('유형 예시에는 바코드, 지어낸 영양 수치, 실제 브랜드가 없다', () => {
+  expect(TYPE_EXAMPLE_PRODUCTS.length).toBeGreaterThan(100);
+  for (const p of TYPE_EXAMPLE_PRODUCTS) {
+    expect([p.id, p.barcode, p.sugarG, p.transFatG, p.carbsG, p.fiberG]).toEqual([p.id, null, null, null, null, null]);
+    expect([p.id, p.brand, p.milkOnLabel, p.verifiedOn, p.updatedAt]).toEqual([p.id, TYPE_EXAMPLE_BRAND, null, null, '2026-12-23']);
+    expect([p.id, [TYPE_EXAMPLE, COOKED_EXAMPLE, FRESH_EXAMPLE].includes(p.sourceNote)]).toEqual([p.id, true]);
+    expect(p.id).toMatch(/^p-type-[a-z0-9-]+$/);
+    expect([p.id, p.category]).toEqual([p.id, expect.stringMatching(/^[a-z-]+$/)]);
+  }
+});
+it('상품 이름과 같은 브랜드 안의 메뉴 이름은 겹치지 않는다', () => {
+  const names = PRODUCTS.map((p) => p.name);
+  expect(names.filter((n, i) => names.indexOf(n) !== i)).toEqual([]);
+  const menus = FRANCHISE_MENUS.map((m) => `${m.brandName}/${m.menuName.replace(/\s+/g, '')}`);
+  expect(menus.filter((n, i) => menus.indexOf(n) !== i)).toEqual([]);
+});
+test.each(PRODUCTS.map((p) => [p.id, p] as const))('%s는 예외 없이 채점된다', (_, p) => {
+  expect(tryAnalyzeProduct(p, DEFAULT_PROFILE)).not.toBeNull();
+  expect(tryAnalyzeProduct(p, { ...STRICT, strictCrossContamination: true })).not.toBeNull();
+});
+it('메뉴 점수는 정해 둔 눈금 안의 값이다', () => {
+  for (const m of FRANCHISE_MENUS) {
+    expect([m.id, (MENU_SCALE.dairy as readonly number[]).includes(m.dairyScore), (MENU_SCALE.sugar as readonly number[]).includes(m.sugarScore),
+      (MENU_SCALE.carb as readonly number[]).includes(m.carbScore), (MENU_SCALE.fat as readonly number[]).includes(m.fatScore)]).toEqual([m.id, true, true, true, true]);
+  }
+});
+it('우유가 없다고 표시한 메뉴는 물과 원두뿐인 커피다', () => {
+  for (const m of FRANCHISE_MENUS.filter((x) => x.dairyStatus === 'none')) {
+    expect([m.id, m.totalScore, /아메리카노|메가리카노|콜드 ?브루|에스프레소|룽고/.test(m.menuName)]).toEqual([m.id, 0, true]);
+  }
+});
+// 이름에 유제품 낱말이 있는데 유제품 점수가 없으면, 우유가 없는 이유가 분명한 것만 예외로 둔다.
+const DAIRY_WORD = /우유|치즈|버터|크림|라떼|요거트|요구르트|밀크/;
+const DAIRY_WORD_EXCEPTIONS: Record<string, string> = {
+  'p-type-peanut-butter': '땅콩을 갈아 만든 것으로 버터(유지방)가 아니다',
+};
+it('이름에 유제품 낱말이 있으면 유제품 점수가 있다', () => {
+  for (const p of PRODUCTS.filter((x) => DAIRY_WORD.test(x.name) && !(x.id in DAIRY_WORD_EXCEPTIONS))) expect([p.id, analyze(p).axes.dairy > 0]).toEqual([p.id, true]);
+  for (const id of Object.keys(DAIRY_WORD_EXCEPTIONS)) expect(analyze(PRODUCTS.find((p) => p.id === id)!).axes.dairy).toBe(0);
+  for (const m of FRANCHISE_MENUS.filter((x) => DAIRY_WORD.test(x.menuName))) expect([m.id, m.dairyScore > 0, m.dairyStatus]).toEqual([m.id, true, 'contains']);
+});
+it('대체품은 우유로 차단되는 항목에만 있고, 자기 자신이나 같은 ID를 두 번 가리키지 않는다', () => {
+  for (const p of PRODUCTS) {
+    if (analyze(p).grade !== 'DAIRY_BLOCKED') expect([p.id, p.cleanAlternativeIds]).toEqual([p.id, []]);
+    expect(p.cleanAlternativeIds).not.toContain(p.id);
+    expect(new Set(p.cleanAlternativeIds).size).toBe(p.cleanAlternativeIds.length);
+  }
+  // 새로 더한 항목 중 차단되는 것은 모두 대체품을 가진다(돈가스 소스는 소스라 짝을 맞출 대체품이 없어 비워 둔다).
+  const blockedWithout = TYPE_EXAMPLE_PRODUCTS.filter((p) => analyze(p).grade === 'DAIRY_BLOCKED' && p.cleanAlternativeIds.length === 0).map((p) => p.id);
+  expect(blockedWithout).toEqual(['p-type-tonkatsu-sauce']);
+});
+it('새로 더한 메뉴의 "대신 고를 메뉴"는 우유가 없다고 표시한 종류이거나 매장에 확인하라는 말이 있다', () => {
+  const noDairy = ['아메리카노', '콜드브루', '무가당 티', '블랙티 당도 0%'];
+  for (const m of FRANCHISE_MENUS.filter((x) => !coreMenu(x.id) && x.cleanSwapMenu)) {
+    expect([m.id, noDairy.includes(m.cleanSwapMenu!) || m.cleanSwapMenu!.includes('매장에 확인')]).toEqual([m.id, true]);
+  }
+});
+it('시드의 화면 문구에 안전·예방·치료를 약속하는 말이 없다', () => {
+  const texts = [...PRODUCTS.map((p) => p.sourceNote), ...FRANCHISE_MENUS.flatMap((m) => [m.hiddenTrapNote, m.safeCustomTip, m.cleanSwapMenu, m.officialSourceNote])];
+  for (const t of texts) expect([t, /안전|예방|치료|진단|타격|폭탄/.exec(t ?? '')?.[0]]).toEqual([t, undefined]);
+});
+

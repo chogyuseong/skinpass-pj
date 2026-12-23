@@ -84,7 +84,7 @@ export function DiningExplorer() {
     setOpen(focusId);
   }, [focusId]);
   const { data: menus = FRANCHISE_MENUS } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus, placeholderData: FRANCHISE_MENUS });
-  // 이름으로 찾고, 영문 검색어면 별칭으로 찾은 메뉴도 덧붙인다(분류와 함정 필터는 똑같이 적용한다).
+  // 이름으로 찾고, 영문이나 두 글자 이상의 한글이면 별칭으로 찾은 메뉴도 덧붙인다(분류와 함정 필터는 똑같이 적용한다).
   const named = matchMenus(menus, { q, category, trapsOnly });
   const visible = [...named, ...matchByAlias(matchMenus(menus, { q: '', category, trapsOnly }), q).filter((extra) => !named.some((m) => m.id === extra.id))];
   return (

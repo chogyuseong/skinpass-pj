@@ -69,9 +69,19 @@ describe.each<[string, Env]>([
     const { products } = await (await get(`/api/products/search?q=${encodeURIComponent(q)}`, env)).json() as { products: unknown[] };
     expect(products).toHaveLength(count);
   });
-  test.each([['almond', ['p-almond', 'p-type-almond-breeze']], ['ㅅㄹㅁ', ['p-shin-black']], ['zzzz', []]])('영문·초성 검색 %s은 내장 상품의 서버 정보를 돌려준다', async (q, ids) => {
+  test.each([['almond', ['p-almond', 'p-hbaf-wasabi', 'p-type-almond-breeze', 'p-type-almond-choco', 'p-type-honey-butter-almond']], ['ㅅㄹㅁ', ['p-shilla-white-bread', 'p-shin-black']], ['zzzz', []], ['바나나우유', ['p-type-banana-milk']], ['우유', ['p-choco-emong', 'p-homerunball-melon', 'p-type-banana-milk', 'p-type-coffee-milk', 'p-type-lowfat-milk', 'p-type-milk-bread', 'p-type-strawberry-milk', 'p-type-white-milk', 'p-yonsei-vitamin']]])('별칭·초성 검색 %s은 내장 상품의 서버 정보를 돌려준다', async (q, ids) => {
     const { products } = await (await get(`/api/products/search?q=${encodeURIComponent(q)}`, env)).json() as { products: { id: string }[] };
     expect(products.map((p) => p.id).sort()).toEqual(ids);
+  });
+  it('"우유" 검색에는 우유가 없는 상품(두유, 아몬드 음료 등)이 섞이지 않는다(QA-04)', async () => {
+    const { products } = await (await get(`/api/products/search?q=${encodeURIComponent('우유')}`, env)).json() as { products: Product[] };
+    expect(products.length).toBeGreaterThan(0);
+    for (const p of products) expect([p.id, isDairyBlocked(p)]).toEqual([p.id, true]);
+  });
+  it('한글 별칭으로 찾은 상품도 D1의 최신 우유 판정을 돌려준다(QA-04)', async () => {
+    const db = { DB: fakeD1(sql('schema'), sql('seed'), "UPDATE products SET milk_on_label = 1, verified_on = '2026-11-30' WHERE id = 'p-type-banana-milk'") };
+    const found = await (await get(`/api/products/search?q=${encodeURIComponent('바나나우유')}`, db)).json() as { products: { id: string; milkOnLabel: boolean | null }[] };
+    expect(found.products.map((p) => [p.id, p.milkOnLabel])).toEqual([['p-type-banana-milk', true]]);
   });
   it('시드 ID가 아닌 다른 ID로 저장된 우유 있음도 영문 검색과 ID 조회에서 찾는다(독립 리뷰 13-1)', async () => {
     // 시드에 들어오기 전에 검수된 상품은 D1에 b-바코드로 남아 있을 수 있다. ID로만 찾으면 그 행의 우유 있음을 놓친다.
@@ -85,7 +95,7 @@ describe.each<[string, Env]>([
   });
   it('검색이 몰리면 429로 답한다(QA-16)', async () =>
     expect((await get('/api/products/search?q=a', { ...env, SEARCH_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429));
-  test.each([['', 24], ['?category=chicken', 4], ['?trapsOnly=true&category=bakery', 3], ['?q=스타벅스', 4]])('외식 %s -> %i개', async (query, count) => {
+  test.each([['', 118], ['?category=chicken', 22], ['?trapsOnly=true&category=bakery', 20], ['?q=스타벅스', 15]])('외식 %s -> %i개', async (query, count) => {
     const { menus } = await (await get(`/api/franchises${query}`, env)).json() as { menus: unknown[] };
     expect(menus).toHaveLength(count);
   });
@@ -382,7 +392,9 @@ describe('나뉜 행: ID와 바코드가 서로 다른 상품을 가리키거나
     expect((await search('trevi', make(row('p-trevi', CODE, null, { name: 'Trevi Lemon' })))).map((p) => p.id)).toEqual(['p-trevi']));
   it('이름으로 찾은 행이 별칭으로 찾은 행보다 앞에 나온다', async () => {
     const ids = (await search('almond', make(row('p-almond', null, null, { name: '로스티드' }), row('b-y', OTHER, null, { name: 'Almond Bar' })))).map((p) => p.id);
-    expect(ids).toEqual(['b-y', 'p-almond']);
+    // 이름으로 찾은 b-y가 맨 앞이고, 별칭으로 찾은 내장 상품(p-almond 등)은 그 뒤에 온다.
+    expect(ids[0]).toBe('b-y');
+    expect(ids.slice(1)).toContain('p-almond');
   });
   it('여러 상품 중 일부만 다른 ID로 저장돼 있어도 모두 찾는다', async () => {
     // 'ㅁㅇ'은 매일두유에, 'ㄹㅁ'은 트레비 레몬에 걸린다. 둘 다 걸리는 초성을 골라 한쪽만 b-바코드로 저장한다.

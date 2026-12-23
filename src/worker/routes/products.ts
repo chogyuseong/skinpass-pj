@@ -95,7 +95,7 @@ export const products = new Hono<{ Bindings: Env }>()
     const q = (c.req.query('q') ?? '').slice(0, 40);
     const repository = getRepository(c.env.DB);
     const named = await repository.searchProducts(q);
-    // 영문 별칭과 초성은 내장 상품에만 붙어 있다. 그 상품들의 '서버에 있는 최신 정보'를 찾아 함께 돌려준다.
+    // 별칭(영문·한글 줄임말)과 초성은 내장 상품에만 붙어 있다. 그 상품들의 '서버에 있는 최신 정보'를 찾아 함께 돌려준다.
     // 이렇게 하지 않으면 앱이 내장 정보로 목록을 그려, 서버에 '우유 있음'이 있어도 '확인되지 않음'으로 보인다.
     const matched = [...new Set([...matchByAlias(PRODUCTS, q), ...matchProductsByInitials(PRODUCTS, q)])];
     // 이름과 별칭으로 함께 찾았거나 두 행으로 나뉜 상품은 한 번만 보낸다.

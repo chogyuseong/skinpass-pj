@@ -16,7 +16,7 @@ import { todayInKorea } from '../src/shared/engine/dairyVerdict.ts';
 import { analyzeProduct, cleanOnly, toPayload } from '../src/shared/engine/productAnalysis.ts';
 import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
 import { SEARCH_ALIASES } from '../src/shared/data/searchAliases.ts';
-import { initials, isInitials, isLatin, matchByAlias, matchMenusByInitials, matchProductsByInitials } from '../src/shared/engine/search.ts';
+import { initials, isDairyTrap, isInitials, isLatin, matchByAlias, matchMenusByInitials, matchProductsByInitials } from '../src/shared/engine/search.ts';
 import { DEFAULT_PROFILE, type SkinStatus } from '../src/shared/types/domain.ts';
 
 vi.mock('../src/client/lib/imageCompress.ts', async (original) => ({ ...(await original<typeof imageCompress>()), compressImage: vi.fn() }));
@@ -45,6 +45,9 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); vi.unstub
 const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })}><App /></QueryClientProvider>);
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const openSample = (name: RegExp) => { click('예시 상품으로 바로 체험'); fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name })); };
+
+// 굽네치킨 오리지널 줄(메뉴 이름 다음에 상호가 온다). 굽네치킨 메뉴가 여러 개라 상호만으로는 고를 수 없다.
+const GOOBNE_ORIGINAL = /^오리지널\s*굽네치킨/;
 
 describe('저장소', () => {
   it('기록하고 되돌린다', () => {
@@ -369,7 +372,7 @@ describe('최신 정보 일관성', () => {
   });
   it('검색 응답 형식이 다르면 내장 정보를 쓴다', async () => {
     answer((u) => (u.includes('search') ? { products: [{ id: 'x' }] } : null));
-    expect((await searchProducts('허니버터')).products.map((p) => p.id)).toEqual(['p-honey-butter']);
+    expect((await searchProducts('허니버터')).products.map((p) => p.id)).toEqual(['p-honey-butter', 'p-type-honey-butter-almond']);
   });
   it('차단 알림은 열려 있는 창 안에 오래 보인다', async () => {
     store().updateProfile({ strictDairyFree: true });
@@ -577,7 +580,7 @@ describe('화면', () => {
     mount();
     click('베이커리');
     fireEvent.click(screen.getByRole('checkbox'));
-    expect(screen.getByText(/메뉴 3개/)).toBeTruthy();
+    expect(screen.getByText(new RegExp(`메뉴 ${FRANCHISE_MENUS.filter((m) => m.category === 'bakery' && isDairyTrap(m)).length}개`))).toBeTruthy();
     click(/소금빵/);
     click(/이 메뉴 먹었어요/);
     expect(store().logs[0]?.name).toBe('파리바게뜨 소금빵');
@@ -586,8 +589,8 @@ describe('화면', () => {
     store().setTab('dining');
     mount();
     // 굽네 오리지널은 우유 여부를 모르고 점수가 0이다. 부담 낮음이면 안전하다고 읽히므로 확인되지 않음으로 보인다.
-    expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).toContain('확인되지 않음');
-    expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).not.toContain('부담 낮음');
+    expect(screen.getByRole('button', { name: GOOBNE_ORIGINAL }).textContent).toContain('확인되지 않음');
+    expect(screen.getByRole('button', { name: GOOBNE_ORIGINAL }).textContent).not.toContain('부담 낮음');
     // 우유가 없다고 알려진 메뉴는 그대로 부담 낮음이다.
     expect(screen.getAllByRole('button', { name: /아메리카노/ })[0]!.textContent).toContain('부담 낮음');
     // 우유를 모르지만 다른 항목으로 보통 이상이면 그 등급을 보인다(교촌 허니콤보 58).
@@ -602,8 +605,8 @@ describe('화면', () => {
     store().updateProfile({ strictDairyFree: true });
     store().setTab('dining');
     mount();
-    expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).toContain('확인되지 않음');
-    expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).not.toContain('클린');
+    expect(screen.getByRole('button', { name: GOOBNE_ORIGINAL }).textContent).toContain('확인되지 않음');
+    expect(screen.getByRole('button', { name: GOOBNE_ORIGINAL }).textContent).not.toContain('클린');
     expect(screen.getByRole('button', { name: /돌체라떼/ }).textContent).toContain('유제품 차단');
   });
   it('체크인 전에는 진행 상태를, 미리보기에서는 예시 표시를 보여준다', () => {
@@ -634,13 +637,30 @@ describe('화면', () => {
     expect(screen.getByText('아직 뚜렷한 트리거가 보이지 않습니다')).toBeTruthy();
     expect(screen.getByText(/식단 기록과 체크인을 이어가면/)).toBeTruthy();
     expect(screen.getByText(/원인을 확정하는 결과가 아닙니다/)).toBeTruthy();
+    // 트러블 8번, 맑음 8번으로 날 수는 채웠다. 기록이 부족하다는 안내를 보이면 안 된다(QA-06).
+    expect(screen.getByText(/우연으로도 생길 수 있는 정도/)).toBeTruthy();
+    expect(screen.queryByText(/각각 4번은 있어야 합니다/)).toBeNull();
+  });
+  it('트러블이나 맑은 날이 모자라면 몇 번이 있어야 하는지 알린다(QA-06)', () => {
+    const day = (i: number, hour: number) => new Date(2026, 10, 1 + i, hour).toISOString();
+    const axes = { dairy: 10, sugar: 10, carb: 10, fat: 10 };
+    useSkinPassStore.setState({
+      tab: 'log',
+      logs: Array.from({ length: 16 }, (_, i) => ({ id: `l${i}`, name: '음식', consumedAt: day(i, 12), axes, totalScore: 40 })),
+      // 트러블 2번, 맑음 14번
+      checkins: Array.from({ length: 16 }, (_, i) => ({ id: `c${i}`, checkedAt: day(i, 8), status: i % 8 ? 'CLEAR' as const : 'INFLAMED_ACNE' as const })),
+    });
+    mount();
+    expect(screen.getByText('아직 뚜렷한 트리거가 보이지 않습니다')).toBeTruthy();
+    expect(screen.getByText(/각각 4번은 있어야 합니다/)).toBeTruthy();
+    expect(screen.queryByText(/우연으로도/)).toBeNull();
   });
   it('검색 결과에서도 우유 미확인 메뉴를 클린으로 표시하지 않는다', async () => {
     store().updateProfile({ strictDairyFree: true });
     mount();
     click('검색');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '굽네' } });
-    const row = await screen.findByRole('button', { name: /굽네치킨/ });
+    const row = await screen.findByRole('button', { name: GOOBNE_ORIGINAL });
     expect(row.textContent).toContain('확인되지 않음');
     expect(row.textContent).not.toContain('클린');
   });
@@ -908,14 +928,14 @@ describe('초성 검색(QA-12)', () => {
     expect([isInitials('ㅅㄹㅁ'), isInitials('ㅅ'), isInitials('신라'), isInitials('ㅅa'), isInitials('ㅏㅏ')]).toEqual([true, false, false, false, false]);
   });
   it('상품과 메뉴를 초성으로 찾는다', () => {
-    expect(matchProductsByInitials(PRODUCTS, 'ㅅㄹㅁ').map((p) => p.id)).toEqual(['p-shin-black']);
+    expect(matchProductsByInitials(PRODUCTS, 'ㅅㄹㅁ').map((p) => p.id)).toEqual(['p-shin-black', 'p-shilla-white-bread']);
     expect(matchMenusByInitials(FRANCHISE_MENUS, 'ㅃㄹㅋ').map((m) => m.menuName)).toEqual(['뿌링클']);
     expect(matchProductsByInitials(PRODUCTS, 'ㅎㅎㅎㅎ')).toEqual([]);
   });
   it('키보드가 두 자음을 겹받침 낱자로 합쳐 보내도 찾는다(독립 리뷰 10-1)', () => {
     // 모음 없이 ㄹ, ㅁ을 이어 치면 'ㄻ' 한 글자로 들어오는 키보드가 있다.
     expect(isInitials('ㅅㄻ')).toBe(true);
-    expect(matchProductsByInitials(PRODUCTS, 'ㅅㄻ').map((p) => p.id)).toEqual(['p-shin-black']);
+    expect(matchProductsByInitials(PRODUCTS, 'ㅅㄻ').map((p) => p.id)).toEqual(['p-shin-black', 'p-shilla-white-bread']);
   });
   it('초성으로 찾지 못하면 기기에 저장된 상품만 찾는다고 알린다(독립 리뷰 10-6)', () => {
     mount();
@@ -1037,16 +1057,56 @@ describe('영문 검색', () => {
   it('영문만으로 된 두 글자 이상의 검색어만 영문 검색으로 본다', () =>
     expect([isLatin('almond'), isLatin('Almond Milk'), isLatin('a'), isLatin('아몬드 a'), isLatin('12'), isLatin('  '), isLatin('아몬드 al'), isLatin('al 아몬드')]).toEqual([true, true, false, false, false, false, false, false]));
   it('별칭으로 상품과 메뉴를 찾는다. 띄어쓰기와 대소문자는 무시한다', () => {
-    expect(matchByAlias(PRODUCTS, 'almond').map((p) => p.id).sort()).toEqual(['p-almond', 'p-type-almond-breeze']);
+    expect(matchByAlias(PRODUCTS, 'almond').map((p) => p.id).sort()).toEqual(['p-almond', 'p-hbaf-wasabi', 'p-type-almond-breeze', 'p-type-almond-choco', 'p-type-honey-butter-almond']);
     expect(matchByAlias(PRODUCTS, 'Banana  MILK').map((p) => p.id)).toEqual(['p-type-banana-milk']);
-    expect(matchByAlias(FRANCHISE_MENUS, 'starbucks').length).toBe(4);
+    expect(matchByAlias(FRANCHISE_MENUS, 'starbucks').length).toBe(FRANCHISE_MENUS.filter((m) => m.brandName === '스타벅스').length);
     expect(matchByAlias(PRODUCTS, 'zzzz')).toEqual([]);
     expect(matchByAlias(PRODUCTS, '아몬드')).toEqual([]);
   });
   it('별칭의 ID는 모두 실제 상품이나 메뉴이고, 모든 상품과 메뉴에 별칭이 있다', () => {
     const ids = [...PRODUCTS.map((p) => p.id), ...FRANCHISE_MENUS.map((m) => m.id)].sort();
     expect(Object.keys(SEARCH_ALIASES).sort()).toEqual(ids);
-    for (const words of Object.values(SEARCH_ALIASES)) for (const word of words) expect(word).toMatch(/^[a-z0-9 ]+$/);
+    // 검색어를 소문자로 바꿔 비교하므로 영문은 소문자로만 적는다. 한글은 음절만(낱자는 초성 검색이 맡는다).
+    for (const words of Object.values(SEARCH_ALIASES)) for (const word of words) expect(word).toMatch(/^([a-z0-9 ]+|[가-힣0-9 ]+)$/);
+  });
+  it('한글 줄임말과 일상 이름으로도 찾는다(QA-04)', () => {
+    const ids = (items: readonly { id: string }[]) => items.map((p) => p.id).sort();
+    expect(ids(matchByAlias(PRODUCTS, '바나나우유'))).toEqual(['p-type-banana-milk']);
+    expect(ids(matchByAlias(FRANCHISE_MENUS, '스벅'))).toEqual(ids(FRANCHISE_MENUS.filter((m) => m.brandName === '스타벅스')));
+    expect(ids(matchByAlias(FRANCHISE_MENUS, '스벅'))).toContain('m-sb-dolce');
+    expect(ids(matchByAlias(FRANCHISE_MENUS, '엽떡'))).toEqual(['m-yupdduk-jumeok', 'm-yupdduk-original', 'm-yupdduk-rose']);
+    expect(ids(matchByAlias(FRANCHISE_MENUS, '뚜쥬'))).toEqual(['m-tlj-redbean']);
+    expect(ids(matchByAlias(FRANCHISE_MENUS, '메가 커피'))).toEqual(ids(FRANCHISE_MENUS.filter((m) => m.brandName === '메가MGC커피')));
+  });
+  it('"우유"는 우유가 주재료인 음료만 찾고, 우유가 없는 음료는 섞지 않는다(QA-04)', () => {
+    const found = matchByAlias(PRODUCTS, '우유');
+    expect(found.map((p) => p.id).sort()).toEqual(['p-choco-emong', 'p-type-banana-milk', 'p-type-coffee-milk', 'p-type-strawberry-milk']);
+    for (const p of found) expect(p.rawIngredients).toMatch(/^원유/);
+    // 별칭은 부분 일치라서, 우유 없는 상품의 별칭에 "우유"가 들어가면 위 목록에 섞인다.
+    for (const p of PRODUCTS.filter((x) => x.category === 'plant-milk')) expect((SEARCH_ALIASES[p.id] ?? []).join()).not.toContain('우유');
+  });
+  it('한 글자 한글은 별칭으로 찾지 않는다(QA-04)', () => {
+    for (const q of ['우', '유', '스', '떡', '파']) {
+      expect(matchByAlias(PRODUCTS, q)).toEqual([]);
+      expect(matchByAlias(FRANCHISE_MENUS, q)).toEqual([]);
+    }
+  });
+  it('검색 창에서 "우유", "스벅"을 넣으면 해당 상품과 메뉴가 나온다(QA-04)', () => {
+    mount();
+    click('검색');
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '우유' } });
+    const dialog = () => within(screen.getByRole('dialog'));
+    expect(dialog().getByRole('button', { name: /바나나맛 가공유/ })).toBeTruthy();
+    expect(dialog().queryByRole('button', { name: /아몬드 음료|두유/ })).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '스벅' } });
+    expect(dialog().getByRole('button', { name: /돌체라떼/ })).toBeTruthy();
+  });
+  it('카페·외식 화면에서도 한글 줄임말로 찾는다(QA-04)', () => {
+    mount();
+    click('카페·외식');
+    fireEvent.change(screen.getByPlaceholderText('브랜드나 메뉴 이름'), { target: { value: '엽떡' } });
+    expect(screen.getAllByRole('button', { name: /로제떡볶이/ })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: /돌체라떼/ })).toBeNull();
   });
   it('검색 창에 영문을 넣으면 서버가 없다고 답한 뒤에도 내장 상품을 보여 준다', async () => {
     const fetchMock = vi.fn(async (_url: string) => new Response(JSON.stringify({ products: [], menus: [] }), { status: 200, headers: { 'content-type': 'application/json' } }));
@@ -1077,7 +1137,7 @@ describe('영문 검색', () => {
     click('검색');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'soy' } });
     await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('button', { name: /Maeil Soy/ })).toBeTruthy());
-    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /매일두유/ })).toBeNull();
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: /매일두유 99\.9 플레인(?! 950ml)/ })).toBeNull();
   });
   it('검색 창에서 영문으로 메뉴도 찾는다', () => {
     mount();
@@ -1090,7 +1150,10 @@ describe('영문 검색', () => {
     click('카페·외식');
     const box = screen.getByPlaceholderText('브랜드나 메뉴 이름');
     fireEvent.change(box, { target: { value: 'americano' } });
-    expect(screen.getAllByRole('button', { name: /아메리카노/ })).toHaveLength(2);
+    // 별칭에 americano가 있고 이름에 아메리카노가 있는 메뉴가 한 번씩만 나온다.
+    const americanos = FRANCHISE_MENUS.filter((m) => m.menuName.includes('아메리카노') && (SEARCH_ALIASES[m.id] ?? []).some((a) => a.includes('americano')));
+    expect(americanos.length).toBeGreaterThan(2);
+    expect(screen.getAllByRole('button', { name: /아메리카노/ })).toHaveLength(americanos.length);
     click('치킨');
     expect(screen.queryAllByRole('button', { name: /아메리카노/ })).toHaveLength(0);
     click('전체');

@@ -46,15 +46,21 @@ export const matchProductsByInitials = (products: readonly Product[], query: str
 export const matchMenusByInitials = (menus: readonly FranchiseMenu[], query: string): FranchiseMenu[] =>
   isInitials(query) ? menus.filter((m) => initials(m.brandName + m.menuName).includes(bare(query))) : [];
 
-// ── 영문 검색 ──
-// "almond"처럼 영문으로 쳐도 찾게 한다. 별칭은 shared/data/searchAliases.ts에 있고, 기기에 내장된 상품과 메뉴에만 붙어 있다.
+// ── 별칭 검색(영문·한글 줄임말) ──
+// "almond"처럼 영문으로 치거나 "스벅"처럼 줄여 쳐도 찾게 한다. 별칭은 shared/data/searchAliases.ts에 있고, 기기에 내장된 상품과 메뉴에만 붙어 있다.
 
 /** 영문(과 숫자, 띄어쓰기)만으로 된 검색어인지. 영문자가 두 글자 이상 있어야 한다. */
 export const isLatin = (query: string) => /^[a-z0-9\s]+$/i.test(query) && (query.match(/[a-z]/gi) ?? []).length >= 2;
 
+/**
+ * 한글 음절(과 띄어쓰기)만으로 된 두 글자 이상의 검색어인지.
+ * 한 글자는 받지 않는다. 별칭은 부분 일치라서 "우" 한 글자에 우유 음료가, "스"에 스타벅스 메뉴가 모두 걸린다.
+ */
+export const isHangulWord = (query: string) => /^[가-힣]{2,}$/.test(query.replace(/\s+/g, ''));
+
 /** 별칭에 검색어가 들어 있는 항목을 찾는다. 상품과 메뉴에 함께 쓴다(둘 다 id가 있다). */
 export function matchByAlias<T extends { id: string }>(items: readonly T[], query: string): T[] {
-  if (!isLatin(query)) return [];
+  if (!isLatin(query) && !isHangulWord(query)) return [];
   const q = compact(query);
   return items.filter((item) => (SEARCH_ALIASES[item.id] ?? []).some((alias) => compact(alias).includes(q)));
 }

@@ -52,4 +52,4 @@
 
 ## 4. 누가 할 일
 - 피부과 전문의 또는 영양 전문가 1명에게 1시간 자문을 받는 것이 가장 빠릅니다. 위 2절의 질문 목록을 그대로 보냅니다.
-- 자문 결과로 배점을 바꾸면 `tests/skinLoadEngine.test.ts`의 기대값과 외식 메뉴 시드 점수(`seedData.ts`)가 함께 바뀝니다.
+- 자문 결과로 배점을 바꾸면 `tests/skinLoadEngine.test.ts`의 기대값과 외식 메뉴 시드 점수(`seedData.ts`, `menus.ts`, 눈금은 `seedHelpers.ts`의 `MENU_SCALE`)가 함께 바뀝니다.

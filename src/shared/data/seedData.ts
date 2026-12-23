@@ -8,47 +8,28 @@
  *    차단 모드에서는 여기 있어도 포장지로 확인한 상품만 추천된다.
  * 4. 추정한 바코드를 넣지 않는다. 다른 상품으로 잘못 인식된다.
  * 5. 근거 수준을 sourceNote에 적는다. 화면에 그대로 나온다.
+ *
+ * 파일 나눔(2026-12-23)
+ * - seedHelpers.ts   product()/menu() 도우미, 공통 문구, 메뉴 점수 눈금(MENU_SCALE). 다른 시드 파일을 불러오지 않는다.
+ * - typeExamples.ts  제품·음식 유형 예시(바코드·영양 수치 없음)
+ * - menus.ts         처음 24개 뒤에 더한 프랜차이즈 메뉴
+ * - offProducts.ts   바코드가 있는 실제 상품(Open Food Facts)과 그 별칭
+ * - 이 파일          처음 넣은 24+24개와, 모두를 합친 PRODUCTS·FRANCHISE_MENUS
+ * 실제 상품을 더할 때는 offProducts.ts에 넣는다. 다른 근거의 묶음은 새 파일을 만들고 아래 PRODUCTS에 펼쳐 넣는다.
  */
 
-import type { DairyStatus, FranchiseCategory, FranchiseMenu, Product } from '../types/domain.ts';
+import type { FranchiseMenu, Product } from '../types/domain.ts';
+import { OFF, RETAIL, RETAIL_OFF, TYPE_EXAMPLE, TYPE_EXAMPLE_BRAND, menu, product } from './seedHelpers.ts';
+import { TYPE_EXAMPLE_PRODUCTS } from './typeExamples.ts';
+import { OFF_PRODUCTS } from './offProducts.ts';
+import { MORE_MENUS } from './menus.ts';
 
-const UPDATED = '2026-11-30';
-const ESTIMATED = '제품 유형 기준 추정 정보입니다. 구매 전 포장지의 원재료명과 알레르기 표시를 확인하세요.';
-const RETAIL = '알레르기 표시는 판매처 표기 기준이며 일부 원재료는 추정입니다. 포장지를 확인하세요.';
-
-const OFF = '바코드, 원재료, 영양 정보는 이용자 참여 자료인 Open Food Facts(ODbL) 기준입니다. 포장지를 확인하세요.';
-const RETAIL_OFF = '바코드는 Open Food Facts(ODbL), 알레르기 표시는 판매처 표기 기준이며 나머지는 추정입니다. 포장지를 확인하세요.';
-
-/**
- * 특정 상품이 아니라 제품 유형을 나타내는 항목의 브랜드 자리에 쓴다(예: 다크초콜릿 85%).
- * 같은 이름의 실제 상품에는 우유가 들어 있을 수 있으므로 상품처럼 보이게 하지 않고, 바코드도 넣지 않는다.
- * 실제 상품으로 바꿀 때는 새 ID로 추가한다.
- */
-export const TYPE_EXAMPLE_BRAND = '제품 유형 예시';
-const TYPE_EXAMPLE = '특정 상품이 아닌 제품 유형의 예시입니다. 같은 종류라도 상품에 따라 우유가 들어 있을 수 있습니다. 포장지를 확인하세요.';
-
-type Seed = Pick<Product, 'id' | 'name' | 'brand' | 'category' | 'rawIngredients' | 'allergyStatement'> &
-  Partial<Product>;
-
-const product = (seed: Seed): Product => ({
-  barcode: null,
-  crossContaminationText: '',
-  sugarG: null,
-  transFatG: null,
-  carbsG: null,
-  fiberG: null,
-  cleanAlternativeIds: [],
-  affiliateUrl: null,
-  sourceNote: ESTIMATED,
-  // 내장 시드는 포장지로 확인한 것이 아니므로 항상 비워 둔다.
-  milkOnLabel: null,
-  verifiedOn: null,
-  updatedAt: UPDATED,
-  ...seed,
-});
+// 여러 테스트가 이 모듈에서 불러온다. 정의는 seedHelpers.ts에 있다.
+export { TYPE_EXAMPLE_BRAND };
 
 // 바코드는 공개 데이터베이스(Open Food Facts)에서 확인된 것만 넣는다. 추정 바코드는 다른 상품으로 오인되므로 금지.
-export const PRODUCTS: readonly Product[] = [
+/** 처음 넣은 24개 상품. 값은 바꾸지 않는다(tests/seedData.test.ts의 점수 고정 검사). */
+const CORE_PRODUCTS: readonly Product[] = [
   product({ id: 'p-shin-black', name: '신라면 블랙', brand: '농심', category: 'ramen', rawIngredients: '소맥분, 변성전분, 팜유, 정제소금, 설탕, 간장분말, 사골추출물분말', allergyStatement: '밀, 대두, 계란, 우유, 땅콩, 새우, 닭고기, 돼지고기, 쇠고기 함유', crossContaminationText: '메밀, 잣, 고등어, 게, 토마토, 호두, 오징어, 조개류를 사용한 제품과 같은 시설에서 제조', cleanAlternativeIds: ['p-tofu-noodle', 'p-baked-egg'], sourceNote: RETAIL }),
   product({ id: 'p-sarigomtang', name: '사리곰탕 큰사발면', brand: '농심', category: 'ramen', rawIngredients: '소맥분, 변성전분, 팜유, 사골농축액, 정제소금, 옥수수전분', allergyStatement: '밀, 대두, 우유, 계란, 쇠고기 함유', cleanAlternativeIds: ['p-tofu-noodle'], sourceNote: RETAIL }),
   product({ id: 'p-maxim-mocha', barcode: '8801037006391', name: '맥심 모카골드 마일드 커피믹스', brand: '동서식품', category: 'coffee', rawIngredients: '커피, 설탕, 식물성크림(물엿, 식물성경화유, 카제인, 제이인산칼륨, 제삼인산칼슘)', allergyStatement: '우유 함유', sugarG: 6, transFatG: 0, cleanAlternativeIds: ['p-americano'], sourceNote: OFF }),
@@ -76,28 +57,8 @@ export const PRODUCTS: readonly Product[] = [
   product({ id: 'p-dark-choco', name: '다크초콜릿 85%', brand: TYPE_EXAMPLE_BRAND, category: 'snack', rawIngredients: '카카오매스, 카카오버터, 설탕', allergyStatement: '', sugarG: 4, transFatG: 0, fiberG: 4, sourceNote: TYPE_EXAMPLE }),
 ];
 
-const MENU_SOURCE = '공개된 메뉴 구성을 바탕으로 한 추정치입니다. 알레르기가 있다면 매장에 확인하세요.';
-
-type Scores = [dairy: number, sugar: number, carb: number, fat: number];
-type Notes = [trap: string, tip: string, swap: string];
-
-function menu(
-  id: string, brandName: string, menuName: string, category: FranchiseCategory,
-  [dairyScore, sugarScore, carbScore, fatScore]: Scores, dairyStatus: DairyStatus, notes?: Notes,
-): FranchiseMenu {
-  const synergy = dairyScore >= 15 && sugarScore >= 15 ? 15 : 0;
-  return {
-    id, brandName, menuName, category, dairyScore, sugarScore, carbScore, fatScore,
-    totalScore: Math.min(100, dairyScore + sugarScore + carbScore + fatScore + synergy),
-    dairyStatus,
-    hiddenTrapNote: notes?.[0] ?? null,
-    safeCustomTip: notes?.[1] ?? null,
-    cleanSwapMenu: notes?.[2] ?? null,
-    officialSourceNote: MENU_SOURCE,
-  };
-}
-
-export const FRANCHISE_MENUS: readonly FranchiseMenu[] = [
+/** 처음 넣은 24개 메뉴. 값은 바꾸지 않는다. */
+const CORE_MENUS: readonly FranchiseMenu[] = [
   menu('m-sb-dolce', '스타벅스', '돌체라떼', 'cafe', [29, 35, 0, 0], 'contains', ['우유와 함께 연유 베이스의 돌체 시럽이 들어갑니다.', '우유를 두유로 바꿔도 돌체 시럽의 유제품은 남습니다. 시럽까지 빼달라고 요청하세요.', '아메리카노']),
   menu('m-sb-javachip', '스타벅스', '자바칩 프라푸치노', 'cafe', [29, 35, 0, 10], 'contains', ['우유, 휘핑크림, 초콜릿 칩에 유제품과 당이 겹칩니다.', '휘핑을 빼도 칩의 유제품은 남으므로 다른 음료를 고르는 편이 낫습니다.', '콜드브루']),
   menu('m-sb-vcc', '스타벅스', '바닐라 크림 콜드브루', 'cafe', [29, 20, 0, 0], 'contains', ['블랙커피처럼 보이지만 위에 올린 바닐라 크림이 유제품입니다.', '바닐라 크림과 시럽을 빼고 주문하세요.', '콜드브루']),
@@ -123,3 +84,13 @@ export const FRANCHISE_MENUS: readonly FranchiseMenu[] = [
   menu('m-pb-rye', '파리바게뜨', '호밀빵', 'bakery', [0, 4, 14, 0], 'unverified'),
   menu('m-tlj-redbean', '뚜레쥬르', '단팥빵', 'bakery', [22, 28, 20, 10], 'unverified', ['크림이 없어도 빵 반죽에 우유와 버터가 들어갈 수 있습니다.', '매장의 알레르기 표시에서 우유를 확인하세요.', '호밀빵']),
 ];
+
+/**
+ * 앱과 서버가 쓰는 전체 목록. 새 묶음은 따로 파일을 만들어 여기서 합친다(예: 실제 상품 파일 offProducts.ts).
+ * 테스트가 이 두 이름을 가짜로 바꾸므로 이름과 자리를 유지한다.
+ */
+export const PRODUCTS: readonly Product[] = [...CORE_PRODUCTS, ...TYPE_EXAMPLE_PRODUCTS, ...OFF_PRODUCTS];
+export const FRANCHISE_MENUS: readonly FranchiseMenu[] = [...CORE_MENUS, ...MORE_MENUS];
+/** 처음 넣은 항목의 ID. 점수 고정 검사가 이 항목들만 본다. */
+export const CORE_PRODUCT_IDS: readonly string[] = CORE_PRODUCTS.map((p) => p.id);
+export const CORE_MENU_IDS: readonly string[] = CORE_MENUS.map((m) => m.id);
