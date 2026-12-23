@@ -38,6 +38,20 @@ describe('기록 내보내기·가져오기', () => {
     expect(mergeBackup(state({ profile: on }), state()).profile).toEqual(on);
     expect(mergeBackup(state(), state({ profile: on })).profile).toMatchObject({ strictDairyFree: true, strictCrossContamination: true });
   });
+  it('기록이 없는 새 기기에서는 파일의 피부 타입과 하루 한도를 쓴다(QA-08)', () => {
+    const saved = { ...DEFAULT_PROFILE, skinType: 'OILY_ACNE' as const, dailyLoadBudget: 80 };
+    expect(mergeBackup(state(), state({ profile: saved, logs: [log('a')] })).profile).toEqual(saved);
+    // 차단 설정은 어느 쪽이든 켜져 있으면 켠다.
+    const on = { ...DEFAULT_PROFILE, strictDairyFree: true };
+    expect(mergeBackup(state({ profile: on }), state({ profile: saved })).profile).toEqual({ ...saved, strictDairyFree: true });
+  });
+  it('기록이 있는 기기에서는 지금 피부 타입과 하루 한도를 지킨다(QA-08)', () => {
+    const mine = { ...DEFAULT_PROFILE, skinType: 'DRY_SENSITIVE' as const, dailyLoadBudget: 120 };
+    const saved = { ...DEFAULT_PROFILE, skinType: 'OILY_ACNE' as const, dailyLoadBudget: 80 };
+    expect(mergeBackup(state({ profile: mine, logs: [log('b')] }), state({ profile: saved })).profile).toEqual(mine);
+    const checkin = { id: 'c', checkedAt: '2026-11-01T00:00:00.000Z', status: 'CLEAR' as const };
+    expect(mergeBackup(state({ profile: mine, checkins: [checkin] }), state({ profile: saved })).profile).toEqual(mine);
+  });
   it('같은 날 체크인은 지금 기기의 것을 남긴다', () => {
     const c = (id: string, status: string) => ({ id, checkedAt: '2026-11-01T01:00:00.000Z', status });
     expect(mergeBackup(state({ checkins: [c('1', 'CLEAR')] }), state({ checkins: [c('2', 'REDNESS')] })).checkins.map((x) => x.id)).toEqual(['1']);

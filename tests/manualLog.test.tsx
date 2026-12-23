@@ -57,6 +57,20 @@ describe('직접 기록 화면', () => {
     expect(within(sheet).getByRole('alert').textContent).toContain('이름');
     expect(store().logs).toEqual([]);
   });
+  it('이름 오류를 입력 칸과 연결하고 입력 칸으로 포커스를 옮긴다(QA-09)', () => {
+    const sheet = openSheet();
+    const input = within(sheet).getByLabelText('음식 이름');
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+    const button = within(sheet).getByRole('button', { name: /^기록/ });
+    button.focus();
+    fireEvent.click(button);
+    const alert = within(sheet).getByRole('alert');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(alert.id);
+    expect(document.activeElement).toBe(input);
+    fireEvent.change(input, { target: { value: '떡' } });
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+  });
   it('양을 고르면 점수를 곱한다', () => {
     const sheet = openSheet();
     fireEvent.change(within(sheet).getByLabelText('음식 이름'), { target: { value: '케이크' } });

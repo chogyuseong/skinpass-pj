@@ -11,15 +11,39 @@ import { vapidAuthorization } from '../src/worker/push/vapid.ts';
 import { PUSH_WORKER_SOURCE } from '../scripts/serviceWorkerPlugin.ts';
 
 const sql = (name: string) => readFileSync(new URL(`../db/${name}.sql`, import.meta.url), 'utf8');
-function fakeD1(db: DatabaseSync): D1Database {
+// limit을 주면 실제 D1 무료 요금제처럼 한 번 실행에서 조회가 limit번을 넘을 때 오류를 던진다.
+// db.batch()는 문장 수와 상관없이 1번으로 센다(Cloudflare 문서). used.queries로 쓴 횟수를 본다.
+function fakeD1(db: DatabaseSync, limit = Infinity, used = { queries: 0 }): D1Database {
+  const count = () => {
+    used.queries += 1;
+    if (used.queries > limit) throw new Error('Too many API requests by single Worker invocation');
+  };
+  type Stmt = { exec: () => unknown };
   return {
     prepare: (query: string) => ({
-      bind: (...args: SQLInputValue[]) => ({
-        first: async () => db.prepare(query).get(...args) ?? null,
-        all: async () => ({ results: db.prepare(query).all(...args) }),
-        run: async () => ({ meta: { changes: Number(db.prepare(query).run(...args).changes) } }),
-      }),
+      bind: (...args: SQLInputValue[]) => {
+        const exec = () => ({ results: db.prepare(query).all(...args), meta: { changes: 0 } });
+        return {
+          exec,
+          first: async () => { count(); return db.prepare(query).get(...args) ?? null; },
+          all: async () => { count(); return { results: db.prepare(query).all(...args) }; },
+          run: async () => { count(); return { meta: { changes: Number(db.prepare(query).run(...args).changes) } }; },
+        };
+      },
     }),
+    // 실제 D1처럼 한 묶음은 한 트랜잭션으로 실행한다.
+    batch: async (statements: Stmt[]) => {
+      count();
+      db.exec('BEGIN');
+      try {
+        const out = statements.map((s) => s.exec());
+        db.exec('COMMIT');
+        return out;
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+    },
   } as unknown as D1Database;
 }
 const freshDb = () => { const db = new DatabaseSync(':memory:'); db.exec(sql('schema')); return db; };
@@ -147,6 +171,51 @@ describe('매시간 보내기', () => {
     expect(fetchMock).toHaveBeenCalledTimes(BATCH);
     await sendMorningReminders(envWith(db), new Date(at8.getTime() + 10 * 60_000));
     expect(fetchMock).toHaveBeenCalledTimes(BATCH + 5);
+  });
+  it('D1 조회 한도(한 번 실행에 50번) 안에서 BATCH개를 모두 보내고 적는다', async () => {
+    const db = freshDb();
+    seed(db, Array.from({ length: BATCH }, (_, i) => [`${ENDPOINT}/${i}`, 8, null] as [string, number, null]));
+    const fetchMock = vi.fn(async () => new Response(null, { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const used = { queries: 0 };
+    await sendMorningReminders(envWith(db, { DB: fakeD1(db, 50, used) }), at8);
+    expect(fetchMock).toHaveBeenCalledTimes(BATCH);
+    expect(used.queries).toBeLessThanOrEqual(20);
+    expect(db.prepare("SELECT count(*) AS n FROM push_subscriptions WHERE last_sent_on = '2026-12-03' AND last_attempt_on = '2026-12-03' AND fail_count = 0").get()).toEqual({ n: BATCH });
+  });
+  it('한도 안에서 지우기·실패 횟수·허용되지 않는 주소를 섞어도 각각 맞게 적는다', async () => {
+    const db = freshDb();
+    const rows: [string, number, null][] = Array.from({ length: BATCH }, (_, i) => [
+      i % 4 === 0 ? `https://evil.example/${i}` : `${ENDPOINT}/${['ok', 'gone', 'fail'][i % 4 - 1]}${i}`, 8, null]);
+    seed(db, rows);
+    db.prepare("UPDATE push_subscriptions SET fail_count = 2 WHERE endpoint LIKE '%/fail3'").run();
+    const fetchMock = vi.fn(async (u: string) => {
+      if (u.includes('/ok')) return new Response(null, { status: 201 });
+      if (u.includes('/gone')) return new Response(null, { status: 410 });
+      throw new TypeError('network');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const used = { queries: 0 };
+    await sendMorningReminders(envWith(db, { DB: fakeD1(db, 50, used) }), at8);
+    expect(fetchMock).toHaveBeenCalledTimes(BATCH - BATCH / 4);
+    expect(used.queries).toBeLessThanOrEqual(20);
+    const left = db.prepare('SELECT endpoint, last_sent_on, last_attempt_on, fail_count FROM push_subscriptions ORDER BY endpoint').all() as { endpoint: string; last_sent_on: string | null; last_attempt_on: string; fail_count: number }[];
+    expect(left.some((r) => r.endpoint.includes('evil') || r.endpoint.includes('/gone') || r.endpoint.endsWith('/fail3'))).toBe(false);
+    expect(left.filter((r) => r.endpoint.includes('/ok')).every((r) => r.last_sent_on === '2026-12-03' && r.fail_count === 0)).toBe(true);
+    const fails = left.filter((r) => r.endpoint.includes('/fail'));
+    expect(fails).toHaveLength(BATCH / 4 - 1);
+    expect(fails.every((r) => r.last_sent_on === null && r.last_attempt_on === '2026-12-03' && r.fail_count === 1)).toBe(true);
+  });
+  it('보내기 전에 시도한 날을 적는다', async () => {
+    const db = freshDb();
+    seed(db, [[`${ENDPOINT}/a`, 8, null]]);
+    const seen: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      seen.push(db.prepare('SELECT last_attempt_on FROM push_subscriptions').get());
+      return new Response(null, { status: 201 });
+    }));
+    await sendMorningReminders(envWith(db), at8);
+    expect(seen).toEqual([{ last_attempt_on: '2026-12-03' }]);
   });
   it('키나 DB가 없으면 아무것도 하지 않는다', async () => {
     const fetchMock = vi.fn();

@@ -4,7 +4,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { Coffee, House, NotebookPen, ScanLine, Search, User, X } from 'lucide-react';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FRANCHISE_MENUS, PRODUCTS } from '../../../shared/data/seedData.ts';
 import { isEan, normalizeBarcode } from '../../../shared/engine/barcode.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
@@ -70,7 +70,7 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
   // 숫자만 8자리 이상이면 바코드로 본다. 검증 숫자까지 맞아야 조회한다(잘못 친 숫자로 다른 상품을 열지 않게).
   const digits = /^\d{8,14}$/.test(trimmed);
   const barcode = digits && isEan(normalizeBarcode(trimmed)) ? normalizeBarcode(trimmed) : null;
-  // 서버에 물을 검색어인지. 바코드 숫자만 빼고 모두 묻는다(초성과 영문도 서버가 내장 상품의 최신 정보를 찾아 준다).
+  // 서버에 물을 검색어인지. 바코드 숫자만 빼고 모두 묻는다(초성과 별칭도 서버가 내장 상품의 최신 정보를 찾아 준다).
   const searchable = trimmed.length > 0 && !digits;
   // 글자를 칠 때마다 요청하지 않도록, 입력이 0.2초 멈춘 뒤의 검색어(settled)로 묻는다. 한글은 낱자마다 입력이 바뀌어 요청이 많았다.
   const [settled, setSettled] = useState('');
@@ -87,7 +87,7 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
   // 서버 답을 아직 받지 못한 상태. 이때 "없습니다"라고 하면 답이 오기 전에 틀린 말을 하게 된다.
   const waiting = searchable && found === undefined;
   const { data: allMenus = FRANCHISE_MENUS } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus, placeholderData: FRANCHISE_MENUS });
-  // 영문 별칭으로 찾은 것을 뒤에 덧붙인다(영문 검색어가 아니면 빈 목록). 이름으로 이미 찾은 것은 다시 넣지 않는다.
+  // 별칭(영문·한글 줄임말)으로 찾은 것을 뒤에 덧붙인다(별칭 검색어가 아니면 빈 목록). 이름으로 이미 찾은 것은 다시 넣지 않는다.
   // 별칭은 기기에만 있어서, 서버가 "없다"고 답해도 내장 상품은 보여야 한다.
   // 같은 상품인지는 ID나 바코드로 본다(서버의 행이 다른 ID를 가진 경우에도 한 번만 보이게).
   // 단, 서버의 행(a)이 다른 내장 상품의 ID를 가졌으면 바코드가 같아도 다른 상품으로 본다. 같다고 보면 차단되는 내장 상품이 목록에서 사라진다(독립 리뷰 16-5).
@@ -164,6 +164,28 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
   const toast = useSkinPassStore((s) => s.toast);
   const tab = useSkinPassStore((s) => s.tab);
   const setTab = useSkinPassStore((s) => s.setTab);
+  const onboarded = useSkinPassStore((s) => s.onboarded);
+  // 화면 안의 버튼으로 탭이 바뀌거나(홈의 "바코드 스캔하기" 등, main은 탭마다 새로 그려져 누른 버튼이 사라진다) 시작 안내 창이 닫혀
+  // 포커스가 body로 떨어지면 본문(main)으로 옮긴다(QA-05). 화면 읽기 프로그램이 처음으로 돌아가지 않게 하기 위해서다.
+  // - 마지막으로 포커스를 가졌던 요소가 화면에서 사라진 경우에만 옮긴다. 처음 열 때나 알림으로 열려 탭이 바뀐 때(포커스를 가진 적 없음)는 옮기지 않는다.
+  // - 아래쪽 탭 버튼처럼 포커스가 남아 있거나, 열린 창(dialog)이 있으면 건드리지 않는다. 창이 닫힐 때 Sheet가 여는 버튼으로 되돌리는 동작이 먼저다.
+  const mainRef = useRef<HTMLElement>(null);
+  const lastFocused = useRef<Element | null>(null);
+  useEffect(() => {
+    const onFocus = (e: FocusEvent) => { lastFocused.current = e.target instanceof Element ? e.target : null; };
+    document.addEventListener('focusin', onFocus);
+    return () => document.removeEventListener('focusin', onFocus);
+  }, []);
+  // StrictMode에서 효과가 두 번 실행돼도 처음 열 때 옮기지 않도록, 바뀌었는지는 앞의 값과 비교해 본다.
+  const seen = useRef({ tab, onboarded });
+  useEffect(() => {
+    const changed = seen.current.tab !== tab || (!seen.current.onboarded && onboarded);
+    seen.current = { tab, onboarded };
+    if (!changed) return;
+    const lost = !document.activeElement || document.activeElement === document.body;
+    const removed = lastFocused.current !== null && !lastFocused.current.isConnected;
+    if (lost && removed && !document.querySelector('dialog[open]')) mainRef.current?.focus({ preventScroll: true });
+  }, [tab, onboarded]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -188,7 +210,7 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
       </header>
       <ImportantNotice />
       {/* 알림이 떠 있는 동안 아래를 비워, 알림이 화면 아래쪽 버튼을 덮지 않게 한다(알림 높이 44px + 간격 16px). */}
-      <main key={tab} className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${toast ? 'pb-16' : ''}`}>{children}</main>
+      <main key={tab} ref={mainRef} tabIndex={-1} className={`min-h-0 outline-none flex-1 overflow-y-auto overscroll-contain ${toast ? 'pb-16' : ''}`}>{children}</main>
       {/* 메뉴 이름은 12px(글자 단계의 가장 작은 칸)에서 시작해 14px까지만 커진다. 다섯 칸에 나눠 담아야 해서, 글자를 크게 키운 화면에서 그대로 키우면 서로 겹친다. */}
       <nav aria-label="주 메뉴" className="grid shrink-0 grid-cols-5 border-t border-hairline bg-surface/90 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
         {TABS.map(({ key, label, Icon }) => {

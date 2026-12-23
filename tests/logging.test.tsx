@@ -110,6 +110,43 @@ describe('피부 로그 화면', () => {
     expect(screen.getByRole('dialog', { name: '먹은 시각 바꾸기' })).toBeTruthy();
     expect(store().logs[0]!.consumedAt).toBe(before);
   });
+  it('시각 오류를 입력 칸과 연결하고 입력 칸으로 포커스를 옮긴다(QA-09)', () => {
+    store().addLog({ name: '과자', axes: AXES, totalScore: 10 });
+    render(<SkinLogView />);
+    fireEvent.click(screen.getByRole('button', { name: '과자 먹은 시각 바꾸기' }));
+    const sheet = screen.getByRole('dialog', { name: '먹은 시각 바꾸기' });
+    const input = within(sheet).getByLabelText('먹은 시각');
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.click(within(sheet).getByRole('button', { name: '저장' }));
+    const alert = within(sheet).getByRole('alert');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(alert.id);
+    expect(document.activeElement).toBe(input);
+  });
+  it('식단 기록은 기록 있는 날 14일까지 보이고, 더 보기로 14일씩 더 보인다(QA-07)', () => {
+    // 기록 있는 날 30일. 저장소의 setLogTime은 7일까지만 받으므로 직접 넣는다.
+    const logs = Array.from({ length: 30 }, (_, i) => {
+      const at = daysAgo(i);
+      at.setHours(12, 0, 0, 0);
+      return { id: `l${i}`, name: `음식${i}`, consumedAt: at.toISOString(), axes: AXES, totalScore: 10 };
+    });
+    useSkinPassStore.setState({ logs });
+    render(<SkinLogView />);
+    const region = screen.getByRole('region', { name: '식단 기록' });
+    const shown = () => within(region).queryAllByRole('button', { name: /기록 삭제$/ }).length;
+    expect(shown()).toBe(14);
+    fireEvent.click(within(region).getByRole('button', { name: '이전 기록 더 보기' }));
+    expect(shown()).toBe(28);
+    fireEvent.click(within(region).getByRole('button', { name: '이전 기록 더 보기' }));
+    expect(shown()).toBe(30);
+    expect(within(region).queryByRole('button', { name: '이전 기록 더 보기' })).toBeNull();
+  });
+  it('숨은 날이 없으면 더 보기 버튼이 없다', () => {
+    store().addLog({ name: '과자', axes: AXES, totalScore: 10 });
+    render(<SkinLogView />);
+    expect(screen.queryByRole('button', { name: '이전 기록 더 보기' })).toBeNull();
+  });
   it('지난 날을 골라 체크인한다', () => {
     render(<SkinLogView />);
     fireEvent.click(screen.getByRole('button', { name: '어제' }));

@@ -7,7 +7,7 @@
  */
 
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { AxisKey } from '../../../shared/types/domain.ts';
 import { MANUAL_CHOICES, estimateManual } from '../../lib/manualLog.ts';
 import { scalePortion, type Portion } from '../../lib/portion.ts';
@@ -28,11 +28,17 @@ export function ManualLogSheet({ onClose, onSaved, barcode, initialSelected = []
   const [selected, setSelected] = useState<AxisKey[]>([...initialSelected]);
   const [portion, setPortion] = useState<Portion>(1);
   const [missing, setMissing] = useState(false);
+  const nameInput = useRef<HTMLInputElement>(null);
   const eaten = scalePortion(estimateManual(selected), portion);
   const toggle = (axis: AxisKey) => setSelected((s) => (s.includes(axis) ? s.filter((a) => a !== axis) : [...s, axis]));
   function save() {
     const trimmed = name.trim();
-    if (!trimmed) return setMissing(true);
+    if (!trimmed) {
+      // 오류를 입력 칸과 연결하고 입력 칸으로 포커스를 옮긴다(QA-09). 누른 버튼에 머물면 무엇을 고쳐야 하는지 알기 어렵다.
+      setMissing(true);
+      nameInput.current?.focus();
+      return;
+    }
     addLog({ name: `${trimmed} (직접 기록)`, ...eaten, ...(portion === 1 ? {} : { portion }) });
     (onSaved ?? onClose)();
   }
@@ -46,9 +52,9 @@ export function ManualLogSheet({ onClose, onSaved, barcode, initialSelected = []
         {barcode && <p className="-mt-3 text-sm text-ink-muted">바코드 {barcode}</p>}
         <div>
           <label htmlFor="manual-name" className="block text-sm font-semibold">음식 이름</label>
-          <input id="manual-name" data-autofocus type="text" maxLength={40} value={name} onChange={(e) => { setName(e.target.value); setMissing(false); }}
+          <input ref={nameInput} id="manual-name" data-autofocus type="text" aria-invalid={missing || undefined} aria-describedby={missing ? 'manual-name-error' : undefined} maxLength={40} value={name} onChange={(e) => { setName(e.target.value); setMissing(false); }}
             placeholder="예: 집에서 만든 떡볶이" className="mt-1 h-12 w-full rounded-[var(--radius-control)] border border-hairline px-3" />
-          {missing && <p role="alert" className="mt-1 text-sm text-high">음식 이름을 적어 주세요.</p>}
+          {missing && <p id="manual-name-error" role="alert" className="mt-1 text-sm text-high">음식 이름을 적어 주세요.</p>}
         </div>
         <fieldset>
           <legend className="mb-2 text-sm font-semibold">들어 있던 것(여러 개 고를 수 있음)</legend>

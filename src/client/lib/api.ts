@@ -76,6 +76,16 @@ async function requestHit(path: string): Promise<ProductHit> {
 export const fetchProduct = (id: string): Promise<ProductHit | null> =>
   requestHit(`/api/products/id/${encodeURIComponent(id)}`).catch(() => null);
 
+/**
+ * fetchProduct와 같지만 없음과 실패를 나눈다. 서버가 없다고(404) 답하면 'missing', 연결 실패·5xx·형식 오류는 ApiError를 던진다.
+ * 최근 목록(useRecentProducts)이 지워진 상품을 실패로 세지 않게 쓴다.
+ */
+export const fetchProductOrMissing = (id: string): Promise<ProductHit | 'missing'> =>
+  requestHit(`/api/products/id/${encodeURIComponent(id)}`).catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 404) return 'missing' as const;
+    throw error;
+  });
+
 export interface BarcodeResult {
   hit: ProductHit;
   /** 실제로 비춘 바코드. 돌려받은 상품의 바코드와 같을 때만 검수를 인정한다. */

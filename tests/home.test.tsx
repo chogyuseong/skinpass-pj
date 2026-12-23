@@ -163,6 +163,32 @@ describe('서버에만 있는 상품의 최근 목록', () => {
     expect(within(list).queryByText(/바나나맛 가공유/)).toBeNull();
   });
 
+  it('서버에서 지워진 상품(404)은 실패로 세지 않고 조용히 빠지며, 다시 묻지 않는다', async () => {
+    const fetchMock = serve(new Set(['d1-a']));
+    useSkinPassStore.setState({ recentProductIds: ['d1-gone', 'd1-b', 'd1-a'] });
+    mount();
+    const list = screen.getByRole('region', { name: '최근 확인한 상품' });
+    await within(list).findByText('서버 전용 음료');
+    // 연결 실패(d1-a)만 실패로 센다.
+    expect(await within(list).findByText(/상품 1개를 불러오지 못했습니다/)).toBeTruthy();
+    expect(names(list).filter((n) => !n.includes('다시 시도'))).toHaveLength(1);
+    const goneCalls = () => productCalls(fetchMock).filter(([url]) => String(url).endsWith('/d1-gone')).length;
+    expect(goneCalls()).toBe(1);
+    fireEvent.click(within(list).getByRole('button', { name: '다시 시도' }));
+    await within(list).findByText(/상품 1개를 불러오지 못했습니다/);
+    expect(goneCalls()).toBe(1);
+    // 저장소의 ID는 지우지 않는다.
+    expect(store().recentProductIds).toEqual(['d1-gone', 'd1-b', 'd1-a']);
+  });
+
+  it('최근 상품이 모두 서버에서 지워졌으면 예시 상품을 보여 준다', async () => {
+    serve();
+    useSkinPassStore.setState({ recentProductIds: ['d1-gone', 'd1-gone2'] });
+    mount();
+    expect(await screen.findByRole('region', { name: '예시 상품으로 체험하기' })).toBeTruthy();
+    expect(screen.queryByText(/불러오지 못했습니다/)).toBeNull();
+  });
+
   it('내장 상품만 있으면 서버에 묻지 않는다', () => {
     const fetchMock = serve();
     useSkinPassStore.setState({ recentProductIds: ['p-maeil-soy', 'p-shin-black'] });

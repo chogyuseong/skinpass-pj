@@ -21,13 +21,18 @@ export function parseBackup(text: string): Saved | null {
   }
 }
 
-/** 지금 기록을 지우지 않고 합친다. 유제품 차단은 어느 한쪽이라도 켜져 있으면 켠다. */
+/**
+ * 지금 기록을 지우지 않고 합친다. 유제품 차단은 어느 한쪽이라도 켜져 있으면 켠다.
+ * 피부 타입과 하루 한도는 지금 기기에 식단 기록과 체크인이 하나도 없으면(새 기기) 파일의 것을, 있으면 지금 것을 쓴다(QA-08).
+ */
 export function mergeBackup(current: Saved, incoming: Saved): Saved {
   // 앞에 있는 것(지금 기기의 기록)을 남기고 뒤의 중복은 버린다. 파일 안의 중복도 함께 걸러진다.
   const unique = <T,>(items: readonly T[], key: (item: T) => string) => [...new Map([...items].reverse().map((item) => [key(item), item])).values()].reverse();
+  const fresh = current.logs.length === 0 && current.checkins.length === 0;
   return {
     profile: {
       ...current.profile,
+      ...(fresh ? { skinType: incoming.profile.skinType, dailyLoadBudget: incoming.profile.dailyLoadBudget } : {}),
       strictDairyFree: current.profile.strictDairyFree || incoming.profile.strictDairyFree,
       strictCrossContamination: current.profile.strictCrossContamination || incoming.profile.strictCrossContamination,
     },

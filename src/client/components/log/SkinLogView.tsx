@@ -6,7 +6,7 @@
  */
 
 import { ChevronDown, Trash2, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { MIN_CHECKINS, MIN_GROUP_SIZE, analyzeCorrelation } from '../../../shared/engine/correlationEngine.ts';
 import type { ConsumptionLog, SkinStatus } from '../../../shared/types/domain.ts';
 import { STATUS_LABEL, dayKey, dayLabel, timeLabel } from '../../lib/format.ts';
@@ -19,11 +19,14 @@ import { TriggerChart } from './TriggerChart.tsx';
 import { ManualLogSheet } from './ManualLogSheet.tsx';
 
 const STATUSES = Object.keys(STATUS_LABEL) as SkinStatus[];
+/** 식단 기록을 한 번에 더 보여 주는 기록 있는 날 수 */
+const DAYS_PER_PAGE = 14;
 
 function Report() {
   const logs = useSkinPassStore((s) => s.logs);
   const checkins = useSkinPassStore((s) => s.checkins);
   const [preview, setPreview] = useState(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const report = useMemo(() => {
     const data = preview ? buildPreview() : { logs, checkins };
     return analyzeCorrelation(data.logs, data.checkins);
@@ -31,11 +34,11 @@ function Report() {
   const done = MIN_CHECKINS - report.remainingCheckins;
   return (
     <section className="card p-5" aria-labelledby="report-title">
-      <h2 id="report-title" className="font-semibold">내 피부 트리거 리포트</h2>
+      <h2 id="report-title" ref={titleRef} tabIndex={-1} className="font-semibold outline-none">내 피부 트리거 리포트</h2>
       {preview && (
         <p className="mt-3 flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-caution-line bg-caution-tint pl-3 text-sm">
           예시 데이터로 만든 화면입니다
-          <button type="button" onClick={() => setPreview(false)} className="min-h-11 shrink-0 px-3 font-semibold underline underline-offset-4">예시 지우기</button>
+          <button type="button" onClick={() => { setPreview(false); titleRef.current?.focus(); }} className="min-h-11 shrink-0 px-3 font-semibold underline underline-offset-4">예시 지우기</button>
         </p>
       )}
       {!report.ready ? (
@@ -51,14 +54,22 @@ function Report() {
       ) : (
         <div className="mt-3">
           <p className="text-lg font-semibold">{report.topTrigger ? report.topTrigger.message : '아직 뚜렷한 트리거가 보이지 않습니다'}</p>
-          {!report.topTrigger && <p className="mt-1 text-sm text-ink-secondary">식단 기록과 체크인을 이어가면 그때마다 다시 비교합니다. 트러블이 난 날과 맑은 날이 각각 {MIN_GROUP_SIZE}번은 있어야 합니다.</p>}
+          {/* 날 수를 채웠는데도 "각각 4번은 있어야 합니다"를 보여 주면 기록이 부족한 것처럼 읽힌다(QA-06). 채웠으면 차이가 우연과 구분될 만큼 크지 않았다고 알린다. */}
+          {!report.topTrigger && (
+            <p className="mt-1 text-sm text-ink-secondary">
+              {report.flareCount >= MIN_GROUP_SIZE && report.clearCount >= MIN_GROUP_SIZE
+                ? '트러블이 난 날과 맑은 날의 식단 차이가 우연으로도 생길 수 있는 정도여서 트리거로 보지 않았습니다. 식단 기록과 체크인을 이어가면 그때마다 다시 비교합니다.'
+                : `식단 기록과 체크인을 이어가면 그때마다 다시 비교합니다. 트러블이 난 날과 맑은 날이 각각 ${MIN_GROUP_SIZE}번은 있어야 합니다.`}
+            </p>
+          )}
           <p className="mb-4 mt-1 text-sm text-ink-muted">트러블 {report.flareCount}번, 맑음 {report.clearCount}번을 비교했습니다.</p>
           <TriggerChart insights={report.insights} />
           <p className="mt-3 text-sm text-ink-secondary">수면, 스트레스, 생리 주기, 화장품처럼 기록하지 않은 이유일 수도 있습니다. 원인을 확정하는 결과가 아닙니다.</p>
         </div>
       )}
+      {/* 누른 버튼이 사라져 포커스가 body로 떨어지지 않게 리포트 제목으로 옮긴다(QA-05). */}
       {!preview && (
-        <button type="button" onClick={() => setPreview(true)} className="btn-secondary mt-4 h-12 w-full text-sm">14일 예시 기록으로 리포트 미리보기</button>
+        <button type="button" onClick={() => { setPreview(true); titleRef.current?.focus(); }} className="btn-secondary mt-4 h-12 w-full text-sm">14일 예시 기록으로 리포트 미리보기</button>
       )}
     </section>
   );
@@ -72,6 +83,7 @@ function LogTimeSheet({ log, onClose }: { log: ConsumptionLog; onClose: () => vo
   const setLogTime = useSkinPassStore((s) => s.setLogTime);
   const [value, setValue] = useState(() => localInput(new Date(log.consumedAt)));
   const [error, setError] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
   const now = new Date();
   const oldest = new Date(now);
   oldest.setDate(now.getDate() - 6);
@@ -80,8 +92,10 @@ function LogTimeSheet({ log, onClose }: { log: ConsumptionLog; onClose: () => vo
     // datetime-local 값은 시간대가 없어 기기 시간대로 읽힌다.
     // 칸을 비우면 읽을 수 없는 날짜가 되어 toISOString()이 RangeError를 냈다(QA-03). 저장소에 넘기기 전에 거른다.
     const at = new Date(value);
-    if (!Number.isNaN(at.getTime()) && setLogTime(log.id, at.toISOString())) onClose();
-    else setError(true);
+    if (!Number.isNaN(at.getTime()) && setLogTime(log.id, at.toISOString())) return onClose();
+    // 오류를 입력 칸과 연결하고 입력 칸으로 포커스를 옮긴다(QA-09).
+    setError(true);
+    input.current?.focus();
   }
   return (
     <Sheet label="먹은 시각 바꾸기" onClose={onClose}>
@@ -91,10 +105,10 @@ function LogTimeSheet({ log, onClose }: { log: ConsumptionLog; onClose: () => vo
           <button type="button" onClick={onClose} aria-label="닫기" className="-mr-3 -mt-2 grid size-11 shrink-0 place-items-center"><X size={20} strokeWidth={1.5} /></button>
         </div>
         <label className="mt-3 block text-sm font-semibold" htmlFor="log-time">먹은 시각</label>
-        <input id="log-time" type="datetime-local" value={value} min={localInput(oldest)} max={localInput(now)} onChange={(e) => { setValue(e.target.value); setError(false); }}
+        <input ref={input} id="log-time" type="datetime-local" aria-invalid={error || undefined} aria-describedby={error ? 'log-time-hint log-time-error' : 'log-time-hint'} value={value} min={localInput(oldest)} max={localInput(now)} onChange={(e) => { setValue(e.target.value); setError(false); }}
           className="mt-1 h-12 w-full rounded-[var(--radius-control)] border border-hairline px-3" />
-        <p className="mt-1 text-sm text-ink-secondary">최근 7일 안의 지난 시각으로 바꿀 수 있습니다. 피부 트리거 분석은 먹은 시각을 기준으로 합니다.</p>
-        {error && <p role="alert" className="mt-2 text-sm text-high">최근 7일 안의 지난 시각을 골라 주세요.</p>}
+        <p id="log-time-hint" className="mt-1 text-sm text-ink-secondary">최근 7일 안의 지난 시각으로 바꿀 수 있습니다. 피부 트리거 분석은 먹은 시각을 기준으로 합니다.</p>
+        {error && <p id="log-time-error" role="alert" className="mt-2 text-sm text-high">최근 7일 안의 지난 시각을 골라 주세요.</p>}
         <button type="button" onClick={save} className="btn-primary mt-4 h-12 w-full">저장</button>
       </div>
     </Sheet>
@@ -118,14 +132,18 @@ export function SkinLogView() {
   const label = dayLabel(day);
   const [editing, setEditing] = useState<ConsumptionLog | null>(null);
   const [manual, setManual] = useState(false);
-  const groups = useMemo(() => {
+  // 보여 줄 기록 있는 날 수. 처음엔 14일이고 "이전 기록 더 보기"로 14일씩 늘린다(QA-07). 전에는 나머지가 말없이 숨었다.
+  const [dayLimit, setDayLimit] = useState(DAYS_PER_PAGE);
+  const logTitle = useRef<HTMLHeadingElement>(null);
+  const allGroups = useMemo(() => {
     const map = new Map<string, ConsumptionLog[]>();
     for (const log of [...logs].sort((a, b) => b.consumedAt.localeCompare(a.consumedAt))) {
       const key = dayKey(log.consumedAt);
       map.set(key, [...(map.get(key) ?? []), log]);
     }
-    return [...map].slice(0, 14);
+    return [...map];
   }, [logs]);
+  const groups = allGroups.slice(0, dayLimit);
   return (
     <div className="space-y-4 px-5 py-5">
       <section className="card p-5" aria-labelledby="checkin-title">
@@ -152,7 +170,7 @@ export function SkinLogView() {
       <Report />
       <section aria-labelledby="log-title">
         <div className="flex items-center justify-between pr-0">
-          <h2 id="log-title" className="font-semibold">식단 기록</h2>
+          <h2 id="log-title" ref={logTitle} tabIndex={-1} className="font-semibold outline-none">식단 기록</h2>
           {/* 바코드나 메뉴로 찾을 수 없는 음식(집밥 등)도 기록을 이어갈 수 있게 한다. */}
           <button type="button" onClick={() => setManual(true)} className="min-h-11 px-2 text-sm font-semibold underline underline-offset-4">직접 기록</button>
         </div>
@@ -171,12 +189,16 @@ export function SkinLogView() {
                     </button>
                   </span>
                   <span className="font-semibold">{log.totalScore}</span>
-                  <button type="button" onClick={() => removeLog(log.id)} aria-label={`${log.name} 기록 삭제`} className="grid size-11 place-items-center text-ink-muted"><Trash2 size={20} strokeWidth={1.5} /></button>
+                  {/* 지운 버튼이 사라져 포커스가 body로 떨어지지 않게 "식단 기록" 제목으로 옮긴다(QA-05). */}
+                  <button type="button" onClick={() => { removeLog(log.id); logTitle.current?.focus(); }} aria-label={`${log.name} 기록 삭제`} className="grid size-11 place-items-center text-ink-muted"><Trash2 size={20} strokeWidth={1.5} /></button>
                 </li>
               ))}
             </ul>
           </div>
         ))}
+        {allGroups.length > groups.length && (
+          <button type="button" onClick={() => setDayLimit((n) => n + DAYS_PER_PAGE)} className="btn-secondary mt-3 h-12 w-full text-sm">이전 기록 더 보기</button>
+        )}
       </section>
       {manual && <ManualLogSheet onClose={() => setManual(false)} />}
       {editing && <LogTimeSheet log={editing} onClose={() => setEditing(null)} />}
