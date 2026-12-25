@@ -3,7 +3,7 @@
 /*
  * 디자인 토큰. 여기에 --color-이름을 더하면 bg-이름, text-이름 클래스로 쓸 수 있다.
  * 색은 화면 여러 곳에서 쓰므로 컴포넌트에 색상 값을 직접 적지 않고 토큰을 쓴다.
- * 작은 글자에는 ink 계열을 쓴다. 등급 색은 흰 바탕 대비 4.5를 넘지만, 화면을 조용하게 두려고 결과 창의 막대·판정 상자와 등급 표시에만 쓴다.
+ * 작은 글자에는 ink 계열을 쓴다. 등급 색은 흰 바탕·살구 바탕 대비 4.5를 넘지만, 화면을 조용하게 두려고 결과 창의 막대·판정 상자와 등급 표시에만 쓴다.
  */
 @theme {
   --font-sans: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
@@ -18,46 +18,54 @@
   --text-title: 1.375rem;
   --text-hero: 1.75rem;
   /*
-   * 브랜드: 사용자가 만든 시안(skinpass.html, 2026-12-09)을 따른다. 미색 바탕(canvas) 위의 흰 카드(surface), 검은 주 버튼(brand).
+   * 브랜드(2026-12-25 살아 움직이는 화면): 살구빛 바탕(canvas) 위의 흰 카드(surface), 진한 자두색 주 버튼(brand).
+   * 처음의 흑백 시안(skinpass.html, 2026-12-09)에서 바꿨다. 토큰 이름은 그대로 두고 값만 바꿨으므로 전 화면에 함께 퍼진다.
    * 등급 색(초록·파랑·주황·빨강)은 판정의 뜻을 가지므로 브랜드 색으로 쓰지 않고, 큰 숫자·막대·테두리·판정 글자에만 쓴다.
-   * 대비(WCAG): ink-muted는 흰 바탕 5.1, canvas 4.8. brand-tint(4.5 아래) 위에는 흐린 글자를 쓰지 않는다. 흰 글자는 brand 위에서 17.7.
+   * 대비(WCAG, 흰 바탕 / canvas / brand-tint): ink 16.9 / 15.9 / 14.3, ink-secondary 8.5 / 8.0 / 7.2, ink-muted 6.1 / 5.7 / 5.1.
+   * 그래서 brand-tint 위에도 흐린 글자를 쓸 수 있다. 흰 글자는 brand 위에서 12.3. 확인할 테스트: tests/theme.test.ts
    */
-  --color-page: #efefed;
-  --color-canvas: #f7f7f5;
+  --color-page: #fbeee5;
+  --color-canvas: #fff7f1;
   --color-surface: #ffffff;
-  --color-hairline: #eaeae5;
-  --color-ink: #141413;
-  --color-ink-secondary: #57574f;
-  --color-ink-muted: #6e6e6a;
-  --color-brand: #18181b;
-  --color-brand-tint: #f0f0ec;
+  --color-hairline: #f3dfd3;
+  --color-ink: #2a1722;
+  --color-ink-secondary: #5c4753;
+  --color-ink-muted: #735c67;
+  --color-brand: #5b1f3f;
+  --color-brand-tint: #fde8dc;
+  /*
+   * 홈의 물방울(ui/LoadDrop.tsx) 물빛. 등급 색으로 물들이지 않고 늘 살구·산호 계열이다. 상태는 차오른 높이와 글자로 알린다.
+   * 물방울 위에 글자를 얹으면 ink를 쓴다(drop 위 8.4). 흰 글자는 얹지 않는다.
+   */
+  --color-drop: #ff9e78;
+  --color-drop-deep: #f58a63;
   /* 모서리: 창(sheet) > 카드 > 버튼 > 작은 표시 순으로 중요한 것일수록 둥글게. */
   --radius-sheet: 1.75rem;
-  --radius-card: 1rem;
-  --radius-control: 0.75rem;
+  --radius-card: 1.25rem;
+  --radius-control: 0.875rem;
   --radius-chip: 0.5rem;
-  --shadow-card: 0 2px 12px -2px rgb(20 20 19 / 0.04), 0 1px 3px -1px rgb(20 20 19 / 0.02);
-  --shadow-sheet: 0 -12px 40px -8px rgb(20 20 19 / 0.14);
+  /* 그림자는 검정 대신 자두색(brand) 계열로 아주 옅게 둔다. 살구 바탕 위에서 회색 그림자가 탁해 보였다. */
+  --shadow-card: 0 6px 18px -8px rgb(91 31 63 / 0.12), 0 1px 3px -1px rgb(91 31 63 / 0.06);
+  --shadow-sheet: 0 -12px 40px -8px rgb(91 31 63 / 0.18);
   /*
    * 등급 색. 식품 포장지 뒷면의 알레르기 표시 상자처럼, 판정은 채운 바탕이 아니라 가는 테두리(*-line)와 글자색으로 보인다.
-   * 색을 쓰는 곳은 결과 창의 항목 막대·판정 상자와 목록의 등급 표시뿐이다. 채도를 낮춰 화면이 조용하게 보이도록 했다(2026-12-17).
-   * 대비(WCAG, 흰 바탕 / canvas / 각 tint): clean 5.29 / 4.93 / 4.75, moderate 6.16 / 5.74 / 5.49, caution 5.02 / 4.68 / 4.51, high 5.65 / 5.27 / 5.02.
-   * 그래서 등급 색 글자는 흰 바탕·canvas·tint 어디에 놓아도 4.5를 넘는다.
-   * *-line은 등급 색을 흰색과 35%로 섞은 값(테두리 전용, 글자에 쓰지 않는다).
-   * *-tint는 등급 색을 #fafaf8과 5%로 섞은 거의 무채색 바탕. tint 위의 ink-muted도 4.5를 넘는다(4.55~4.60).
+   * 색을 쓰는 곳은 결과 창의 항목 막대·판정 상자와 목록의 등급 표시뿐이다. 살구 바탕에서도 4.5를 넘도록 clean·caution·high를 조금 진하게 했다(2026-12-25).
+   * 대비(WCAG, 흰 바탕 / canvas / brand-tint / 각 tint): clean 5.81 / 5.48 / 4.91 / 5.16, moderate 6.16 / 5.82 / 5.21 / 5.48,
+   * caution 5.56 / 5.24 / 4.70 / 4.95, high 6.07 / 5.73 / 5.13 / 5.34. 그래서 등급 색 글자는 어디에 놓아도 4.5를 넘는다.
+   * *-line은 테두리 전용(글자에 쓰지 않는다). *-tint는 바탕에 가까운 옅은 색이고, tint 위의 ink-muted도 4.5를 넘는다(5.35~5.41).
    */
-  --color-clean-line: #b1d0c4;
+  --color-clean-line: #b0cec2;
   --color-moderate-line: #b6c7e4;
-  --color-caution-line: #e5c3a9;
-  --color-high-line: #e7bab7;
-  --color-clean: #1f7a55;
-  --color-clean-tint: #eff4f0;
+  --color-caution-line: #e1c1a9;
+  --color-high-line: #e4b9b6;
+  --color-clean: #1c7350;
+  --color-clean-tint: #f1f2ec;
   --color-moderate: #2f5fb3;
-  --color-moderate-tint: #f0f2f5;
-  --color-caution: #b45309;
-  --color-caution-tint: #f7f2ec;
-  --color-high: #b93a32;
-  --color-high-tint: #f7f0ee;
+  --color-moderate-tint: #f3f1f2;
+  --color-caution: #a94e08;
+  --color-caution-tint: #faf0e8;
+  --color-high: #b2362f;
+  --color-high-tint: #faeeea;
   /* 피부 로그 그래프의 두 막대. 맑은 날은 moderate와 같은 값을 써 왔으므로 함께 낮췄다. 트러블 난 날(흰 바탕 5.18)은 원래 차분해 그대로 둔다. */
   --color-flare: #c2410c;
   --color-clear-day: #2f5fb3;
@@ -101,9 +109,9 @@
   }
   .sheet[open] { animation: sheet-up 320ms cubic-bezier(0.22, 1, 0.36, 1); }
   /* 아래에서 올라오는 창 위쪽의 손잡이 모양. 끌어서 닫는 기능은 없고, 창이라는 것을 알려 주는 표시다. */
-  .sheet:not(.sheet-top)::before { content: ''; display: block; width: 2.5rem; height: 0.25rem; margin: 0.75rem auto 0.25rem; border-radius: 9999px; background: #e5e5e5; }
+  .sheet:not(.sheet-top)::before { content: ''; display: block; width: 2.5rem; height: 0.25rem; margin: 0.75rem auto 0.25rem; border-radius: 9999px; background: rgb(91 31 63 / 0.16); }
   /* 배경을 스크롤 영역으로 만들어야 overscroll-behavior가 먹어, 배경 위에서 민 동작이 뒤 화면으로 넘어가지 않는다. */
-  .sheet::backdrop { background: rgb(20 20 19 / 0.45); backdrop-filter: blur(2px); overflow: hidden; overscroll-behavior: contain; }
+  .sheet::backdrop { background: rgb(42 23 34 / 0.45); backdrop-filter: blur(2px); overflow: hidden; overscroll-behavior: contain; }
   .sheet-top { margin: 0 auto auto; border-radius: 0 0 var(--radius-sheet) var(--radius-sheet); }
   .sheet-top[open] { animation: none; }
 }
@@ -116,7 +124,9 @@
   .btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: var(--radius-control); border: 1px solid var(--color-hairline); background: var(--color-surface); color: var(--color-ink); font-weight: 600; }
   /* 흰 카드. 목록 한 줄이나 한 덩어리 정보를 담는다. */
   .card { border-radius: var(--radius-card); border: 1px solid var(--color-hairline); background: var(--color-surface); box-shadow: var(--shadow-card); }
-  .btn-primary:active, .btn-secondary:active { transform: scale(0.98); }
+  /* 누르면 살짝 눌렸다가 150ms에 돌아온다. 손가락 아래에서 버튼이 반응한다는 것을 알린다. */
+  .btn-primary, .btn-secondary { transition: transform 150ms ease-out, background-color 150ms ease-out; }
+  .btn-primary:active, .btn-secondary:active { transform: scale(0.97); }
   .btn-primary:disabled, .btn-secondary:disabled { opacity: 0.5; transform: none; }
 }
 
@@ -129,9 +139,33 @@
   &::-webkit-scrollbar { display: none; }
 }
 
-@keyframes sheet-up { from { transform: translateY(100%); } }
+/*
+ * 짧은 반응(2026-12-25). 반응은 150~250ms, 차오름은 900ms 이하이고 transform과 opacity만 움직인다.
+ * 모든 키프레임은 from(처음 모습)만 적는다. 움직임을 끄면 요소의 원래 스타일, 곧 마지막 모습이 그대로 보인다.
+ * 움직임이 끝나기를 기다리는 버튼은 없다. 들어오는 중에도 누를 수 있다.
+ */
+@layer components {
+  /* 탭을 바꾸면 본문이 살짝 올라오며 나타난다. */
+  .view-in { animation: view-in 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+  /* 목록·카드가 차례로 올라온다. style의 --i(0부터)마다 40ms씩 늦추고, 9번째부터는 8번째와 같이 나온다. */
+  .rise-in { animation: rise-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: calc(min(var(--i, 0), 8) * 40ms); }
+  /* 왼쪽에서 차오르는 막대. 너비는 style로 정하고 scaleX로만 움직인다. 늦추려면 style의 --d(예: 80ms). */
+  .fill-x { transform-origin: left center; animation: fill-x 700ms cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: var(--d, 0ms); }
+  /* 고른 버튼이 한 번 짧게 튄다. */
+  .pop { animation: pop 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+}
 
-/* 기기에서 움직임 줄이기를 켠 사용자를 위한 설정 */
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fill-x { from { transform: scaleX(0); } }
+@keyframes pop { from { transform: scale(0.94); } }
+
+/*
+ * 기기에서 움직임 줄이기를 켠 사용자를 위한 설정.
+ * 전에는 길이만 0.01ms로 줄였는데, 무한 반복하는 움직임(물방울의 물결)은 그러면 매우 빠르게 깜빡인다. 그래서 움직임을 아예 끈다.
+ * 키프레임이 처음 모습만 적혀 있어서(위 설명) 끄면 마지막 모습이 보인다. 전환(transition)은 바로 끝나게 한다.
+ */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation: none !important; transition-duration: 0.01ms !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
 }

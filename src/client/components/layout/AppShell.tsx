@@ -23,7 +23,7 @@ import { loadStatus } from '../../lib/loadStatus.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
 import { useRecentProducts } from '../../lib/useRecentProducts.ts';
 
-// 시안(skinpass.html)처럼 스캔을 가운데에 검은 원으로 둔다. 시안에 없던 프로필은 설정(유제품 차단, 알림, 기록 내보내기)이 있어 남긴다.
+// 시안(skinpass.html)처럼 스캔을 가운데의 둥근 brand(자두색) 원으로 둔다. 시안에 없던 프로필은 설정(유제품 차단, 알림, 기록 내보내기)이 있어 남긴다.
 const TABS = [
   { key: 'home', label: '홈', Icon: House },
   { key: 'dining', label: '카페·외식', Icon: Coffee },
@@ -219,7 +219,7 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
             <button key={key} type="button" onClick={() => setTab(key)} aria-current={current ? 'page' : undefined}
               className={`flex h-16 flex-col items-center justify-center gap-1 text-[clamp(12px,0.75rem,14px)] ${current ? 'font-semibold text-ink' : 'font-medium text-ink-muted'}`}>
               {key === 'scan'
-                // 스캔은 가장 자주 쓰는 행동이라 검은 원으로 눈에 띄게 한다.
+                // 스캔은 가장 자주 쓰는 행동이라 brand(자두색) 원으로 눈에 띄게 한다.
                 ? <span className="-mt-1 grid size-9 place-items-center rounded-full bg-brand text-white shadow-sm"><Icon size={18} strokeWidth={2} aria-hidden="true" /></span>
                 : <Icon size={22} strokeWidth={current ? 2.2 : 1.75} aria-hidden="true" />}
               {label}
