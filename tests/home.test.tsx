@@ -60,6 +60,8 @@ describe('홈', () => {
 
   it('바코드 스캔하기를 누르면 스캔 탭으로 간다', () => {
     mount();
+    // 첫 화면에서 베타라 상품이 적다는 것을 미리 알린다(2026-12-21 소비자 관점 검토).
+    expect(screen.getByText('베타라 등록된 상품이 아직 적습니다')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '바코드 스캔하기' }));
     expect(store().tab).toBe('scan');
   });

@@ -60,10 +60,11 @@ function TodayDrop({ todayKey }: { todayKey: string }) {
       <p className="text-xs font-medium text-ink-muted">{date}</p>
       <h2 id="load-title" className="mt-0.5 text-lg font-bold">오늘의 피부 부하</h2>
       {/* 물방울을 눌러도 피부 로그로 간다(손가락이 먼저 가는 곳). 키보드와 화면 읽기는 아래 "피부 로그 보기" 버튼을 쓴다. */}
-      <div className="mt-2 cursor-pointer" onClick={() => setTab('log')}>
+      <div className="mt-1 cursor-pointer" onClick={() => setTab('log')}>
         <LoadDrop load={load} budget={budget} dayKey={todayKey} />
       </div>
-      <p className="mt-2 text-title font-bold tracking-[-0.02em]">{status.label}</p>
+      {/* 상태 점은 제목줄 표시(AppShell의 LoadPill)와 같다. 물 색은 늘 같으므로, 한도를 넘었는지는 점의 색과 글로 구분한다. */}
+      <p className="mt-1 inline-flex items-center gap-2 text-title font-bold tracking-[-0.02em]"><span className={`size-2.5 shrink-0 rounded-full ${status.dot}`} aria-hidden="true" />{status.label}</p>
       <p className="mt-0.5 text-sm text-ink-secondary">{load === 0 ? '먹은 것을 기록하면 물방울이 차오릅니다' : `하루 한도 ${budget}pt 기준`}</p>
       <button type="button" onClick={() => setTab('log')} className="inline-flex min-h-11 items-center gap-0.5 px-3 text-sm font-semibold text-brand underline-offset-4 hover:underline">
         피부 로그 보기<ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
@@ -124,11 +125,11 @@ export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => v
   const recent = useRecentProducts();
   const list = recent.hasRecent ? recent.products : SAMPLE_IDS.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []);
   return (
-    <div className="space-y-4 px-5 pb-6 pt-4">
+    <div className="space-y-4 px-5 pb-6 pt-3">
       <TodayDrop todayKey={todayKey} />
       <TodayAxes todayKey={todayKey} />
       <CheckinCard todayKey={todayKey} />
-      {/* 전에는 "먹기 전에 바코드를 비춰 보세요" 제목이 있는 큰 카드였다. 물방울과 체크인까지 한 화면에 들도록 버튼 하나로 줄였다(2026-12-25). */}
+      {/* 전에는 "먹기 전에 바코드를 비춰 보세요" 제목이 있는 큰 카드였다. 물방울과 체크인까지 한 화면에 들도록 버튼과 보조 글자로 줄였다(2026-12-25). */}
       <div className="space-y-2">
         <button type="button" onClick={() => setTab('scan')} className="btn-primary h-14 w-full text-base shadow-[var(--shadow-card)]">
           <ScanLine size={20} strokeWidth={2} aria-hidden="true" />바코드 스캔하기
@@ -136,6 +137,8 @@ export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => v
         <button type="button" onClick={onSearch} className="card flex h-12 w-full items-center gap-3 px-4 text-left text-sm text-ink-muted">
           <Search size={18} strokeWidth={2} aria-hidden="true" />상품·메뉴 이름 또는 바코드 숫자로 찾기
         </button>
+        {/* 첫 화면에서 미리 알린다(2026-12-21 소비자 관점 검토). 찾는 상품이 없어도 앱이 고장 난 것으로 읽히지 않게 하기 위해서다. */}
+        <p className="text-center text-xs text-ink-muted">베타라 등록된 상품이 아직 적습니다</p>
       </div>
       <HomeInstallHint />
       <section aria-labelledby="list-title" className="space-y-2.5">

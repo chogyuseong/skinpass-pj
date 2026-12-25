@@ -10,12 +10,15 @@ import { STATUS_LABEL } from '../../lib/format.ts';
 
 const STATUSES = Object.keys(STATUS_LABEL) as SkinStatus[];
 
-// 24칸 선 그림. 맑음은 둥근 빛, 유분·좁쌀은 물방울과 작은 점, 화농성은 솟은 둥근 점, 홍조는 볼의 빗금.
+// 24칸 선 그림. 넷 모두 같은 둥근 얼굴 윤곽(표정 없음) 안의 무늬로 한 벌처럼 보인다(2026-12-25 검토).
+// 맑음은 빛 반사, 유분·좁쌀은 작은 점 여러 개, 화농성은 조금 큰 점 둘, 홍조는 양 볼의 빗금. 징그럽거나 겁주는 모양은 피한다.
+const FACE = 'M12 3.5a8.5 8.5 0 1 1 0 17a8.5 8.5 0 0 1 0-17z';
+const ring = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 const ICONS: Record<SkinStatus, string[]> = {
-  CLEAR: ['M12 5a7 7 0 1 1 0 14a7 7 0 0 1 0-14z', 'M9 9.5a3.5 3.5 0 0 1 3-1.5'],
-  OILY_CONGESTED: ['M12 4c2.5 3.2 4.5 5.8 4.5 8.5a4.5 4.5 0 0 1-9 0C7.5 9.8 9.5 7.2 12 4z', 'M18.5 17.5h.01', 'M20 13.5h.01', 'M5 17h.01'],
-  INFLAMED_ACNE: ['M4 17.5h16', 'M7.5 17.5a4.5 4.5 0 0 1 9 0', 'M12 14.2h.01'],
-  REDNESS: ['M12 5a7 7 0 1 1 0 14a7 7 0 0 1 0-14z', 'M8.5 14l2-2.5', 'M11.5 15l2-2.5', 'M14.5 13.2l1.4-1.8'],
+  CLEAR: [FACE, 'M7.8 10.2a4.6 4.6 0 0 1 2.6-2.8', 'M15.8 15.6h.01'],
+  OILY_CONGESTED: [FACE, 'M9 9.5h.01', 'M12.5 8.8h.01', 'M15.2 10.6h.01', 'M8.6 13.4h.01', 'M11.6 12.6h.01', 'M14.6 14.4h.01'],
+  INFLAMED_ACNE: [FACE, ring(9.8, 10.6, 1.5), ring(14.6, 14.2, 1.2)],
+  REDNESS: [FACE, 'M6.6 14l1.6-1.6', 'M7.8 15.6l1.6-1.6', 'M14.6 14l1.6-1.6', 'M15.8 15.6l1.6-1.6'],
 };
 
 export function CheckinButtons({ value, onPick, labelledBy }: { value: SkinStatus | undefined; onPick: (s: SkinStatus) => void; labelledBy: string }) {
