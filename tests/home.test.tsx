@@ -90,6 +90,64 @@ describe('홈', () => {
     expect(screen.getByRole('searchbox')).toBeTruthy();
   });
 
+  // 2026-12-25: 아침 체크인을 홈에서 한 번 눌러 끝낸다. 전에는 "체크인하기"를 눌러 피부 로그로 가야 했다.
+  it('홈에서 바로 체크인하고, 다시 누르면 바뀌며 하루에 하나만 남는다', () => {
+    mount();
+    const group = screen.getByRole('group', { name: '오늘 아침 피부는 어떤가요' });
+    fireEvent.click(within(group).getByRole('button', { name: '맑음' }));
+    expect(store().tab).toBe('home');
+    expect(store().checkins).toHaveLength(1);
+    expect(store().checkins[0]!.status).toBe('CLEAR');
+    expect(within(group).getByRole('button', { name: '맑음' }).getAttribute('aria-pressed')).toBe('true');
+    const card = screen.getByRole('region', { name: '오늘 아침 피부는 어떤가요' });
+    // 저장했다고 알리고, 분석까지 남은 체크인 수를 알린다(analyzeCorrelation의 remainingCheckins, MIN_CHECKINS 14번 중 1번).
+    expect(within(card).getByRole('status').textContent).toMatch(/체크인을 저장했습니다.*13번 더 하면 분석을 시작합니다/);
+    fireEvent.click(within(group).getByRole('button', { name: '홍조' }));
+    expect(store().checkins).toHaveLength(1);
+    expect(store().checkins[0]!.status).toBe('REDNESS');
+    expect(within(group).getByRole('button', { name: '맑음' }).getAttribute('aria-pressed')).toBe('false');
+    expect(within(group).getByRole('button', { name: '홍조' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('홈에는 피부 로그로 보내는 "체크인하기" 안내가 없다', () => {
+    useSkinPassStore.setState({ onboardedOn: '2026-01-01' });
+    mount();
+    expect(screen.queryByRole('button', { name: '체크인하기' })).toBeNull();
+  });
+
+  it('오늘 기록이 없으면 항목별 막대를 보이지 않고, 있으면 네 항목을 보인다', () => {
+    mount();
+    expect(screen.queryByRole('list', { name: '오늘 항목별 부하' })).toBeNull();
+    cleanup();
+    useSkinPassStore.setState({ logs: [log(30, 20)] });
+    mount();
+    const items = within(screen.getByRole('list', { name: '오늘 항목별 부하' })).getAllByRole('listitem');
+    expect(items.map((i) => i.textContent)).toEqual([expect.stringContaining('유제품'), expect.stringContaining('당류'), expect.stringContaining('흰쌀·밀가루'), expect.stringContaining('기름·지방')]);
+  });
+
+  it('물방울 아래 상태 글자를 누르면 피부 로그로 간다', () => {
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: /피부 로그 보기/ }));
+    expect(store().tab).toBe('log');
+  });
+
+  it('결과 창에서 기록하고 홈으로 돌아오면 방울이 떨어진다', () => {
+    mount();
+    expect(screen.getByRole('img', { name: /오늘 피부 부하/ }).getAttribute('data-drip')).toBe('false');
+    fireEvent.click(within(screen.getByRole('region', { name: '예시 상품으로 체험하기' })).getByRole('button', { name: /바나나맛 가공유/ }));
+    fireEvent.click(screen.getByRole('button', { name: /오늘 식단에 기록/ }));
+    expect(screen.queryByRole('dialog', { name: /분석 결과/ })).toBeNull();
+    expect(screen.getByRole('img', { name: /오늘 피부 부하/ }).getAttribute('data-drip')).toBe('true');
+  });
+
+  it('다른 탭에서 기록하고 홈으로 오면 처음 그릴 때 방울이 떨어지지 않는다', () => {
+    useSkinPassStore.setState({ tab: 'log' });
+    mount();
+    act(() => { store().addLog({ name: '과자', axes: { dairy: 10, sugar: 0, carb: 0, fat: 0 }, totalScore: 10 }); });
+    act(() => store().setTab('home'));
+    expect(screen.getByRole('img', { name: /오늘 피부 부하/ }).getAttribute('data-drip')).toBe('false');
+  });
+
   it('부하 상태의 기준: 80% 넘으면 가까움, 100% 넘으면 넘음', () => {
     expect(loadStatus(80, 100).label).toBe('한도까지 여유');
     expect(loadStatus(81, 100).label).toBe('한도에 가까움');

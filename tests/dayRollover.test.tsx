@@ -124,13 +124,30 @@ describe('홈과 안내의 날짜 넘김', () => {
     expect(screen.getByRole('img', { name: '오늘 피부 부하 한도까지 여유' })).toBeTruthy();
   });
 
-  it('어제 체크인했어도 새 날에는 체크인 안내를 다시 보인다', () => {
+  // 체크인 안내("체크인하기")는 스캔 화면에만 있다. 홈은 2026-12-25부터 체크인 버튼을 직접 보인다.
+  it('어제 체크인했어도 새 날에는 스캔 화면의 체크인 안내를 다시 보인다', () => {
     store().checkIn('CLEAR');
-    useSkinPassStore.setState({ tab: 'home' });
+    useSkinPassStore.setState({ tab: 'scan' });
     mount();
     expect(screen.queryByRole('button', { name: '체크인하기' })).toBeNull();
     vi.setSystemTime(at(23, 8));
     act(() => { window.dispatchEvent(new Event('pageshow')); });
     expect(screen.getByRole('button', { name: '체크인하기' })).toBeTruthy();
+  });
+
+  it('홈의 체크인은 새 날에 비워지고, 눌러도 어제 체크인은 그대로다', () => {
+    store().checkIn('CLEAR');
+    useSkinPassStore.setState({ tab: 'home' });
+    mount();
+    const pressed = (name: string) => within(screen.getByRole('group', { name: '오늘 아침 피부는 어떤가요' })).getByRole('button', { name }).getAttribute('aria-pressed');
+    expect(pressed('맑음')).toBe('true');
+    vi.setSystemTime(at(23, 8));
+    act(() => { window.dispatchEvent(new Event('pageshow')); });
+    expect(pressed('맑음')).toBe('false');
+    fireEvent.click(within(screen.getByRole('group', { name: '오늘 아침 피부는 어떤가요' })).getByRole('button', { name: '화농성' }));
+    expect(statusOn(22)).toBe('CLEAR');
+    expect(statusOn(23)).toBe('INFLAMED_ACNE');
+    expect(store().checkins).toHaveLength(2);
+    expect(pressed('화농성')).toBe('true');
   });
 });

@@ -1,5 +1,5 @@
 /**
- * 피부 로그: 오늘 부하, 아침 체크인, 트리거 리포트, 식단 기록.
+ * 피부 로그: 아침 체크인, 트리거 리포트, 식단 기록. 체크인의 네 버튼은 홈과 같은 것을 쓴다(CheckinButtons.tsx).
  *
  * 지난 기록 고치기(고객 불편 분석 4번): 체크인은 최근 7일 중 날을 골라 넣고, 식단 기록은 시각을 눌러 바꾼다.
  * 기간과 검증은 store의 BACKFILL_DAYS, setLogTime, checkIn이 정한다. 확인할 테스트: tests/logging.test.tsx
@@ -8,8 +8,8 @@
 import { ChevronDown, Trash2, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { MIN_CHECKINS, MIN_GROUP_SIZE, analyzeCorrelation } from '../../../shared/engine/correlationEngine.ts';
-import type { ConsumptionLog, SkinStatus } from '../../../shared/types/domain.ts';
-import { STATUS_LABEL, dayKey, dayLabel, timeLabel } from '../../lib/format.ts';
+import type { ConsumptionLog } from '../../../shared/types/domain.ts';
+import { dayKey, dayLabel, timeLabel } from '../../lib/format.ts';
 import { buildPreview } from '../../lib/previewData.ts';
 import { portionLabel } from '../../lib/portion.ts';
 import { backfillDays, useSkinPassStore } from '../../store/useSkinPassStore.ts';
@@ -17,8 +17,8 @@ import { keyDate, useToday } from '../../lib/useToday.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { TriggerChart } from './TriggerChart.tsx';
 import { ManualLogSheet } from './ManualLogSheet.tsx';
+import { CheckinButtons } from './CheckinButtons.tsx';
 
-const STATUSES = Object.keys(STATUS_LABEL) as SkinStatus[];
 /** 식단 기록을 한 번에 더 보여 주는 기록 있는 날 수 */
 const DAYS_PER_PAGE = 14;
 
@@ -159,12 +159,7 @@ export function SkinLogView() {
             </button>
           ))}
         </div>
-        <div className="mt-3 grid grid-cols-4 overflow-hidden rounded-[var(--radius-control)] border border-hairline" role="group" aria-labelledby="checkin-title">
-          {STATUSES.map((s) => (
-            <button key={s} type="button" aria-pressed={status === s} onClick={() => checkIn(s, isToday ? undefined : day)}
-              className={`min-h-12 border-r border-hairline px-1 text-sm last:border-r-0 ${status === s ? 'bg-ink font-semibold text-white' : ''}`}>{STATUS_LABEL[s]}</button>
-          ))}
-        </div>
+        <div className="mt-3"><CheckinButtons value={status} onPick={(s) => checkIn(s, isToday ? undefined : day)} labelledBy="checkin-title" /></div>
         {status && <p className="mt-2 text-sm text-ink-muted" role="status">{label} 체크인을 저장했습니다. 다시 누르면 바꿀 수 있습니다.</p>}
       </section>
       <Report />
