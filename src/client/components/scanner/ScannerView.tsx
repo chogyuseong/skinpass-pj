@@ -7,7 +7,7 @@
  */
 
 import { Camera, ImageUp, ListChecks, LoaderCircle, ScanBarcode, X } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PRODUCTS } from '../../../shared/data/seedData.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import type { Product } from '../../../shared/types/domain.ts';
@@ -18,7 +18,8 @@ import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
-import { foodKind } from '../../lib/foodKind.ts';
+import { foodArt } from '../../lib/foodKind.ts';
+import { riseIn } from '../../lib/riseIn.ts';
 import { features } from '../../features.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
@@ -239,11 +240,12 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
             {SAMPLE_IDS.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []).map((p, i) => {
               const r = tryAnalyzeProduct(p, profile);
               return (
-                <li key={p.id} className="rise-in" style={{ '--i': i } as CSSProperties}>
-                  <button type="button" onClick={() => { setSamples(false); onProduct(p); }} className="flex min-h-16 w-full items-center gap-3 py-2 pl-3 pr-4 text-left hover:bg-canvas">
-                    <FoodIcon kind={foodKind(p)} size={40} />
-                    <span className="min-w-0 flex-1"><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
-                    <ResultPill result={r} product={p} profile={profile} />
+                <li key={p.id} {...riseIn(i, profile.strictDairyFree)}>
+                  <button type="button" onClick={() => { setSamples(false); onProduct(p); }} className="flex min-h-16 w-full flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-3 pr-4 text-left hover:bg-canvas">
+                    <FoodIcon {...foodArt(p)} size={40} />
+                    {/* 글자를 키우면 이름 칸이 5rem보다 좁아지기 전에 판정이 아랫줄로 내려간다(카페·외식 줄과 같은 규칙). */}
+                    <span className="min-w-[min(100%,5rem)] flex-1"><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
+                    <span className="ml-auto shrink-0"><ResultPill result={r} product={p} profile={profile} /></span>
                   </button>
                 </li>
               );

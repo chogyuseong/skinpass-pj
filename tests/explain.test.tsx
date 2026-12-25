@@ -76,6 +76,12 @@ describe('결과 화면의 점수 안내', () => {
     // 유제품 0점을 "없음"이라고 하면 우유가 없다는 말로 읽힌다.
     expect(within(d).getByRole('list', { name: '항목별 부하' }).textContent).toMatch(/^유제품찾지 못함/);
   });
+  it('항목 막대는 일반 모드에서만 차오르고(.fill-x), 차단 모드에서는 움직이지 않는다(판정이 바로 보이게)', () => {
+    const milk = PRODUCTS.find((p) => p.id === 'p-type-banana-milk')!;
+    expect(within(drawer(milk)).getByRole('list', { name: '항목별 부하' }).querySelectorAll('.fill-x').length).toBeGreaterThan(0);
+    cleanup();
+    expect(within(drawer(milk, { profile: strict })).getByRole('list', { name: '항목별 부하' }).querySelectorAll('.fill-x')).toHaveLength(0);
+  });
   // 2026-12-25: 판정 상자에 등급 다음으로 이유 한 줄(lib/reason.ts)을 보인다. 긴 설명은 접는다.
   it('일반 모드의 판정 상자에는 등급 아래 이유 한 줄이 보인다', () => {
     const d = drawer(PRODUCTS.find((p) => p.id === 'p-type-banana-milk')!);

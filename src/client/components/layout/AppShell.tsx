@@ -20,7 +20,7 @@ import { Sheet } from '../ui/Sheet.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import { Logo } from '../ui/Logo.tsx';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
-import { foodKind } from '../../lib/foodKind.ts';
+import { foodArt } from '../../lib/foodKind.ts';
 import { loadStatus } from '../../lib/loadStatus.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
 import { useRecentProducts } from '../../lib/useRecentProducts.ts';
@@ -102,7 +102,7 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
     ? withAliases(remote ? merge(remote, byInitials ? local : []) : local, PRODUCTS)
     : recent.products;
   const menus = !trimmed ? [] : byInitials ? matchMenusByInitials(allMenus, trimmed) : withAliases(matchMenus(allMenus, { q: trimmed, category: null, trapsOnly: false }), allMenus);
-  const row = 'flex min-h-14 w-full items-center gap-3 border-b border-hairline px-4 py-2 text-left hover:bg-canvas';
+  const row = 'flex min-h-14 w-full flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-4 py-2 text-left hover:bg-canvas';
   return (
     <Sheet label="상품과 메뉴 검색" top onClose={onClose}>
       <div className="sticky top-0 flex items-center gap-2 border-b border-hairline bg-surface px-4">
@@ -128,17 +128,18 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
         const r = tryAnalyzeProduct(p, profile);
         return (
           <button key={p.id} type="button" className={row} onClick={() => { onClose(); onProduct(p); }}>
-            <FoodIcon kind={foodKind(p)} size={40} />
-            <span className="min-w-0 flex-1"><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
-            <ResultPill result={r} product={p} profile={profile} />
+            <FoodIcon {...foodArt(p)} size={40} />
+            {/* 글자를 키우면 이름 칸이 5rem보다 좁아지기 전에 판정이 아랫줄로 내려간다(카페·외식 줄과 같은 규칙). */}
+            <span className="min-w-[min(100%,5rem)] flex-1"><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
+            <span className="ml-auto shrink-0"><ResultPill result={r} product={p} profile={profile} /></span>
           </button>
         );
       })}
       {menus.map((m) => (
         <button key={m.id} type="button" className={row} onClick={() => { onClose(); setTab('dining', m.id); }}>
-          <FoodIcon kind={foodKind({ name: m.menuName, category: m.category, brand: m.brandName })} size={40} />
-          <span className="min-w-0 flex-1"><span className="block">{m.menuName}</span><span className="text-sm text-ink-muted">{m.brandName}</span></span>
-          <ScorePill grade={menuGrade(m, profile)} unverified={needsDairyCheck(m, profile)} />
+          <FoodIcon {...foodArt({ name: m.menuName, category: m.category, brand: m.brandName })} size={40} />
+          <span className="min-w-[min(100%,5rem)] flex-1"><span className="block">{m.menuName}</span><span className="text-sm text-ink-muted">{m.brandName}</span></span>
+          <span className="ml-auto shrink-0"><ScorePill grade={menuGrade(m, profile)} unverified={needsDairyCheck(m, profile)} /></span>
         </button>
       ))}
       {products.length + menus.length === 0 && !barcode && (
@@ -202,10 +203,11 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
   }, [setSearching]);
   return (
     <div className="mx-auto flex h-dvh max-w-[480px] flex-col border-hairline bg-canvas pt-[env(safe-area-inset-top)] sm:border-x">
-      {/* 글자를 크게 키운 화면에서는 오른쪽 버튼들이 다음 줄로 내려간다(로고 글자가 한 글자씩 꺾이지 않게). */}
+      {/* 글자를 크게 키운 화면에서는 오른쪽 버튼들이 다음 줄로 내려간다(로고 글자가 한 글자씩 꺾이지 않게).
+          내려간 줄이 360px 화면·글자 200%에서 3px 넘쳐 가로 스크롤이 생겨, 오른쪽 여백을 8px에서 2px로 줄였다(검색 버튼 칸이 44px라 아이콘은 가장자리에서 20px 떨어져 있다). */}
       <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-y-1 border-b border-hairline/80 bg-canvas/85 py-1 pl-5 backdrop-blur-md">
         <h1><Logo /></h1>
-        <div className="ml-auto flex items-center gap-1 pr-2">
+        <div className="ml-auto flex items-center gap-1 pr-0.5">
           <LoadPill />
           <button type="button" onClick={() => setSearching(true)} aria-label="검색" aria-keyshortcuts="Meta+K Control+K" className="grid size-11 place-items-center text-ink-secondary">
             <Search size={20} strokeWidth={1.75} aria-hidden="true" />
@@ -215,8 +217,9 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
       <ImportantNotice />
       {/* 알림이 떠 있는 동안 아래를 비워, 알림이 화면 아래쪽 버튼을 덮지 않게 한다(알림 높이 44px + 간격 16px). */}
       {/* 탭을 바꾸면 main이 새로 그려지며 .view-in으로 살짝 올라온다(220ms). 키프레임이 처음 모습만 적혀 있어 끝나면 transform이 남지 않는다.
-          그래서 카페·외식의 sticky 검색줄과 알림(fixed)의 자리가 움직임이 끝난 뒤 그대로다. */}
-      <main key={tab} ref={mainRef} tabIndex={-1} className={`view-in min-h-0 outline-none flex-1 overflow-y-auto overscroll-contain ${toast ? 'pb-16' : ''}`}>{children}</main>
+          그래서 카페·외식의 sticky 검색줄과 알림(fixed)의 자리가 움직임이 끝난 뒤 그대로다.
+          relative: 안쪽의 sr-only(absolute) 글이 main 안에 머물게 한다. 없으면 그 글이 문서 높이를 늘려 낮은 화면에서 앱 전체가 밀려 올라갔다(홈의 체크인 안내, 2026-12-25). */}
+      <main key={tab} ref={mainRef} tabIndex={-1} className={`view-in relative min-h-0 outline-none flex-1 overflow-y-auto overscroll-contain ${toast ? 'pb-16' : ''}`}>{children}</main>
       {/* 메뉴 이름은 12px(글자 단계의 가장 작은 칸)에서 시작해 14px까지만 커진다. 다섯 칸에 나눠 담아야 해서, 글자를 크게 키운 화면에서 그대로 키우면 서로 겹친다. */}
       <nav aria-label="주 메뉴" className="grid shrink-0 grid-cols-5 border-t border-hairline bg-surface/90 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
         {TABS.map(({ key, label, Icon }) => {

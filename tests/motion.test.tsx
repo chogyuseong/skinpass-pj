@@ -3,11 +3,13 @@
 // 움직임 자체는 CSS(index.css)이고, 여기서는 붙는 자리와 접근성(그림은 숨김, 이름은 그대로)을 지킨다.
 // 함께 볼 코드: layout/AppShell.tsx, dining/DiningExplorer.tsx, onboarding/WelcomeSheet.tsx, ui/LoadDrop.tsx
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
 import { LoadDrop } from '../src/client/components/ui/LoadDrop.tsx';
 import { useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
+import { DEFAULT_PROFILE } from '../src/shared/types/domain.ts';
 
 const store = () => useSkinPassStore.getState();
 beforeEach(() => {
@@ -63,5 +65,48 @@ describe('소개의 물방울', () => {
     render(<LoadDrop load={40} budget={100} dayKey="2026-12-25" decorative />);
     expect(screen.queryByRole('img')).toBeNull();
     expect(document.querySelector('.load-drop')!.getAttribute('aria-label')).toBeNull();
+  });
+});
+
+describe('차단 모드에서는 목록이 움직이지 않는다(판정이 바로 보여야 한다)', () => {
+  const strict = () => useSkinPassStore.setState({ profile: { ...DEFAULT_PROFILE, strictDairyFree: true } });
+  const risen = () => document.querySelectorAll('.rise-in').length;
+  it('홈', () => {
+    mount();
+    expect(risen()).toBeGreaterThan(0);
+    cleanup();
+    strict();
+    mount();
+    expect(risen()).toBe(0);
+  });
+  it('카페·외식', () => {
+    strict();
+    useSkinPassStore.setState({ tab: 'dining' });
+    mount();
+    expect(screen.getAllByRole('listitem').length).toBeGreaterThan(8);
+    expect(risen()).toBe(0);
+  });
+  it('스캔의 예시 목록', () => {
+    strict();
+    useSkinPassStore.setState({ tab: 'scan' });
+    mount();
+    fireEvent.click(screen.getByRole('button', { name: '예시 상품으로 바로 체험' }));
+    expect(within(screen.getByRole('dialog')).getAllByRole('button').length).toBeGreaterThan(1);
+    expect(risen()).toBe(0);
+  });
+});
+
+// 움직임 규칙이 엉뚱한 선택자에 붙으면 화면 테스트로는 잡히지 않는다(jsdom은 CSS를 움직이지 않는다). 그래서 index.css의 글을 읽어 지킨다.
+describe('index.css의 움직임 규칙', () => {
+  const css = readFileSync('src/client/index.css', 'utf8');
+  it('움직임 줄이기는 모든 요소(와 ::before, ::after)의 움직임을 끄고 전환을 바로 끝낸다', () => {
+    const block = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+    const rule = /([^{}]+)\{([^}]*)\}/.exec(block);
+    expect(rule?.[1]?.split(',').map((x) => x.trim())).toEqual(['*', '*::before', '*::after']);
+    expect(rule?.[2]).toContain('animation: none !important');
+    expect(rule?.[2]).toContain('transition-duration: 0.01ms !important');
+  });
+  it('물방울은 화면 밖이거나 창이 위를 덮으면 멈춘다(소개 창 안의 물방울은 빼고)', () => {
+    expect(css).toMatch(/\.load-drop\[data-offscreen='true'\] \*, body:has\(dialog\[open\]\) \.load-drop:not\(dialog\[open\] \.load-drop\) \* \{ animation-play-state: paused; \}/);
   });
 });

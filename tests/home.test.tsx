@@ -150,6 +150,44 @@ describe('홈', () => {
     expect(screen.getByRole('img', { name: /오늘 피부 부하/ }).getAttribute('data-drip')).toBe('false');
   });
 
+  it('0pt 음식을 기록해도 안내 글이 "기록하면 차오릅니다"에서 한도 기준으로 바뀐다(부하가 아니라 기록이 있는지로 나눈다)', () => {
+    mount();
+    expect(screen.getByText('먹은 것을 기록하면 물방울이 차오릅니다')).toBeTruthy();
+    act(() => { store().addLog({ name: '물', axes: { dairy: 0, sugar: 0, carb: 0, fat: 0 }, totalScore: 0 }); });
+    expect(screen.queryByText('먹은 것을 기록하면 물방울이 차오릅니다')).toBeNull();
+    expect(screen.getByText('하루 한도 100pt 기준')).toBeTruthy();
+  });
+
+  it('서버 정보로 점수만 고쳐져 부하가 늘면 방울을 떨어뜨리지 않고, 홈을 맨 위로 올리지도 않는다', () => {
+    useSkinPassStore.setState({ logs: [log(10, 10)] });
+    mount();
+    const main = screen.getByRole('main');
+    const scrollTo = vi.fn();
+    main.scrollTo = scrollTo;
+    const id = store().logs[0]!.id;
+    act(() => store().updateLog(id, { axes: { dairy: 30, sugar: 0, carb: 0, fat: 0 }, totalScore: 30 }));
+    expect(screen.getByRole('img', { name: /오늘 피부 부하/ }).getAttribute('data-drip')).toBe('false');
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('항목별 막대는 글자로도 "있음/없음"을 알리고, 숫자와 "많음/적음"은 적지 않는다', () => {
+    useSkinPassStore.setState({ logs: [log(30, 20)] });
+    mount();
+    const items = within(screen.getByRole('list', { name: '오늘 항목별 부하' })).getAllByRole('listitem');
+    expect(items.map((i) => i.textContent)).toEqual(['유제품있음', '당류없음', '흰쌀·밀가루없음', '기름·지방없음']);
+    expect(items[0]!.querySelector('.bg-brand.fill-x')).not.toBeNull();
+  });
+
+  it('차단 모드에서 유제품 0은 "없음" 대신 "찾지 못함"이고, 막대는 움직이지 않는다', () => {
+    useSkinPassStore.setState({ logs: [{ ...log(30, 0), axes: { dairy: 0, sugar: 30, carb: 0, fat: 0 } }], profile: { ...DEFAULT_PROFILE, strictDairyFree: true } });
+    mount();
+    const list = screen.getByRole('list', { name: '오늘 항목별 부하' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items[0]!.textContent).toBe('유제품찾지 못함');
+    expect(items[1]!.textContent).toBe('당류있음');
+    expect(list.querySelector('.fill-x')).toBeNull();
+  });
+
   it('부하 상태의 기준: 80% 넘으면 가까움, 100% 넘으면 넘음', () => {
     expect(loadStatus(80, 100).label).toBe('한도까지 여유');
     expect(loadStatus(81, 100).label).toBe('한도에 가까움');

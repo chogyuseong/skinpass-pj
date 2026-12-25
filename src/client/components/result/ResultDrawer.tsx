@@ -18,7 +18,7 @@ import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, gradeFrom
 import { AXIS_KEYS, type AxisKey, type ExtractedFoodPayload, type Product, type SkinLoadResult } from '../../../shared/types/domain.ts';
 import { AXIS_LABEL, GRADE, axisLevel } from '../../lib/format.ts';
 import { reasonLine } from '../../lib/reason.ts';
-import { foodKind } from '../../lib/foodKind.ts';
+import { foodArt } from '../../lib/foodKind.ts';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
 import { ApiError, reportLabel } from '../../lib/api.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
@@ -175,7 +175,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
           글자 위계(2026-12-25): 작은 이름표 → 큰 등급 → (일반 모드) 굵은 이유 한 줄 → 보조 글자의 요약. */}
       <div className="px-5 pb-2 pt-1">
         <div className="flex items-start gap-3">
-          <FoodIcon kind={foodKind({ name: payload.productName, category: inspection.category ?? '', ...(payload.brand ? { brand: payload.brand } : {}) })} size={48} />
+          <FoodIcon {...foodArt({ name: payload.productName, category: inspection.category ?? '', ...(payload.brand ? { brand: payload.brand } : {}) })} size={48} />
           <div className="min-w-0 flex-1">
             {payload.brand && <p className="text-xs font-medium text-ink-muted">{payload.brand}</p>}
             <h2 className="text-lg font-bold">{payload.productName || '이름 없는 상품'}</h2>
@@ -251,9 +251,10 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
               return (
                 <li key={p.id}>
                   <button type="button" onClick={() => onProduct(p)} className="flex min-h-14 w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--radius-control)] border border-hairline py-2 pl-3 pr-4 text-left hover:bg-canvas">
-                    <FoodIcon kind={foodKind(p)} size={40} />
-                    <span className="min-w-0 flex-1"><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
-                    <span className="flex items-center gap-2"><ResultPill result={r} product={p} profile={profile} /><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></span>
+                    <FoodIcon {...foodArt(p)} size={40} />
+                    {/* flex-1의 기준 너비가 0이라 줄바꿈이 일어나지 않고 이름 칸이 0까지 줄었다. 최소 5rem을 두어 그보다 좁아지면 판정이 아랫줄로 내려간다. */}
+                    <span className="min-w-[min(100%,5rem)] flex-1"><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
+                    <span className="ml-auto flex shrink-0 items-center gap-2"><ResultPill result={r} product={p} profile={profile} /><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></span>
                   </button>
                 </li>
               );

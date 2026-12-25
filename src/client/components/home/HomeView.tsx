@@ -30,7 +30,8 @@ import { SAMPLE_IDS } from '../scanner/ScannerView.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import { LoadDrop } from '../ui/LoadDrop.tsx';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
-import { foodKind } from '../../lib/foodKind.ts';
+import { foodArt } from '../../lib/foodKind.ts';
+import { riseIn } from '../../lib/riseIn.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
 
 import { isStandalone } from '../../lib/install.ts';
@@ -55,6 +56,8 @@ function TodayDrop({ todayKey }: { todayKey: string }) {
   const budget = useSkinPassStore((s) => s.profile.dailyLoadBudget);
   const setTab = useSkinPassStore((s) => s.setTab);
   const load = todayLoad(logs, keyDate(todayKey));
+  // 오늘 기록 수. 기록이 늘 때만 물방울이 방울을 떨어뜨린다(서버 정보로 점수만 고쳐진 때와 구분). 0pt 음식을 기록해도 안내 글이 바뀐다.
+  const count = logs.filter((l) => dayKey(l.consumedAt) === todayKey).length;
   const status = loadStatus(load, budget);
   const date = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(keyDate(todayKey));
   return (
@@ -63,11 +66,11 @@ function TodayDrop({ todayKey }: { todayKey: string }) {
       <h2 id="load-title" className="mt-0.5 text-lg font-bold">오늘의 피부 부하</h2>
       {/* 물방울을 눌러도 피부 로그로 간다(손가락이 먼저 가는 곳). 키보드와 화면 읽기는 아래 "피부 로그 보기" 버튼을 쓴다. */}
       <div className="mt-1 cursor-pointer" onClick={() => setTab('log')}>
-        <LoadDrop load={load} budget={budget} dayKey={todayKey} />
+        <LoadDrop load={load} budget={budget} dayKey={todayKey} count={count} />
       </div>
       {/* 상태 점은 제목줄 표시(AppShell의 LoadPill)와 같다. 물 색은 늘 같으므로, 한도를 넘었는지는 점의 색과 글로 구분한다. */}
       <p className="mt-1 inline-flex items-center gap-2 text-title font-bold tracking-[-0.02em]"><span className={`size-2.5 shrink-0 rounded-full ${status.dot}`} aria-hidden="true" />{status.label}</p>
-      <p className="mt-0.5 text-sm text-ink-secondary">{load === 0 ? '먹은 것을 기록하면 물방울이 차오릅니다' : `하루 한도 ${budget}pt 기준`}</p>
+      <p className="mt-0.5 text-sm text-ink-secondary">{count === 0 ? '먹은 것을 기록하면 물방울이 차오릅니다' : `하루 한도 ${budget}pt 기준`}</p>
       <button type="button" onClick={() => setTab('log')} className="inline-flex min-h-11 items-center gap-0.5 px-3 text-sm font-semibold text-brand underline-offset-4 hover:underline">
         피부 로그 보기<ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
       </button>
@@ -75,10 +78,21 @@ function TodayDrop({ todayKey }: { todayKey: string }) {
   );
 }
 
-/** 오늘 항목별 부하. 오늘 기록이 있을 때만 보인다. 막대는 위에서부터 80ms씩 늦게 차오른다(.fill-x). */
+/**
+ * 오늘 항목별 부하. 오늘 기록이 있을 때만 보인다. 막대는 위에서부터 80ms씩 늦게 차오른다(.fill-x). 차단 모드에서는 움직이지 않는다.
+ * 막대는 brand(brand-tint 위 대비 약 11)라 옅은 바탕에서도 보인다(전의 drop-deep은 1.96). 막대 길이만으로 알리지 않도록 이름 옆에 "있음/없음"을 글로 적는다.
+ * 숫자와 "많음/적음"은 적지 않는다. 배점에 출처가 없어 숫자를 보이지 않기로 했고, 한도에 대한 비율로 많고 적음을 나누면 새 기준을 만드는 셈이다.
+ * 차단 모드의 유제품 0은 "없음" 대신 결과 창처럼 "찾지 못함"이라고 적는다. "없음"은 우유가 들어 있지 않다는 말로 읽힌다.
+ */
+export function axisPresence(value: number, axis: string, strict: boolean): string {
+  if (value > 0) return '있음';
+  return strict && axis === 'dairy' ? '찾지 못함' : '없음';
+}
+
 function TodayAxes({ todayKey }: { todayKey: string }) {
   const logs = useSkinPassStore((s) => s.logs);
   const budget = useSkinPassStore((s) => s.profile.dailyLoadBudget);
+  const strict = useSkinPassStore((s) => s.profile.strictDairyFree);
   const today = logs.filter((l) => dayKey(l.consumedAt) === todayKey);
   if (today.length === 0) return null;
   const axes = AXIS_KEYS.map((axis) => [axis, today.reduce((sum, l) => sum + l.axes[axis], 0)] as const);
@@ -86,9 +100,12 @@ function TodayAxes({ todayKey }: { todayKey: string }) {
     <ul aria-label="오늘 항목별 부하" className="card grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-x-5 gap-y-3 px-5 py-4">
       {axes.map(([axis, value], i) => (
         <li key={axis}>
-          <div className="mb-1.5 text-xs font-medium text-ink-secondary">{AXIS_LABEL[axis]}</div>
+          <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs">
+            <span className="font-medium text-ink-secondary">{AXIS_LABEL[axis]}</span>
+            <span className={value > 0 ? 'font-semibold text-ink' : 'text-ink-muted'}>{axisPresence(value, axis, strict)}</span>
+          </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-brand-tint" aria-hidden="true">
-            {value > 0 && <div className="fill-x h-full rounded-full bg-drop-deep" style={{ width: `${Math.min(100, (value / budget) * 100)}%`, '--d': `${i * 80}ms` } as CSSProperties} />}
+            {value > 0 && <div className={`h-full rounded-full bg-brand ${strict ? '' : 'fill-x'}`} style={{ width: `${Math.min(100, (value / budget) * 100)}%`, '--d': `${i * 80}ms` } as CSSProperties} />}
           </div>
         </li>
       ))}
@@ -158,14 +175,15 @@ export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => v
         )}
         <ul className="space-y-2">
           {list.map((p, i) => (
-            <li key={p.id} className="rise-in" style={{ '--i': i } as CSSProperties}>
-              <button type="button" onClick={() => onProduct(p)} className="card flex min-h-16 w-full items-center gap-3 py-2.5 pl-3 pr-4 text-left">
-                <FoodIcon kind={foodKind(p)} size={44} />
-                <span className="min-w-0 flex-1">
+            <li key={p.id} {...riseIn(i, profile.strictDairyFree)}>
+              <button type="button" onClick={() => onProduct(p)} className="card flex min-h-16 w-full flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pl-3 pr-4 text-left">
+                <FoodIcon {...foodArt(p)} size={44} />
+                {/* 글자를 키우면 이름 칸이 5rem보다 좁아지기 전에 판정이 아랫줄로 내려간다(카페·외식 줄과 같은 규칙). */}
+                <span className="min-w-[min(100%,5rem)] flex-1">
                   <span className="block text-xs text-ink-muted">{p.brand}</span>
                   <span className="block font-semibold">{p.name}</span>
                 </span>
-                <span className="flex shrink-0 items-center gap-1">
+                <span className="ml-auto flex shrink-0 items-center gap-1">
                   <ResultPill result={tryAnalyzeProduct(p, profile)} product={p} profile={profile} />
                   <ChevronRight size={18} strokeWidth={1.75} className="text-ink-muted" aria-hidden="true" />
                 </span>

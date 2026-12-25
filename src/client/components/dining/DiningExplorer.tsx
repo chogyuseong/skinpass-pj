@@ -5,7 +5,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Search } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FRANCHISE_MENUS } from '../../../shared/data/seedData.ts';
 import { isDairyTrap, matchByAlias, matchMenus } from '../../../shared/engine/search.ts';
 import type { FranchiseCategory, FranchiseMenu } from '../../../shared/types/domain.ts';
@@ -16,12 +16,13 @@ import { keyDate, useToday } from '../../lib/useToday.ts';
 import { ScorePill } from '../ui/ScorePill.tsx';
 import { PortionPicker } from '../ui/PortionPicker.tsx';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
-import { foodKind } from '../../lib/foodKind.ts';
+import { foodArt } from '../../lib/foodKind.ts';
+import { riseIn } from '../../lib/riseIn.ts';
 import { scalePortion, type Portion } from '../../lib/portion.ts';
 
 const CATEGORIES: readonly [FranchiseCategory | null, string][] = [[null, '전체'], ['cafe', '카페'], ['chicken', '치킨'], ['bunsik', '분식'], ['bakery', '베이커리']];
 
-// order: 목록에서 몇 번째인지. 처음 8줄만 40ms씩 차례로 올라온다(.rise-in). 그 아래는 화면 밖이라 움직이지 않는다.
+// order: 목록에서 몇 번째인지. 처음 8줄만 40ms씩 차례로 올라온다(lib/riseIn.ts). 차단 모드에서는 움직이지 않는다.
 function MenuRow({ menu, open, onToggle, order }: { menu: FranchiseMenu; open: boolean; onToggle: () => void; order: number }) {
   const profile = useSkinPassStore((s) => s.profile);
   const addLog = useSkinPassStore((s) => s.addLog);
@@ -34,14 +35,16 @@ function MenuRow({ menu, open, onToggle, order }: { menu: FranchiseMenu; open: b
   const todayCount = useSkinPassStore((s) => todayCountOf(s.logs, logName, keyDate(today)));
   const eaten = scalePortion({ axes: menuAxes(menu), totalScore: menu.totalScore }, portion);
   useEffect(() => { if (focusId === menu.id) ref.current?.scrollIntoView?.({ block: 'center' }); }, [focusId, menu.id]);
+  const rise = riseIn(order, profile.strictDairyFree);
   const details: [string, string | null][] = [['숨은 함정', menu.hiddenTrapNote], ['안전하게 주문하기', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];
   return (
-    <li ref={ref} className={`card overflow-hidden ${order < 8 ? 'rise-in' : ''}`} style={order < 8 ? ({ '--i': order } as CSSProperties) : undefined}>
+    <li ref={ref} className={`card overflow-hidden ${rise.className}`} style={rise.style}>
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-16 w-full flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pl-3 pr-4 text-left">
         {/* 종류 그림. 비슷한 글자 줄만 이어지던 목록을 훑어볼 때 종류가 먼저 보이게 한다(2026-12-25). 화면 읽기에서는 숨긴다. */}
-        <FoodIcon kind={foodKind({ name: menu.menuName, category: menu.category, brand: menu.brandName })} size={44} />
-        {/* 글자를 키우면 이름 칸이 6rem보다 좁아지기 전에 등급과 화살표가 아랫줄로 내려간다. 그림(44px)이 커지지 않아 전에는 이름이 한 글자씩 세로로 쌓였다. */}
-        <span className="min-w-[min(100%,6rem)] flex-1">
+        <FoodIcon {...foodArt({ name: menu.menuName, category: menu.category, brand: menu.brandName })} size={44} />
+        {/* 글자를 키우면 이름 칸이 5rem보다 좁아지기 전에 등급과 화살표가 아랫줄로 내려간다. 그림(44px)이 커지지 않아 전에는 이름이 한 글자씩 세로로 쌓였다.
+            5rem인 까닭: 390px·글자 200%의 카드 안쪽(약 237px)에 그림(44) + 간격(24) + 이름 칸이 함께 들어간다. 6rem(192)이면 그림만 한 줄에 남았다. */}
+        <span className="min-w-[min(100%,5rem)] flex-1">
           <span className="block">{menu.menuName}</span>
           {/* 함정 메뉴가 많아 줄마다 주황 경고 아이콘이 붙으면 경고가 경고로 읽히지 않는다. 상호명 뒤에 같은 흐린 글자로만 적는다(2026-12-17).
               삼각형 경고 아이콘은 결과 창의 "유제품과 당이 함께 많습니다"처럼 드문 진짜 경고에만 쓴다. */}
@@ -109,9 +112,14 @@ export function DiningExplorer() {
               className={`h-10 shrink-0 rounded-full border px-4 text-sm ${category === key ? 'border-brand bg-brand font-semibold text-white' : 'border-hairline bg-surface text-ink-secondary'}`}>{label}</button>
           ))}
         </div>
-        <label className="flex min-h-11 items-center justify-between px-1 text-sm">
+        {/* 프로필의 스위치와 같은 모양. 속은 그대로 체크 상자(input)라 키보드(Space)와 화면 읽기는 체크 상자로 동작한다.
+            상자는 보이지 않게 덮어 두고(sr-only가 아니라 투명) 줄 전체(44px)를 누를 수 있다. 포커스 테는 스위치 모양에 그린다. */}
+        <label className="relative flex min-h-11 cursor-pointer items-center justify-between gap-4 px-1 text-sm">
           숨은 유제품 함정만
-          <input type="checkbox" checked={trapsOnly} onChange={(e) => setTrapsOnly(e.target.checked)} className="size-5 accent-[var(--color-brand)]" />
+          <input type="checkbox" checked={trapsOnly} onChange={(e) => setTrapsOnly(e.target.checked)} className="peer absolute inset-0 size-full cursor-pointer opacity-0" />
+          <span aria-hidden="true" className={`h-6 w-11 shrink-0 rounded-full border p-0.5 transition-colors duration-200 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand ${trapsOnly ? 'border-brand bg-brand' : 'border-ink-muted bg-surface'}`}>
+            <span className={`block size-[18px] rounded-full transition-transform duration-200 ease-out ${trapsOnly ? 'translate-x-5 bg-surface' : 'bg-ink-muted'}`} />
+          </span>
         </label>
       </div>
       <p className="px-6 pb-2 pt-3 text-sm text-ink-muted" aria-live="polite">메뉴 {visible.length}개 · 공개된 메뉴 구성으로 어림잡은 정보입니다</p>
