@@ -14,6 +14,8 @@ import { todayCountOf, useSkinPassStore } from '../../store/useSkinPassStore.ts'
 import { keyDate, useToday } from '../../lib/useToday.ts';
 import { ScorePill } from '../ui/ScorePill.tsx';
 import { PortionPicker } from '../ui/PortionPicker.tsx';
+import { FoodIcon } from '../ui/FoodIcon.tsx';
+import { foodKind } from '../../lib/foodKind.ts';
 import { scalePortion, type Portion } from '../../lib/portion.ts';
 
 const CATEGORIES: readonly [FranchiseCategory | null, string][] = [[null, '전체'], ['cafe', '카페'], ['chicken', '치킨'], ['bunsik', '분식'], ['bakery', '베이커리']];
@@ -33,8 +35,10 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
   const details: [string, string | null][] = [['숨은 함정', menu.hiddenTrapNote], ['안전하게 주문하기', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];
   return (
     <li ref={ref} className="card overflow-hidden">
-      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-16 w-full items-center justify-between gap-3 px-4 py-3 text-left">
-        <span className="min-w-0">
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-16 w-full items-center gap-3 py-2.5 pl-3 pr-4 text-left">
+        {/* 종류 그림. 비슷한 글자 줄만 이어지던 목록을 훑어볼 때 종류가 먼저 보이게 한다(2026-12-25). 화면 읽기에서는 숨긴다. */}
+        <FoodIcon kind={foodKind({ name: menu.menuName, category: menu.category, brand: menu.brandName })} size={44} />
+        <span className="min-w-0 flex-1">
           <span className="block">{menu.menuName}</span>
           {/* 함정 메뉴가 많아 줄마다 주황 경고 아이콘이 붙으면 경고가 경고로 읽히지 않는다. 상호명 뒤에 같은 흐린 글자로만 적는다(2026-12-17).
               삼각형 경고 아이콘은 결과 창의 "유제품과 당이 함께 많습니다"처럼 드문 진짜 경고에만 쓴다. */}

@@ -29,6 +29,8 @@ import { InstallHint } from '../onboarding/InstallHint.tsx';
 import { SAMPLE_IDS } from '../scanner/ScannerView.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import { LoadDrop } from '../ui/LoadDrop.tsx';
+import { FoodIcon } from '../ui/FoodIcon.tsx';
+import { foodKind } from '../../lib/foodKind.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
 
 import { isStandalone } from '../../lib/install.ts';
@@ -157,8 +159,9 @@ export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => v
         <ul className="space-y-2">
           {list.map((p, i) => (
             <li key={p.id} className="rise-in" style={{ '--i': i } as CSSProperties}>
-              <button type="button" onClick={() => onProduct(p)} className="card flex min-h-16 w-full items-center justify-between gap-3 px-4 py-3 text-left">
-                <span className="min-w-0">
+              <button type="button" onClick={() => onProduct(p)} className="card flex min-h-16 w-full items-center gap-3 py-2.5 pl-3 pr-4 text-left">
+                <FoodIcon kind={foodKind(p)} size={44} />
+                <span className="min-w-0 flex-1">
                   <span className="block text-xs text-ink-muted">{p.brand}</span>
                   <span className="block font-semibold">{p.name}</span>
                 </span>

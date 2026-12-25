@@ -79,7 +79,7 @@ export function App() {
   const show = useCallback((hit: ProductHit, refresh: (() => Promise<ProductHit | null>) | null, scannedCode: string | null = null) => {
     const { product } = hit;
     const view = ({ product: p, alternatives }: ProductHit, freshness: Inspection['freshness']): Inspection =>
-      ({ key: product.id, payload: toPayload(p), alternatives, sourceNote: p.sourceNote, freshness, product: p, byBarcode: scannedCode !== null && p.barcode === scannedCode });
+      ({ key: product.id, payload: toPayload(p), alternatives, sourceNote: p.sourceNote, freshness, product: p, category: p.category, byBarcode: scannedCode !== null && p.barcode === scannedCode });
     addRecent(product.id);
     inspect(view(hit, refresh && 'checking'));
     if (!refresh) return;

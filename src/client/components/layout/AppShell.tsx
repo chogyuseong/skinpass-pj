@@ -19,6 +19,8 @@ import { ImportantNotice, Toast } from '../ui/Toast.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import { Logo } from '../ui/Logo.tsx';
+import { FoodIcon } from '../ui/FoodIcon.tsx';
+import { foodKind } from '../../lib/foodKind.ts';
 import { loadStatus } from '../../lib/loadStatus.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
 import { useRecentProducts } from '../../lib/useRecentProducts.ts';
@@ -100,7 +102,7 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
     ? withAliases(remote ? merge(remote, byInitials ? local : []) : local, PRODUCTS)
     : recent.products;
   const menus = !trimmed ? [] : byInitials ? matchMenusByInitials(allMenus, trimmed) : withAliases(matchMenus(allMenus, { q: trimmed, category: null, trapsOnly: false }), allMenus);
-  const row = 'flex min-h-14 w-full items-center justify-between gap-3 border-b border-hairline px-4 py-2 text-left hover:bg-canvas';
+  const row = 'flex min-h-14 w-full items-center gap-3 border-b border-hairline px-4 py-2 text-left hover:bg-canvas';
   return (
     <Sheet label="상품과 메뉴 검색" top onClose={onClose}>
       <div className="sticky top-0 flex items-center gap-2 border-b border-hairline bg-surface px-4">
@@ -126,14 +128,16 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
         const r = tryAnalyzeProduct(p, profile);
         return (
           <button key={p.id} type="button" className={row} onClick={() => { onClose(); onProduct(p); }}>
-            <span><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
+            <FoodIcon kind={foodKind(p)} size={40} />
+            <span className="min-w-0 flex-1"><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
             <ResultPill result={r} product={p} profile={profile} />
           </button>
         );
       })}
       {menus.map((m) => (
         <button key={m.id} type="button" className={row} onClick={() => { onClose(); setTab('dining', m.id); }}>
-          <span><span className="block">{m.menuName}</span><span className="text-sm text-ink-muted">{m.brandName}</span></span>
+          <FoodIcon kind={foodKind({ name: m.menuName, category: m.category, brand: m.brandName })} size={40} />
+          <span className="min-w-0 flex-1"><span className="block">{m.menuName}</span><span className="text-sm text-ink-muted">{m.brandName}</span></span>
           <ScorePill grade={menuGrade(m, profile)} unverified={needsDairyCheck(m, profile)} />
         </button>
       ))}

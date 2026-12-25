@@ -16,6 +16,8 @@ import { compressImage } from '../../lib/imageCompress.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
+import { FoodIcon } from '../ui/FoodIcon.tsx';
+import { foodKind } from '../../lib/foodKind.ts';
 import { features } from '../../features.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
@@ -230,8 +232,9 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
               const r = tryAnalyzeProduct(p, profile);
               return (
                 <li key={p.id}>
-                  <button type="button" onClick={() => { setSamples(false); onProduct(p); }} className="flex min-h-16 w-full items-center justify-between gap-3 px-4 text-left hover:bg-canvas">
-                    <span><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
+                  <button type="button" onClick={() => { setSamples(false); onProduct(p); }} className="flex min-h-16 w-full items-center gap-3 py-2 pl-3 pr-4 text-left hover:bg-canvas">
+                    <FoodIcon kind={foodKind(p)} size={40} />
+                    <span className="min-w-0 flex-1"><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
                     <ResultPill result={r} product={p} profile={profile} />
                   </button>
                 </li>

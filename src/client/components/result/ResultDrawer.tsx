@@ -18,6 +18,8 @@ import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, gradeFrom
 import { AXIS_KEYS, type AxisKey, type ExtractedFoodPayload, type Product, type SkinLoadResult } from '../../../shared/types/domain.ts';
 import { AXIS_LABEL, GRADE, axisLevel } from '../../lib/format.ts';
 import { reasonLine } from '../../lib/reason.ts';
+import { foodKind } from '../../lib/foodKind.ts';
+import { FoodIcon } from '../ui/FoodIcon.tsx';
 import { ApiError, reportLabel } from '../../lib/api.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
@@ -36,6 +38,8 @@ export interface Inspection {
   product: Verification | null;
   /** 이 상품의 바코드를 비춰서 열었는지 */
   byBarcode: boolean;
+  /** 등록된 상품의 분류. 제목 옆 그림(ui/FoodIcon.tsx)을 고르는 데만 쓴다. 사진에서 읽은 것이면 없다(이름으로 고른다). */
+  category?: string;
 }
 
 /** 내장 정보를 먼저 보여준 뒤 서버와 대조한 상태 */
@@ -170,8 +174,9 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
           상자 안의 큰 글자는 하나뿐이다: 일반 모드는 피부 부하 등급, 차단 모드는 우유 판정(2026-12-21에 큰 숫자와 옆 상자를 합침).
           글자 위계(2026-12-25): 작은 이름표 → 큰 등급 → (일반 모드) 굵은 이유 한 줄 → 보조 글자의 요약. */}
       <div className="px-5 pb-2 pt-1">
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0">
+        <div className="flex items-start gap-3">
+          <FoodIcon kind={foodKind({ name: payload.productName, category: inspection.category ?? '', ...(payload.brand ? { brand: payload.brand } : {}) })} size={48} />
+          <div className="min-w-0 flex-1">
             {payload.brand && <p className="text-xs font-medium text-ink-muted">{payload.brand}</p>}
             <h2 className="text-lg font-bold">{payload.productName || '이름 없는 상품'}</h2>
             {/* 바코드로 연 결과는 그 숫자를 보여 준다. 숫자를 잘못 입력해 다른 상품이 열렸을 때 포장지와 비교할 수 있다. */}
@@ -245,8 +250,9 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
               const r = tryAnalyzeProduct(p, profile);
               return (
                 <li key={p.id}>
-                  <button type="button" onClick={() => onProduct(p)} className="flex min-h-14 w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[var(--radius-control)] border border-hairline px-4 py-2 text-left hover:bg-canvas">
-                    <span className="min-w-0"><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
+                  <button type="button" onClick={() => onProduct(p)} className="flex min-h-14 w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-[var(--radius-control)] border border-hairline py-2 pl-3 pr-4 text-left hover:bg-canvas">
+                    <FoodIcon kind={foodKind(p)} size={40} />
+                    <span className="min-w-0 flex-1"><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>
                     <span className="flex items-center gap-2"><ResultPill result={r} product={p} profile={profile} /><ChevronRight size={20} strokeWidth={1.5} aria-hidden="true" /></span>
                   </button>
                 </li>
