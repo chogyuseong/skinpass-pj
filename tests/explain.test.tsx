@@ -76,6 +76,27 @@ describe('결과 화면의 점수 안내', () => {
     // 유제품 0점을 "없음"이라고 하면 우유가 없다는 말로 읽힌다.
     expect(within(d).getByRole('list', { name: '항목별 부하' }).textContent).toMatch(/^유제품찾지 못함/);
   });
+  // 2026-12-25: 판정 상자에 등급 다음으로 이유 한 줄(lib/reason.ts)을 보인다. 긴 설명은 접는다.
+  it('일반 모드의 판정 상자에는 등급 아래 이유 한 줄이 보인다', () => {
+    const d = drawer(PRODUCTS.find((p) => p.id === 'p-type-banana-milk')!);
+    expect(within(d).getByText('유제품, 당류가 많습니다')).toBeTruthy();
+  });
+  it('차단 모드에서는 이유 한 줄을 보이지 않는다(우유가 없다는 말로 읽히지 않게)', () => {
+    const reasonPattern = /(유제품|당류|흰쌀·밀가루|기름·지방)(이|가) (많습니다|보통으로 들어 있습니다)|많이 든 항목을 찾지 못했습니다/;
+    for (const p of [PRODUCTS.find((x) => x.id === 'p-type-banana-milk')!, make({ milkOnLabel: null, verifiedOn: null }), make({ verifiedOn: todayIso() }), base]) {
+      const d = drawer(p, { profile: strict });
+      expect([p.id, reasonPattern.test(d.textContent ?? '')]).toEqual([p.id, false]);
+      cleanup();
+    }
+  });
+  it('어림 기준이라는 안내는 접지 않고, 피부 부하의 뜻은 접힌 설명 안에 둔다', () => {
+    const d = drawer(base);
+    const rough = within(d).getByText(/이 앱이 정한 어림 기준이니 참고로만 보세요/);
+    expect(rough.closest('details')).toBeNull();
+    const meaning = within(d).getByText(/낮을수록 피부 부담이 적습니다/).closest('details');
+    expect(meaning).not.toBeNull();
+    expect(meaning!.open).toBe(false);
+  });
   it('기록하면 오늘 합계가 얼마가 되는지 하루 한도와 함께 보여 준다', () => {
     const score = analyzeProduct(base, DEFAULT_PROFILE).totalScore;
     useSkinPassStore.setState({ logs: [{ id: 'a', name: '앞서 먹은 것', consumedAt: new Date().toISOString(), totalScore: 30, axes: { dairy: 0, sugar: 30, carb: 0, fat: 0 } }] });
