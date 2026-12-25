@@ -61,7 +61,7 @@ export function ManualLogSheet({ onClose, onSaved, barcode, initialSelected = []
           <div className="grid gap-px overflow-hidden rounded-[var(--radius-control)] border border-hairline bg-hairline">
             {MANUAL_CHOICES.map(([axis, label]) => (
               <button key={axis} type="button" aria-pressed={selected.includes(axis)} onClick={() => toggle(axis)}
-                className={`min-h-12 px-3 text-left text-sm ${selected.includes(axis) ? 'bg-ink font-semibold text-white' : 'bg-surface'}`}>{label}</button>
+                className={`min-h-12 px-3 text-left text-sm ${selected.includes(axis) ? 'pop bg-brand font-semibold text-white' : 'bg-surface'}`}>{label}</button>
             ))}
           </div>
         </fieldset>

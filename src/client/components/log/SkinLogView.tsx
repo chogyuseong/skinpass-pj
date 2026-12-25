@@ -1,5 +1,6 @@
 /**
  * 피부 로그: 아침 체크인, 트리거 리포트, 식단 기록. 체크인의 네 버튼은 홈과 같은 것을 쓴다(CheckinButtons.tsx).
+ * 분석 준비 막대와 리포트 막대는 차오르며 나타나고(.fill-x), 식단 기록에는 이름으로 고른 종류 그림이 붙는다(2026-12-25).
  *
  * 지난 기록 고치기(고객 불편 분석 4번): 체크인은 최근 7일 중 날을 골라 넣고, 식단 기록은 시각을 눌러 바꾼다.
  * 기간과 검증은 store의 BACKFILL_DAYS, setLogTime, checkIn이 정한다. 확인할 테스트: tests/logging.test.tsx
@@ -18,6 +19,8 @@ import { Sheet } from '../ui/Sheet.tsx';
 import { TriggerChart } from './TriggerChart.tsx';
 import { ManualLogSheet } from './ManualLogSheet.tsx';
 import { CheckinButtons } from './CheckinButtons.tsx';
+import { FoodIcon } from '../ui/FoodIcon.tsx';
+import { foodKind } from '../../lib/foodKind.ts';
 
 /** 식단 기록을 한 번에 더 보여 주는 기록 있는 날 수 */
 const DAYS_PER_PAGE = 14;
@@ -44,8 +47,8 @@ function Report() {
       {!report.ready ? (
         <div className="mt-3">
           <p className="text-ink-secondary">체크인 {report.remainingCheckins}번을 더 하면 분석을 시작합니다.</p>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-brand-tint" role="progressbar" aria-label="분석 준비" aria-valuemin={0} aria-valuemax={MIN_CHECKINS} aria-valuenow={done}>
-            <div className="h-full rounded-full bg-brand" style={{ width: `${(done / MIN_CHECKINS) * 100}%` }} />
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-brand-tint" role="progressbar" aria-label="분석 준비" aria-valuemin={0} aria-valuemax={MIN_CHECKINS} aria-valuenow={done}>
+            <div className="fill-x h-full rounded-full bg-brand" style={{ width: `${(done / MIN_CHECKINS) * 100}%` }} />
           </div>
           <p className="mt-1 text-sm text-ink-muted">{MIN_CHECKINS}번 중 {done}번</p>
         </div>
@@ -175,7 +178,9 @@ export function SkinLogView() {
             <h3 className="flex justify-between px-1 py-1 text-sm text-ink-muted"><span>{dayLabel(key)}</span><span>{items.reduce((s, l) => s + l.totalScore, 0)}pt</span></h3>
             <ul className="card divide-y divide-hairline overflow-hidden">
               {items.map((log) => (
-                <li key={log.id} className="flex min-h-14 items-center gap-3 pl-4">
+                <li key={log.id} className="flex min-h-14 items-center gap-3 pl-3">
+                  {/* 이름으로 고른 종류 그림(ui/FoodIcon.tsx). 화면 읽기에서는 숨긴다. */}
+                  <FoodIcon kind={foodKind({ name: log.name, category: '' })} size={36} />
                   <span className="min-w-0 flex-1">
                     <span className="block">{log.portion && log.portion !== 1 ? `${log.name} · ${portionLabel(log.portion)}` : log.name}</span>
                     {/* 시각을 눌러 먹은 시각을 바꾼다. 나중에 기록한 식사도 실제 시각으로 분석하기 위해서다. */}

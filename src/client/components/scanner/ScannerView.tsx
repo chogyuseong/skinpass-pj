@@ -1,12 +1,13 @@
 /**
  * 스캔 화면. 바코드 인식, 사진 판독(꺼져 있으면 숨김), 예시 상품, 미등록 상품 안내를 다룬다.
+ * 카메라가 켜져 있고 찾는 중이 아닐 때 틀 안에 오르내리는 선이 보인다(index.css의 .scan-line). 예시 목록은 차례로 올라온다(2026-12-25).
  *
  * run()이 한 번에 하나의 작업만 실행하고, 다른 화면이 열리면 진행 중이던 결과를 버린다.
  * 새 작업을 추가할 때도 run()을 거쳐야 늦게 온 결과가 보고 있는 화면을 바꾸지 않는다.
  */
 
 import { Camera, ImageUp, ListChecks, LoaderCircle, ScanBarcode, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { PRODUCTS } from '../../../shared/data/seedData.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import type { Product } from '../../../shared/types/domain.ts';
@@ -41,11 +42,12 @@ export function LoadStrip() {
   return (
     <div className="bg-surface px-4 pb-3 pt-2">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm">오늘 피부 부하 <b className="font-bold">{status.label}</b></p>
+        {/* 상태 점은 제목줄·홈과 같다(lib/loadStatus.ts의 dot). */}
+        <p className="inline-flex items-center gap-1.5 text-sm"><span className={`size-2 shrink-0 rounded-full ${status.dot}`} aria-hidden="true" />오늘 피부 부하 <b className="font-bold">{status.label}</b></p>
         <span className="shrink-0 rounded-[var(--radius-chip)] bg-brand-tint px-2 py-0.5 text-xs font-semibold text-brand">{profile.strictDairyFree ? '유제품 완전 차단' : '피부 관리'}</span>
       </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-hairline" role="progressbar" aria-label="오늘 피부 부하" aria-valuemin={0} aria-valuemax={profile.dailyLoadBudget} aria-valuenow={Math.min(load, profile.dailyLoadBudget)} aria-valuetext={status.label}>
-        <div className={`h-full rounded-full ${status.bar}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-brand-tint" role="progressbar" aria-label="오늘 피부 부하" aria-valuemin={0} aria-valuemax={profile.dailyLoadBudget} aria-valuenow={Math.min(load, profile.dailyLoadBudget)} aria-valuetext={status.label}>
+        <div className={`fill-x h-full rounded-full ${status.bar}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
       </div>
     </div>
   );
@@ -165,6 +167,12 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
         <video ref={videoRef} muted playsInline autoPlay className={`absolute inset-0 size-full object-cover ${live ? '' : 'hidden'}`} aria-label="카메라 화면" />
         <div className="relative flex h-[46%] min-h-44 w-[78%] items-center justify-center py-6">
           {CORNERS.map((c) => <span key={c} aria-hidden="true" className={`absolute size-7 border-current ${live ? '' : 'text-brand'} ${c}`} />)}
+          {/* 카메라가 비추는 중이라는 것을 알리는 선. 찾는 중이거나 안내 글이 떠 있으면 글을 가리지 않게 숨긴다. 움직임 줄이기에서는 멈춘 선으로 보인다. */}
+          {live && !busy && !message && (
+            <span aria-hidden="true" className="scan-line pointer-events-none absolute inset-x-3 top-3 bottom-3">
+              <span className="block h-0.5 rounded-full bg-drop" />
+            </span>
+          )}
           <div className="px-5 text-center" aria-live="polite">
             {busy ? (
               <p className={`inline-flex items-center gap-2 px-3 py-2 ${live ? 'bg-ink' : ''}`}>
@@ -228,10 +236,10 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
           </div>
           <ListVerdictNote />
           <ul className="divide-y divide-hairline pb-[env(safe-area-inset-bottom)]">
-            {SAMPLE_IDS.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []).map((p) => {
+            {SAMPLE_IDS.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []).map((p, i) => {
               const r = tryAnalyzeProduct(p, profile);
               return (
-                <li key={p.id}>
+                <li key={p.id} className="rise-in" style={{ '--i': i } as CSSProperties}>
                   <button type="button" onClick={() => { setSamples(false); onProduct(p); }} className="flex min-h-16 w-full items-center gap-3 py-2 pl-3 pr-4 text-left hover:bg-canvas">
                     <FoodIcon kind={foodKind(p)} size={40} />
                     <span className="min-w-0 flex-1"><span className="block">{p.name}</span><span className="text-sm text-ink-muted">{p.brand}</span></span>

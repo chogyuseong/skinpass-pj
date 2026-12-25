@@ -60,7 +60,7 @@ export function UnknownProductSheet({ barcode, onClose, onSearch }: { barcode: s
             <div className="grid grid-cols-3 gap-px overflow-hidden rounded-[var(--radius-control)] border border-hairline bg-hairline">
               {MILK_CHOICES.map(([value, text]) => (
                 <button key={text} type="button" aria-pressed={pressed(value)} onClick={() => answer(value)}
-                  className={`min-h-12 px-2 text-sm ${pressed(value) ? 'bg-ink font-semibold text-white' : 'bg-surface'}`}>{text}</button>
+                  className={`min-h-12 px-2 text-sm ${pressed(value) ? 'pop bg-brand font-semibold text-white' : 'bg-surface'}`}>{text}</button>
               ))}
             </div>
             {milk ? (

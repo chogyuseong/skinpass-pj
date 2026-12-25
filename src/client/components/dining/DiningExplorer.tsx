@@ -1,10 +1,11 @@
 /**
  * 카페·외식 메뉴 목록. 검색, 분류, 함정 필터와 펼침 설명을 다룬다.
+ * 줄마다 종류 그림(ui/FoodIcon.tsx)이 붙고, 처음 8줄은 차례로 올라오며, 펼친 설명은 180ms에 나타난다(2026-12-25).
  */
 
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Search } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { FRANCHISE_MENUS } from '../../../shared/data/seedData.ts';
 import { isDairyTrap, matchByAlias, matchMenus } from '../../../shared/engine/search.ts';
 import type { FranchiseCategory, FranchiseMenu } from '../../../shared/types/domain.ts';
@@ -20,7 +21,8 @@ import { scalePortion, type Portion } from '../../lib/portion.ts';
 
 const CATEGORIES: readonly [FranchiseCategory | null, string][] = [[null, '전체'], ['cafe', '카페'], ['chicken', '치킨'], ['bunsik', '분식'], ['bakery', '베이커리']];
 
-function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean; onToggle: () => void }) {
+// order: 목록에서 몇 번째인지. 처음 8줄만 40ms씩 차례로 올라온다(.rise-in). 그 아래는 화면 밖이라 움직이지 않는다.
+function MenuRow({ menu, open, onToggle, order }: { menu: FranchiseMenu; open: boolean; onToggle: () => void; order: number }) {
   const profile = useSkinPassStore((s) => s.profile);
   const addLog = useSkinPassStore((s) => s.addLog);
   const focusId = useSkinPassStore((s) => s.focusMenuId);
@@ -34,11 +36,12 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
   useEffect(() => { if (focusId === menu.id) ref.current?.scrollIntoView?.({ block: 'center' }); }, [focusId, menu.id]);
   const details: [string, string | null][] = [['숨은 함정', menu.hiddenTrapNote], ['안전하게 주문하기', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];
   return (
-    <li ref={ref} className="card overflow-hidden">
-      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-16 w-full items-center gap-3 py-2.5 pl-3 pr-4 text-left">
+    <li ref={ref} className={`card overflow-hidden ${order < 8 ? 'rise-in' : ''}`} style={order < 8 ? ({ '--i': order } as CSSProperties) : undefined}>
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-16 w-full flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pl-3 pr-4 text-left">
         {/* 종류 그림. 비슷한 글자 줄만 이어지던 목록을 훑어볼 때 종류가 먼저 보이게 한다(2026-12-25). 화면 읽기에서는 숨긴다. */}
         <FoodIcon kind={foodKind({ name: menu.menuName, category: menu.category, brand: menu.brandName })} size={44} />
-        <span className="min-w-0 flex-1">
+        {/* 글자를 키우면 이름 칸이 6rem보다 좁아지기 전에 등급과 화살표가 아랫줄로 내려간다. 그림(44px)이 커지지 않아 전에는 이름이 한 글자씩 세로로 쌓였다. */}
+        <span className="min-w-[min(100%,6rem)] flex-1">
           <span className="block">{menu.menuName}</span>
           {/* 함정 메뉴가 많아 줄마다 주황 경고 아이콘이 붙으면 경고가 경고로 읽히지 않는다. 상호명 뒤에 같은 흐린 글자로만 적는다(2026-12-17).
               삼각형 경고 아이콘은 결과 창의 "유제품과 당이 함께 많습니다"처럼 드문 진짜 경고에만 쓴다. */}
@@ -47,13 +50,14 @@ function MenuRow({ menu, open, onToggle }: { menu: FranchiseMenu; open: boolean;
             {isDairyTrap(menu) && <> · 숨은 함정</>}
           </span>
         </span>
-        <span className="flex shrink-0 items-center gap-1">
+        <span className="ml-auto flex shrink-0 items-center gap-1">
           <ScorePill grade={menuGrade(menu, profile)} unverified={needsDairyCheck(menu, profile)} />
-          <ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+          <ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" className={`transition-transform duration-180 ${open ? 'rotate-180' : ''}`} />
         </span>
       </button>
       {open && (
-        <div className="border-t border-hairline bg-canvas px-4 pb-4 pt-3">
+        // 펼친 설명은 180ms에 살짝 내려오며 나타난다(index.css의 .expand-in).
+        <div className="expand-in border-t border-hairline bg-canvas px-4 pb-4 pt-3">
           <dl className="space-y-3 text-sm">
             {details.map(([term, text]) => text && <div key={term}><dt className="font-semibold">{term}</dt><dd className="text-ink-secondary">{text}</dd></div>)}
           </dl>
@@ -112,7 +116,7 @@ export function DiningExplorer() {
       </div>
       <p className="px-6 pb-2 pt-3 text-sm text-ink-muted" aria-live="polite">메뉴 {visible.length}개 · 공개된 메뉴 구성으로 어림잡은 정보입니다</p>
       <ul className="space-y-2 px-5 pb-6">
-        {visible.map((m) => <MenuRow key={m.id} menu={m} open={open === m.id} onToggle={() => setOpen(open === m.id ? null : m.id)} />)}
+        {visible.map((m, i) => <MenuRow key={m.id} menu={m} order={i} open={open === m.id} onToggle={() => setOpen(open === m.id ? null : m.id)} />)}
       </ul>
       {visible.length === 0 && <p className="mx-5 card p-6 text-ink-secondary">조건에 맞는 메뉴가 없습니다. 검색어를 줄이거나 필터를 꺼 보세요.</p>}
     </div>

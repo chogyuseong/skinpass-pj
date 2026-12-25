@@ -25,7 +25,7 @@ function Choices<T extends string | number>({ label, options, value, onChange, c
       <legend className="float-left mb-3 w-full font-semibold">{label}</legend>
       <div className={`clear-both grid gap-px overflow-hidden rounded-[var(--radius-control)] border border-hairline bg-hairline ${columns}`}>
         {options.map(([key, text]) => (
-          <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={`min-h-12 px-2 text-sm ${value === key ? 'bg-ink font-semibold text-white' : 'bg-surface'}`}>{text}</button>
+          <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)} className={`min-h-12 px-2 text-sm ${value === key ? 'pop bg-brand font-semibold text-white' : 'bg-surface'}`}>{text}</button>
         ))}
       </div>
     </fieldset>
@@ -36,8 +36,8 @@ function Switch({ checked, disabled = false, onChange, children }: { checked: bo
   return (
     <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)} className="flex min-h-16 w-full items-center justify-between gap-4 px-5 py-3 text-left disabled:opacity-50">
       <span>{children}</span>
-      <span aria-hidden="true" className={`h-6 w-11 shrink-0 rounded-full border p-0.5 ${checked ? 'border-brand bg-brand' : 'border-ink-muted bg-surface'}`}>
-        <span className={`block size-[18px] rounded-full transition-transform ${checked ? 'translate-x-5 bg-surface' : 'bg-ink-muted'}`} />
+      <span aria-hidden="true" className={`h-6 w-11 shrink-0 rounded-full border p-0.5 transition-colors duration-200 ${checked ? 'border-brand bg-brand' : 'border-ink-muted bg-surface'}`}>
+        <span className={`block size-[18px] rounded-full transition-transform duration-200 ease-out ${checked ? 'translate-x-5 bg-surface' : 'bg-ink-muted'}`} />
       </span>
     </button>
   );

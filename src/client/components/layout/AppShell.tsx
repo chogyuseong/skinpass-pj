@@ -214,18 +214,26 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
       </header>
       <ImportantNotice />
       {/* 알림이 떠 있는 동안 아래를 비워, 알림이 화면 아래쪽 버튼을 덮지 않게 한다(알림 높이 44px + 간격 16px). */}
-      <main key={tab} ref={mainRef} tabIndex={-1} className={`min-h-0 outline-none flex-1 overflow-y-auto overscroll-contain ${toast ? 'pb-16' : ''}`}>{children}</main>
+      {/* 탭을 바꾸면 main이 새로 그려지며 .view-in으로 살짝 올라온다(220ms). 키프레임이 처음 모습만 적혀 있어 끝나면 transform이 남지 않는다.
+          그래서 카페·외식의 sticky 검색줄과 알림(fixed)의 자리가 움직임이 끝난 뒤 그대로다. */}
+      <main key={tab} ref={mainRef} tabIndex={-1} className={`view-in min-h-0 outline-none flex-1 overflow-y-auto overscroll-contain ${toast ? 'pb-16' : ''}`}>{children}</main>
       {/* 메뉴 이름은 12px(글자 단계의 가장 작은 칸)에서 시작해 14px까지만 커진다. 다섯 칸에 나눠 담아야 해서, 글자를 크게 키운 화면에서 그대로 키우면 서로 겹친다. */}
       <nav aria-label="주 메뉴" className="grid shrink-0 grid-cols-5 border-t border-hairline bg-surface/90 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
         {TABS.map(({ key, label, Icon }) => {
           const current = tab === key;
           return (
             <button key={key} type="button" onClick={() => setTab(key)} aria-current={current ? 'page' : undefined}
-              className={`flex h-16 flex-col items-center justify-center gap-1 text-[clamp(12px,0.75rem,14px)] ${current ? 'font-semibold text-ink' : 'font-medium text-ink-muted'}`}>
+              className={`flex h-16 flex-col items-center justify-center gap-0.5 text-[clamp(12px,0.75rem,14px)] ${current ? 'font-semibold text-ink' : 'font-medium text-ink-muted'}`}>
               {key === 'scan'
-                // 스캔은 가장 자주 쓰는 행동이라 brand(자두색) 원으로 눈에 띄게 한다.
-                ? <span className="-mt-1 grid size-9 place-items-center rounded-full bg-brand text-white shadow-sm"><Icon size={18} strokeWidth={2} aria-hidden="true" /></span>
-                : <Icon size={22} strokeWidth={current ? 2.2 : 1.75} aria-hidden="true" />}
+                // 스캔은 가장 자주 쓰는 행동이라 brand(자두색) 원으로 눈에 띄게 한다. 고르면 둘레에 brand-tint 테가 생긴다.
+                ? <span className={`-mt-1 grid size-9 place-items-center rounded-full bg-brand text-white shadow-sm transition-shadow duration-200 ${current ? 'ring-4 ring-brand-tint' : ''}`}><Icon size={18} strokeWidth={2} aria-hidden="true" /></span>
+                // 고른 탭은 아이콘 뒤에 brand-tint 알약이 짧게 튀며 나타난다(.pop). 글자를 키워도 탭 칸을 넘지 않게 너비를 칸에 맞춘다.
+                : (
+                  <span className="relative grid h-8 w-full max-w-14 place-items-center">
+                    {current && <span data-tab-pill aria-hidden="true" className="pop absolute inset-0 rounded-full bg-brand-tint" />}
+                    <Icon size={22} strokeWidth={current ? 2.2 : 1.75} aria-hidden="true" className={`relative transition-colors duration-200 ${current ? 'text-brand' : ''}`} />
+                  </span>
+                )}
               {label}
             </button>
           );

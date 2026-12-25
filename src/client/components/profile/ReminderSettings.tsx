@@ -36,7 +36,7 @@ export function ReminderSettings() {
             {REMINDER_HOURS.map((h) => (
               <button key={h} type="button" aria-pressed={hour === h} disabled={busy}
                 onClick={() => { setHour(h); if (saved !== null) void apply(true, h); }}
-                className={`min-h-11 text-sm disabled:opacity-50 ${hour === h ? 'bg-ink font-semibold text-white' : 'bg-surface'}`}>{h}시</button>
+                className={`min-h-11 text-sm disabled:opacity-50 ${hour === h ? 'pop bg-brand font-semibold text-white' : 'bg-surface'}`}>{h}시</button>
             ))}
           </div>
           <button type="button" role="switch" aria-checked={saved !== null} disabled={busy} onClick={() => void apply(saved === null)}

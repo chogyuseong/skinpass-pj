@@ -3,7 +3,7 @@
  * 색은 색각 이상에서도 구분되는지 검사한 조합이다. 바꾸면 다시 검사하고, 표로 보기와 숫자 표시를 유지한다.
  */
 
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type { AxisInsight } from '../../../shared/engine/correlationEngine.ts';
 import { AXIS_KEYS } from '../../../shared/types/domain.ts';
 import { AXIS_LABEL } from '../../lib/format.ts';
@@ -46,7 +46,8 @@ export function TriggerChart({ insights }: { insights: readonly AxisInsight[] })
               const y = i * ROW + 12 + s * (BAR + 2);
               return (
                 <g key={key}>
-                  {width > 0 && <path d={bar(y, width)} fill={color} />}
+                  {/* 막대는 기준선에서 차오른다(.fill-x). SVG 안이라 기준 상자를 막대 자신으로 둔다. 숫자는 처음부터 보인다. */}
+                  {width > 0 && <path d={bar(y, width)} fill={color} className="fill-x" style={{ transformBox: 'fill-box', '--d': `${(i * 2 + s) * 60}ms` } as CSSProperties} />}
                   <text x={LEFT + width + 6} y={y + 10.5} fontSize={12} fill="var(--color-ink-secondary)">{row[key]}</text>
                 </g>
               );

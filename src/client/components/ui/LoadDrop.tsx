@@ -34,7 +34,9 @@ function wavePath(period: number, amp: number, dy = 0): string {
 const FRONT_WAVE = wavePath(110, 5);
 const BACK_WAVE = wavePath(150, 7, 5);
 
-export function LoadDrop({ load, budget, dayKey }: { load: number; budget: number; dayKey: string }) {
+// decorative: 소개 화면처럼 오늘 부하와 상관없는 장식으로 쓸 때. role과 이름 없이 화면 읽기에서 숨긴다.
+// size: 너비(px). 높이는 그림 비율(200×220)을 따른다.
+export function LoadDrop({ load, budget, dayKey, decorative = false, size = 184 }: { load: number; budget: number; dayKey: string; decorative?: boolean; size?: number }) {
   const status = loadStatus(load, budget);
   const level = dropLevel(load, budget);
   const heavy = load > budget;
@@ -67,8 +69,8 @@ export function LoadDrop({ load, budget, dayKey }: { load: number; budget: numbe
   }, [n, drip, hold]);
   const y = hold ? seen.fromY : surfaceY(level);
   return (
-    <div ref={root} role="img" aria-label={`오늘 피부 부하 ${status.label}`} data-drip={seen.drip ? 'true' : 'false'} data-heavy={heavy ? 'true' : 'false'}
-      className="load-drop relative" style={{ width: 184, height: 202 }}>
+    <div ref={root} {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': `오늘 피부 부하 ${status.label}` })}
+      data-drip={seen.drip ? 'true' : 'false'} data-heavy={heavy ? 'true' : 'false'} className="load-drop relative" style={{ width: size, height: Math.round((size * 220) / 200) }}>
       <svg viewBox="0 0 200 220" className="size-full overflow-visible" aria-hidden="true">
         <defs>
           <clipPath id={`${id}-clip`}><path d={DROP_PATH} /></clipPath>
