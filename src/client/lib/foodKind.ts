@@ -63,3 +63,27 @@ export function foodKind(item: { name: string; category: string; brand?: string 
     ?? WEAK_CATEGORY[item.category]
     ?? 'etc';
 }
+
+/**
+ * 마시는 것의 맛. 컵·병 그림 안의 색만 바꾼다(ui/FoodIcon.tsx). 카페 첫 화면이 모두 같은 컵 그림이라 훑어보기 어려웠다(2026-12-25).
+ * 이름에 맛이 드러날 때만 고른다. 커피와 라떼, 우유와 두유는 맛이 아니라 우유 여부의 차이라 고르지 않는다(null, 기본 색).
+ * 그래서 "딸기 라떼"와 "딸기 스무디"는 같은 색이고, "카페 라떼"와 "아메리카노"도 같은 색이다. 색은 우유 여부를 말하지 않는다.
+ */
+export const DRINK_FLAVORS = ['strawberry', 'choco', 'purple', 'citrus', 'matcha', 'grain'] as const;
+export type DrinkFlavor = (typeof DRINK_FLAVORS)[number];
+const FLAVOR: [RegExp, DrinkFlavor][] = [
+  [/말차|녹차/, 'matcha'],
+  [/딸기|스트로베리/, 'strawberry'],
+  [/초코|초콜릿|모카|코코아/, 'choco'],
+  [/고구마|타로|자색|블루베리/, 'purple'],
+  [/자몽|유자|레몬|오렌지|한라봉|청귤|귤/, 'citrus'],
+  [/곡물|토피넛|캐러멜|카라멜|흑당|미숫가루|인절미|오곡/, 'grain'],
+];
+const DRINK_KINDS: readonly FoodKind[] = ['coffee', 'tea', 'drink'];
+
+/** 그림 한 벌: 종류와 (마시는 것이면) 맛. FoodIcon에 그대로 넘긴다. */
+export function foodArt(item: { name: string; category: string; brand?: string }): { kind: FoodKind; flavor?: DrinkFlavor } {
+  const kind = foodKind(item);
+  const flavor = DRINK_KINDS.includes(kind) ? FLAVOR.find(([re]) => re.test(item.name))?.[1] : undefined;
+  return flavor ? { kind, flavor } : { kind };
+}

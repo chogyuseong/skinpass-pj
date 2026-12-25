@@ -2,7 +2,8 @@
 // 그림은 우유 여부를 말하지 않는다: 아메리카노와 라떼는 같은 그림이다.
 // 함께 볼 코드: src/client/lib/foodKind.ts, src/client/components/ui/FoodIcon.tsx
 import { describe, expect, it } from 'vitest';
-import { FOOD_KINDS, foodKind } from '../src/client/lib/foodKind.ts';
+import { FOOD_KINDS, foodArt, foodKind } from '../src/client/lib/foodKind.ts';
+import { logFoodItem } from '../src/client/lib/logFood.ts';
 import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
 
 describe('종류 정하기', () => {
@@ -55,5 +56,42 @@ describe('내장 데이터', () => {
 
   it('종류는 정해진 목록 안에 있다', () => {
     for (const p of PRODUCTS) expect(FOOD_KINDS).toContain(foodKind(p));
+  });
+});
+
+describe('마시는 것의 맛 색', () => {
+  const flavor = (name: string, category = 'cafe') => foodArt({ name, category }).flavor;
+  it.each([
+    ['딸기 라떼', 'strawberry'], ['초코 프라푸치노', 'choco'], ['카페 모카', 'choco'], ['고구마 라떼', 'purple'], ['타로 밀크티', 'purple'],
+    ['자몽 허니 블랙 티', 'citrus'], ['유자 민트 티', 'citrus'], ['말차 라떼', 'matcha'], ['녹차 프라푸치노', 'matcha'],
+    ['곡물 라떼', 'grain'], ['토피넛 라떼', 'grain'], ['카라멜 마키아또', 'grain'],
+  ])('%s → %s', (name, f) => expect(flavor(name)).toBe(f));
+  it('색은 우유 여부를 말하지 않는다: 커피와 라떼, 우유와 두유는 같은 기본 색이고, 같은 맛은 우유가 있든 없든 같은 색이다', () => {
+    expect(flavor('카페 아메리카노')).toBeUndefined();
+    expect(flavor('카페 라떼')).toBeUndefined();
+    expect(flavor('오트 라떼')).toBeUndefined();
+    expect(flavor('흰 우유', 'dairy')).toBeUndefined();
+    expect(flavor('두유', 'plant-milk')).toBeUndefined();
+    expect(flavor('딸기 라떼')).toBe(flavor('딸기 스무디'));
+    expect(flavor('초코 우유', 'dairy')).toBe(flavor('초코 두유', 'plant-milk'));
+  });
+  it('마시는 것이 아니면 맛 색을 고르지 않는다(딸기 케이크는 케이크 그림 그대로)', () => {
+    expect(foodArt({ name: '딸기 생크림 케이크', category: 'bakery' })).toEqual({ kind: 'cake' });
+  });
+});
+
+describe('피부 로그의 그림은 목록과 같다(이름으로 내장 상품·메뉴를 찾는다)', () => {
+  it('모든 메뉴: 기록 이름 "브랜드 메뉴"로 찾은 그림이 목록의 그림과 같다', () => {
+    for (const m of FRANCHISE_MENUS) {
+      expect(foodArt(logFoodItem(`${m.brandName} ${m.menuName}`))).toEqual(foodArt({ name: m.menuName, category: m.category, brand: m.brandName }));
+    }
+  });
+  it('모든 상품: 기록 이름(상품 이름)으로 찾은 그림이 목록의 그림과 같다', () => {
+    for (const p of PRODUCTS) expect(foodArt(logFoodItem(p.name))).toEqual(foodArt(p));
+  });
+  it('직접 기록과 모르는 이름은 이름으로 고른다', () => {
+    expect(logFoodItem('엄마표 떡볶이 (직접 기록)')).toEqual({ name: '엄마표 떡볶이', category: '' });
+    expect(foodKind(logFoodItem('엄마표 떡볶이 (직접 기록)'))).toBe('rice-cake');
+    expect(logFoodItem('서버 전용 과자')).toEqual({ name: '서버 전용 과자', category: '' });
   });
 });

@@ -7,11 +7,12 @@
  * - 칠하는 색은 장밋빛(drop, drop-deep)과 음식다운 옅은 색(크림·버터·밀빛·라떼·찻빛) 가운데 두세 가지.
  *   등급 색(초록·파랑·주황·빨강)과 헷갈리지 않게 진한 초록·주황·빨강은 쓰지 않는다. 떡볶이 양념도 장밋빛이다.
  * - 그림은 우유 여부를 말하지 않는다(커피와 라떼는 같은 그림). 상표 모양이나 브랜드 색을 흉내 내지 않는다.
+ * - 마시는 것은 이름에 맛이 드러나면 컵·병 안의 색만 맛 색으로 바꾼다(flavor). 그 색도 우유 여부와 상관없다.
  * 확인할 테스트: tests/foodKind.test.ts(종류 정하기), 각 화면 테스트(버튼 이름이 그대로인지)
  */
 
-import type { ReactNode } from 'react';
-import type { FoodKind } from '../../lib/foodKind.ts';
+import type { CSSProperties, ReactNode } from 'react';
+import type { DrinkFlavor, FoodKind } from '../../lib/foodKind.ts';
 
 const ROSE = 'var(--color-drop)';
 const ROSE_DEEP = 'var(--color-drop-deep)';
@@ -22,12 +23,17 @@ const LATTE = '#e4c4a6';
 const TEA = '#f0dfbd';
 const WHITE = '#ffffff';
 const SEAWEED = 'var(--color-drop-line)';
+// 마시는 것의 맛 색(lib/foodKind.ts의 DrinkFlavor). 컵·병 안의 색만 바꾼다. 모두 옅은 색이라 등급 색과 헷갈리지 않는다.
+// 말차는 등급 초록(clean #1c7350)과 밝기가 크게 다른 옅은 쑥빛이다. 딸기는 컵 띠(drop)보다 노란 기운이 있는 분홍이다.
+const FLAVOR_FILL: Record<DrinkFlavor, string> = {
+  strawberry: '#f7c3c9', choco: '#c49a82', purple: '#d9c4e4', citrus: '#f9d48a', matcha: '#d5e2b4', grain: '#dcb27c',
+};
 
 // 48칸 그림. 윤곽선 색과 굵기는 바깥 <g>가 정한다.
 const ART: Record<FoodKind, ReactNode> = {
   coffee: (
     <>
-      <path d="M15.5 19.5h17l-1.9 16.2a3 3 0 0 1-3 2.6h-7.2a3 3 0 0 1-3-2.6z" fill={LATTE} />
+      <path d="M15.5 19.5h17l-1.9 16.2a3 3 0 0 1-3 2.6h-7.2a3 3 0 0 1-3-2.6z" fill="var(--food-drink)" />
       <path d="M16.6 25.5h14.8l-.8 6.5H17.4z" fill={ROSE} />
       <path d="M13.5 16.3a1.5 1.5 0 0 1 1.5-1.5h18a1.5 1.5 0 0 1 1.5 1.5v3.2h-21z" fill={WHITE} />
       <path d="M26 14.8l1.5-5" />
@@ -35,7 +41,7 @@ const ART: Record<FoodKind, ReactNode> = {
   ),
   tea: (
     <>
-      <path d="M13 20h18v9.5a7.5 7.5 0 0 1-7.5 7.5h-3A7.5 7.5 0 0 1 13 29.5z" fill={TEA} />
+      <path d="M13 20h18v9.5a7.5 7.5 0 0 1-7.5 7.5h-3A7.5 7.5 0 0 1 13 29.5z" fill="var(--food-drink)" />
       <path d="M31 22.5h2a3.8 3.8 0 0 1 0 7.6h-2.3" fill="none" />
       <path d="M22 20v-6.5" fill="none" />
       <rect x="19" y="10" width="6" height="5" rx="1" fill={ROSE} />
@@ -44,7 +50,7 @@ const ART: Record<FoodKind, ReactNode> = {
   ),
   drink: (
     <>
-      <path d="M19 11.5h10l1.2 4.5v19.5a2.5 2.5 0 0 1-2.5 2.5h-7.4a2.5 2.5 0 0 1-2.5-2.5V16z" fill={WHITE} />
+      <path d="M19 11.5h10l1.2 4.5v19.5a2.5 2.5 0 0 1-2.5 2.5h-7.4a2.5 2.5 0 0 1-2.5-2.5V16z" fill="var(--food-drink)" />
       <path d="M17.8 21h12.4v9H17.8z" fill={ROSE} />
       <path d="M20.5 8.5h7v3h-7z" fill={BUTTER} />
     </>
@@ -142,9 +148,14 @@ const ART: Record<FoodKind, ReactNode> = {
   ),
 };
 
-export function FoodIcon({ kind, size = 44 }: { kind: FoodKind; size?: number }) {
+// 마시는 것의 기본 색(맛을 고르지 않은 때). 커피 컵은 라떼빛, 찻잔은 찻빛, 병은 흰색이다.
+const DRINK_BASE: Partial<Record<FoodKind, string>> = { coffee: LATTE, tea: TEA, drink: WHITE };
+
+export function FoodIcon({ kind, flavor, size = 44 }: { kind: FoodKind; flavor?: DrinkFlavor; size?: number }) {
+  const drink = (flavor && FLAVOR_FILL[flavor]) ?? DRINK_BASE[kind];
   return (
-    <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden="true" className="shrink-0" data-food-kind={kind}>
+    <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden="true" className="shrink-0" data-food-kind={kind} data-flavor={flavor}
+      style={drink ? ({ '--food-drink': drink } as CSSProperties) : undefined}>
       <circle cx="24" cy="24" r="24" fill="var(--color-brand-tint)" />
       <g stroke="var(--color-drop-line)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">{ART[kind]}</g>
     </svg>
