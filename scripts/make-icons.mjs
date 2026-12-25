@@ -3,7 +3,7 @@
 // 아이콘은 꽉 찬 사각형이다. 기기가 모서리를 둥글게 자르고, maskable 안전 영역(가운데 80%) 안에 표시가 들어간다.
 import sharp from 'sharp';
 
-const BRAND = '#5b1f3f'; // src/client/index.css의 --color-brand
+const BRAND = '#54183e'; // src/client/index.css의 --color-brand
 const PATHS = ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', 'm9 12 2 2 4-4']; // Logo.tsx의 MARK_PATHS
 
 // 방패(24칸)를 아이콘 가운데 50% 크기로 놓는다.

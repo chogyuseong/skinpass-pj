@@ -3,7 +3,7 @@
 /*
  * 디자인 토큰. 여기에 --color-이름을 더하면 bg-이름, text-이름 클래스로 쓸 수 있다.
  * 색은 화면 여러 곳에서 쓰므로 컴포넌트에 색상 값을 직접 적지 않고 토큰을 쓴다.
- * 작은 글자에는 ink 계열을 쓴다. 등급 색은 흰 바탕·살구 바탕 대비 4.5를 넘지만, 화면을 조용하게 두려고 결과 창의 막대·판정 상자와 등급 표시에만 쓴다.
+ * 작은 글자에는 ink 계열을 쓴다. 등급 색은 흰 바탕·살갗빛 바탕 대비 4.5를 넘지만, 화면을 조용하게 두려고 결과 창의 막대·판정 상자와 등급 표시에만 쓴다.
  */
 @theme {
   --font-sans: 'Pretendard Variable', Pretendard, system-ui, sans-serif;
@@ -18,41 +18,45 @@
   --text-title: 1.375rem;
   --text-hero: 1.75rem;
   /*
-   * 브랜드(2026-12-25 살아 움직이는 화면): 살구빛 바탕(canvas) 위의 흰 카드(surface), 진한 자두색 주 버튼(brand).
+   * 브랜드(2026-12-25 살아 움직이는 화면): 아주 옅은 살갗빛 바탕(canvas) 위의 흰 카드(surface), 진한 장밋빛 자두색 주 버튼(brand).
    * 처음의 흑백 시안(skinpass.html, 2026-12-09)에서 바꿨다. 토큰 이름은 그대로 두고 값만 바꿨으므로 전 화면에 함께 퍼진다.
+   * 색은 재서 정했다(scripts/measure-palette.ts). 한국인 볼 피부색 실측 평균의 색상각(OKLCH 50.4도)은 caution(49도)과 거의 같아,
+   * 그 색상각은 채도 0.02 이하의 바탕(canvas, page, hairline)에만 쓰고 brand·brand-tint·물방울은 장밋빛(약 350도)으로 둔다.
    * 등급 색(초록·파랑·주황·빨강)은 판정의 뜻을 가지므로 브랜드 색으로 쓰지 않고, 큰 숫자·막대·테두리·판정 글자에만 쓴다.
-   * 대비(WCAG, 흰 바탕 / canvas / brand-tint): ink 16.9 / 15.9 / 14.3, ink-secondary 8.5 / 8.0 / 7.2, ink-muted 6.1 / 5.7 / 5.1.
-   * 그래서 brand-tint 위에도 흐린 글자를 쓸 수 있다. 흰 글자는 brand 위에서 12.3. 확인할 테스트: tests/theme.test.ts
+   * 대비(WCAG, 흰 바탕 / canvas / brand-tint): ink 16.9 / 16.0 / 14.1, ink-secondary 8.6 / 8.2 / 7.2, ink-muted 6.5 / 6.1 / 5.4(scripts/measure-palette.ts의 표).
+   * 그래서 brand-tint 위에도 흐린 글자를 쓸 수 있다. 흰 글자는 brand 위에서 13.3. 확인할 테스트: tests/theme.test.ts
    */
-  --color-page: #fbeee5;
-  --color-canvas: #fff7f1;
+  --color-page: #f8eee8;
+  --color-canvas: #fef8f4;
   --color-surface: #ffffff;
-  --color-hairline: #f3dfd3;
+  --color-hairline: #eaddd5;
   --color-ink: #2a1722;
-  --color-ink-secondary: #5c4753;
-  --color-ink-muted: #735c67;
-  --color-brand: #5b1f3f;
-  --color-brand-tint: #fde8dc;
+  --color-ink-secondary: #5b4651;
+  --color-ink-muted: #6f5864;
+  --color-brand: #54183e;
+  --color-brand-tint: #f8e6ed;
   /*
-   * 홈의 물방울(ui/LoadDrop.tsx) 물빛. 등급 색으로 물들이지 않고 늘 살구·산호 계열이다. 상태는 차오른 높이와 글자로 알린다.
-   * 물방울 위에 글자를 얹으면 ink를 쓴다(drop 위 8.4). 흰 글자는 얹지 않는다.
+   * 홈의 물방울(ui/LoadDrop.tsx) 물빛. 등급 색으로 물들이지 않고 늘 brand와 같은 장밋빛 계열이다. 상태는 차오른 높이와 글자로 알린다.
+   * 네 가지 색각에서 등급 색과 CIEDE2000 20 이상 떨어져 판정 색으로 읽히지 않는다. drop-line은 물방울 윤곽선(canvas 위 대비 3 이상).
+   * 물방울 위에 글자를 얹으면 ink를 쓴다(drop 위 10.0, drop-deep 위 7.2). 흰 글자는 얹지 않는다.
    */
-  --color-drop: #ff9e78;
-  --color-drop-deep: #f58a63;
+  --color-drop: #f1b7d1;
+  --color-drop-deep: #e58fb8;
+  --color-drop-line: #622344;
   /* 모서리: 창(sheet) > 카드 > 버튼 > 작은 표시 순으로 중요한 것일수록 둥글게. */
   --radius-sheet: 1.75rem;
   --radius-card: 1.25rem;
   --radius-control: 0.875rem;
   --radius-chip: 0.5rem;
-  /* 그림자는 검정 대신 자두색(brand) 계열로 아주 옅게 둔다. 살구 바탕 위에서 회색 그림자가 탁해 보였다. */
-  --shadow-card: 0 6px 18px -8px rgb(91 31 63 / 0.12), 0 1px 3px -1px rgb(91 31 63 / 0.06);
-  --shadow-sheet: 0 -12px 40px -8px rgb(91 31 63 / 0.18);
+  /* 그림자는 검정 대신 자두색(brand) 계열로 아주 옅게 둔다. 살갗빛 바탕 위에서 회색 그림자가 탁해 보였다. */
+  --shadow-card: 0 6px 18px -8px rgb(84 24 62 / 0.12), 0 1px 3px -1px rgb(84 24 62 / 0.06);
+  --shadow-sheet: 0 -12px 40px -8px rgb(84 24 62 / 0.18);
   /*
    * 등급 색. 식품 포장지 뒷면의 알레르기 표시 상자처럼, 판정은 채운 바탕이 아니라 가는 테두리(*-line)와 글자색으로 보인다.
-   * 색을 쓰는 곳은 결과 창의 항목 막대·판정 상자와 목록의 등급 표시뿐이다. 살구 바탕에서도 4.5를 넘도록 clean·caution·high를 조금 진하게 했다(2026-12-25).
-   * 대비(WCAG, 흰 바탕 / canvas / brand-tint / 각 tint): clean 5.81 / 5.48 / 4.91 / 5.16, moderate 6.16 / 5.82 / 5.21 / 5.48,
-   * caution 5.56 / 5.24 / 4.70 / 4.95, high 6.07 / 5.73 / 5.13 / 5.34. 그래서 등급 색 글자는 어디에 놓아도 4.5를 넘는다.
-   * *-line은 테두리 전용(글자에 쓰지 않는다). *-tint는 바탕에 가까운 옅은 색이고, tint 위의 ink-muted도 4.5를 넘는다(5.35~5.41).
+   * 색을 쓰는 곳은 결과 창의 항목 막대·판정 상자와 목록의 등급 표시뿐이다. 살갗빛 바탕에서도 4.5를 넘도록 clean·caution·high를 조금 진하게 했다(2026-12-25).
+   * 대비(WCAG, 흰 바탕 / canvas / brand-tint / 각 tint): clean 5.81 / 5.51 / 4.85 / 5.16, moderate 6.16 / 5.85 / 5.14 / 5.48,
+   * caution 5.56 / 5.28 / 4.64 / 4.95, high 6.07 / 5.76 / 5.06 / 5.34. 그래서 등급 색 글자는 어디에 놓아도 4.5를 넘는다.
+   * *-line은 테두리 전용(글자에 쓰지 않는다). *-tint는 바탕에 가까운 옅은 색이고, tint 위의 ink-muted도 4.5를 넘는다(5.68~5.74).
    */
   --color-clean-line: #b0cec2;
   --color-moderate-line: #b6c7e4;
@@ -66,7 +70,8 @@
   --color-caution-tint: #faf0e8;
   --color-high: #b2362f;
   --color-high-tint: #faeeea;
-  /* 피부 로그 그래프의 두 막대. 맑은 날은 moderate와 같은 값을 써 왔으므로 함께 낮췄다. 트러블 난 날(흰 바탕 5.18)은 원래 차분해 그대로 둔다. */
+  /* 피부 로그 그래프의 두 막대. 맑은 날은 moderate와 같은 값을 써 왔으므로 함께 낮췄다. 트러블 난 날(흰 바탕 5.18)은 원래 차분해 그대로 둔다.
+     flare는 brand-tint 위에서 4.32라 4.5에 못 미치므로, flare 글자나 표시는 brand-tint 위에 놓지 않는다(흰 카드 위에 둔다). */
   --color-flare: #c2410c;
   --color-clear-day: #2f5fb3;
 }
@@ -109,7 +114,7 @@
   }
   .sheet[open] { animation: sheet-up 320ms cubic-bezier(0.22, 1, 0.36, 1); }
   /* 아래에서 올라오는 창 위쪽의 손잡이 모양. 끌어서 닫는 기능은 없고, 창이라는 것을 알려 주는 표시다. */
-  .sheet:not(.sheet-top)::before { content: ''; display: block; width: 2.5rem; height: 0.25rem; margin: 0.75rem auto 0.25rem; border-radius: 9999px; background: rgb(91 31 63 / 0.16); }
+  .sheet:not(.sheet-top)::before { content: ''; display: block; width: 2.5rem; height: 0.25rem; margin: 0.75rem auto 0.25rem; border-radius: 9999px; background: rgb(84 24 62 / 0.16); }
   /* 배경을 스크롤 영역으로 만들어야 overscroll-behavior가 먹어, 배경 위에서 민 동작이 뒤 화면으로 넘어가지 않는다. */
   .sheet::backdrop { background: rgb(42 23 34 / 0.45); backdrop-filter: blur(2px); overflow: hidden; overscroll-behavior: contain; }
   .sheet-top { margin: 0 auto auto; border-radius: 0 0 var(--radius-sheet) var(--radius-sheet); }
