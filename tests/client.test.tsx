@@ -623,6 +623,18 @@ describe('화면', () => {
     expect(within(latte).getByText('주문할 때')).toBeTruthy();
     expect(document.body.textContent).not.toContain('안전하게 주문하기');
   });
+  it('유제품 완전 차단 모드에서는 우유 없이 주문을 앞에 권하지 않고 대신 고를 메뉴만 보인다', () => {
+    store().updateProfile({ strictDairyFree: true });
+    store().setTab('dining');
+    mount();
+    expect(screen.queryAllByText('우유 없이 주문')).toEqual([]);
+    const latte = screen.getAllByRole('button', { name: /^카페 라떼/ }).find((b) => b.textContent!.includes('스타벅스'))!.closest('li')!;
+    expect(within(latte).getByText('대신 고르기')).toBeTruthy();
+    expect(latte.textContent).toContain(': 아메리카노');
+    // 펼친 설명의 "주문할 때"는 그대로 있다.
+    fireEvent.click(within(latte).getByRole('button', { name: /^카페 라떼/ }));
+    expect(within(latte).getByText('주문할 때')).toBeTruthy();
+  });
   it('목록의 등급 표시에는 숫자를 보이지 않는다', () => {
     store().setTab('dining');
     mount();

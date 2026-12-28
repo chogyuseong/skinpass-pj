@@ -51,9 +51,11 @@ const drawer = (p: Product, { byBarcode = true, profile = DEFAULT_PROFILE, alter
 };
 
 describe('결과 화면의 점수 안내', () => {
-  it('피부 부하가 무엇이고 낮을수록 좋다고 알린다', () => {
+  // 2026-12-28: 배점에 출처가 없어 "낮을수록 피부 부담이 적습니다"라고 단정하지 않는다.
+  it('피부 부하가 무엇인지 알리고, 건강한 식품인지와는 다르다고 말한다', () => {
     const d = drawer(base);
-    expect(within(d).getByText(/낮을수록 피부 부담이 적습니다/)).toBeTruthy();
+    expect(within(d).getByText(/건강한 식품인지와는 다릅니다\.$/)).toBeTruthy();
+    expect(d.textContent).not.toContain('낮을수록 피부 부담이 적습니다');
   });
   it('겉에는 등급과 말만 보이고, 숫자는 접힌 자세히 보기 안에 어림값 설명과 함께 둔다', () => {
     const d = drawer(PRODUCTS.find((p) => p.id === 'p-type-banana-milk')!);
@@ -105,7 +107,7 @@ describe('결과 화면의 점수 안내', () => {
     const d = drawer(base);
     const rough = within(d).getByText(/이 앱이 정한 어림 기준이니 참고로만 보세요/);
     expect(rough.closest('details')).toBeNull();
-    const meaning = within(d).getByText(/낮을수록 피부 부담이 적습니다/).closest('details');
+    const meaning = within(d).getByText(/건강한 식품인지와는 다릅니다/).closest('details');
     expect(meaning).not.toBeNull();
     expect(meaning!.open).toBe(false);
   });
@@ -146,6 +148,28 @@ describe('등급 대신 성분', () => {
     expect(within(drawer(spam)).getByText(notice)).toBeTruthy();
     cleanup();
     expect(within(drawer(emong)).queryByText(notice)).toBeNull();
+  });
+  it('유제품이 조금 들어 큰 문장에 유제품이 없으면, 바로 아래에 유제품이 들어 있다고 적는다', () => {
+    // 신라면 블랙: 유제품 15/35(0.43, 보통)이지만 흰쌀·밀가루가 많아 큰 문장에는 유제품이 없다. 까르보불닭볶음면도 같다.
+    for (const id of ['p-shin-black', 'p-buldak-carbo']) {
+      const p = PRODUCTS.find((x) => x.id === id)!;
+      const d = drawer(p);
+      const big = d.querySelector('.text-hero')!;
+      expect([id, big.textContent]).toEqual([id, '흰쌀·밀가루가 많습니다']);
+      const next = big.nextElementSibling!;
+      expect([id, next.textContent, next.className.includes('font-semibold')]).toEqual([id, '유제품이 들어 있습니다.', true]);
+      expect(d.textContent).not.toContain('유제품은 찾지 못했습니다');
+      cleanup();
+    }
+  });
+  it('큰 문장에 이미 유제품이 있으면 되풀이하지 않는다', () => {
+    const d = drawer(emong);
+    expect(d.querySelector('.text-hero')!.textContent).toBe('유제품, 당류가 많습니다');
+    expect(within(d).queryByText('유제품이 들어 있습니다.')).toBeNull();
+  });
+  it('차단 모드에서는 유제품이 들어 있다는 줄을 따로 보이지 않는다(우유 판정이 한다)', () => {
+    const d = drawer(PRODUCTS.find((x) => x.id === 'p-shin-black')!, { profile: strict });
+    expect(within(d).queryByText('유제품이 들어 있습니다.')).toBeNull();
   });
   it('대체품 제목과 어림 안내', () => {
     const d = drawer(emong, { alternatives: [spam] });

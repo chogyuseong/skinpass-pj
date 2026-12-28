@@ -41,7 +41,7 @@ function MenuRow({ menu, open, onToggle, order }: { menu: FranchiseMenu; open: b
   const rise = riseIn(order, profile.strictDairyFree);
   // "안전하게"는 우유 알레르기에 안전하다는 말로 읽혀 "주문할 때"로 바꿨다(2026-12-28).
   const details: [string, string | null][] = [['숨은 함정', menu.hiddenTrapNote], ['주문할 때', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];
-  const howTo = dairyFreeOrder(menu);
+  const howTo = dairyFreeOrder(menu, profile.strictDairyFree);
   return (
     <li ref={ref} className={`card overflow-hidden ${rise.className}`} style={rise.style}>
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-16 w-full flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pl-3 pr-4 text-left">

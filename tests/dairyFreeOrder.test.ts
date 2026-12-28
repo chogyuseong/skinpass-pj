@@ -8,7 +8,7 @@ const menu = (brand: string, name: string) => FRANCHISE_MENUS.find((m) => m.bran
 
 describe('dairyFreeOrder', () => {
   it('내장 메뉴 중 유제품이 든 67개를 주문 36개, 대신 고르기 31개로 나눈다', () => {
-    const results = FRANCHISE_MENUS.filter((m) => m.dairyStatus === 'contains').map(dairyFreeOrder);
+    const results = FRANCHISE_MENUS.filter((m) => m.dairyStatus === 'contains').map((m) => dairyFreeOrder(m, false));
     expect(results).toHaveLength(67);
     expect(results.filter((r) => r?.kind === 'order')).toHaveLength(36);
     expect(results.filter((r) => r?.kind === 'swap')).toHaveLength(31);
@@ -16,27 +16,33 @@ describe('dairyFreeOrder', () => {
 
   it('스타벅스 카페 라떼는 팁 그대로 우유 없이 주문', () => {
     const m = menu('스타벅스', '카페 라떼');
-    expect(dairyFreeOrder(m)).toEqual({ kind: 'order', text: m.safeCustomTip });
+    expect(dairyFreeOrder(m, false)).toEqual({ kind: 'order', text: m.safeCustomTip });
   });
   it('배스킨라빈스 엄마는 외계인은 대신 아메리카노', () =>
-    expect(dairyFreeOrder(menu('배스킨라빈스', '엄마는 외계인'))).toEqual({ kind: 'swap', text: '아메리카노' }));
+    expect(dairyFreeOrder(menu('배스킨라빈스', '엄마는 외계인'), false)).toEqual({ kind: 'swap', text: '아메리카노' }));
   it('메가MGC커피 고구마라떼는 대신 고르기(오트 변경만 믿지 말라는 팁은 주문법이 아니다)', () =>
-    expect(dairyFreeOrder(menu('메가MGC커피', '고구마라떼'))).toMatchObject({ kind: 'swap' }));
+    expect(dairyFreeOrder(menu('메가MGC커피', '고구마라떼'), false)).toMatchObject({ kind: 'swap' }));
   it('"치즈와 소스를 빼더라도"는 우유를 빼는 말이 아니다', () => {
     const toast = FRANCHISE_MENUS.find((m) => m.safeCustomTip?.includes('치즈와 소스를 빼더라도'))!;
-    expect(dairyFreeOrder(toast)?.kind).toBe('swap');
+    expect(dairyFreeOrder(toast, false)?.kind).toBe('swap');
   });
   it('유제품이 든 메뉴가 아니면 null', () => {
-    expect(dairyFreeOrder(menu('스타벅스', '아메리카노'))).toBeNull();
-    for (const m of FRANCHISE_MENUS.filter((x) => x.dairyStatus !== 'contains')) expect([m.id, dairyFreeOrder(m)]).toEqual([m.id, null]);
+    expect(dairyFreeOrder(menu('스타벅스', '아메리카노'), false)).toBeNull();
+    for (const m of FRANCHISE_MENUS.filter((x) => x.dairyStatus !== 'contains')) expect([m.id, dairyFreeOrder(m, false)]).toEqual([m.id, null]);
+  });
+  it('유제품 완전 차단 모드에서는 67개 모두 대신 고르기다(같은 기구로 우유가 섞일 수 있어 우유 없이 주문을 권하지 않는다)', () => {
+    const results = FRANCHISE_MENUS.filter((m) => m.dairyStatus === 'contains').map((m) => ({ m, r: dairyFreeOrder(m, true) }));
+    expect(results).toHaveLength(67);
+    for (const { m, r } of results) expect([m.id, r]).toEqual([m.id, { kind: 'swap', text: m.cleanSwapMenu }]);
+    expect(dairyFreeOrder(menu('스타벅스', '아메리카노'), true)).toBeNull();
   });
   it('모르는 팁은 대신 고르기로 떨어진다', () => {
     const m = { ...menu('스타벅스', '카페 라떼'), safeCustomTip: '맛있게 드세요.' };
-    expect(dairyFreeOrder(m)).toEqual({ kind: 'swap', text: '아메리카노' });
+    expect(dairyFreeOrder(m, false)).toEqual({ kind: 'swap', text: '아메리카노' });
   });
   it('주문법의 글에 양을 줄이라는 말(절반만, 작은 크기, 나눠)이 없다. 시럽을 절반으로 줄이라는 말은 괜찮다', () => {
     for (const m of FRANCHISE_MENUS) {
-      const r = dairyFreeOrder(m);
+      const r = dairyFreeOrder(m, false);
       if (r?.kind === 'order') expect([m.id, /절반만|작은 크기|나눠/.test(r.text)]).toEqual([m.id, false]);
     }
   });

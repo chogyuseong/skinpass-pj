@@ -195,15 +195,17 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
           <p className={`mt-0.5 text-hero font-bold leading-tight tracking-[-0.02em] ${g.text}`}>{g.label}</p>
           {/* 유제품을 못 찾은 것을 "없음"으로 읽지 않게 바로 아래에 적는다. 차단 모드는 우유 판정이 이 일을 한다. */}
           {!verdict && !hasDairy && <p className="mt-2 font-semibold">유제품은 찾지 못했습니다. 없다는 뜻이 아니니 포장지의 알레르기 표시를 확인하세요.</p>}
+          {/* 유제품이 조금 들어 큰 문장이 다른 항목만 말하면(신라면 블랙: 흰쌀·밀가루가 많습니다) 유제품이 든 사실이 묻힌다. 문장에 이미 있으면 되풀이하지 않는다. */}
+          {!verdict && hasDairy && !g.label.includes('유제품') && <p className="mt-2 font-semibold">유제품이 들어 있습니다.</p>}
           <p className={`${verdict ? 'mt-1' : 'mt-2'} text-sm text-ink-secondary`}>{g.summary}</p>
           {/* 차단 모드: 우유 판정과 겹치지 않게 유제품을 뺀 세 항목만 색 없이 작게 보인다(lib/reason.ts의 otherAxesLine). */}
           {verdict && <p className="mt-3 border-t border-hairline pt-3 text-sm text-ink-secondary">{otherAxesLine(result)}</p>}
         </div>
-        {/* "어림 기준" 안내는 접지 않고 늘 보인다. 피부 부하의 뜻(축 이름은 AXIS_LABEL과 같게)은 궁금한 사람만 펼쳐 본다. */}
+        {/* 배점에 출처가 없어 "낮을수록 피부 부담이 적다"고 단정하지 않는다(2026-12-28). "어림 기준" 안내는 접지 않고 늘 보인다. 피부 부하의 뜻(축 이름은 AXIS_LABEL과 같게)은 궁금한 사람만 펼쳐 본다. */}
         <p className="mt-3 text-sm text-ink-secondary">많고 적음은 이 앱이 정한 어림 기준이니 참고로만 보세요.</p>
         <details className="text-sm">
           <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold underline underline-offset-4">피부 부하란?</summary>
-          <p className="pb-2 text-ink-secondary">피부 부하는 유제품, 당류, 흰쌀·밀가루, 기름·지방을 이 앱이 어림해 더한 점수로, 하루 합계와 한도에 씁니다. 낮을수록 피부 부담이 적습니다.</p>
+          <p className="pb-2 text-ink-secondary">피부 부하는 유제품, 당류, 흰쌀·밀가루, 기름·지방을 이 앱이 어림해 더한 점수로, 하루 합계와 한도에 씁니다. 건강한 식품인지와는 다릅니다.</p>
         </details>
       </div>
       <p role="status" aria-label="정보 상태" className={freshness ? `mx-5 mb-3 rounded-[var(--radius-control)] bg-canvas px-4 py-2 text-sm ${inspection.freshness === 'updated' ? 'font-semibold' : 'text-ink-secondary'}` : 'sr-only'}>{freshness}</p>
