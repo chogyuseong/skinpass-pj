@@ -16,6 +16,7 @@
 | `break_started` | 유제품 쉬기 8주를 시작함. 끝난 뒤 새로 시작해도 셈 | 위 파일의 `startBreak` |
 | `dairy_saved` | 유제품을 먹었는지 답함. 같은 날 답을 바꾸거나 지난 날을 채워도 셈. 답의 내용은 보내지 않음 | 위 파일의 `answerDairy` |
 | `photo_example` | 음식 사진 결과의 예시를 엶. 사진 읽기가 준비되기 전에도 셈 | `components/photo/PhotoView.tsx` |
+| `skin_photo_saved` | 피부 사진을 이 기기에 저장함(같은 날 바꿔도 셈). 이름만 보내고 사진, 날짜, 장 수는 보내지 않음 | `components/skinPhoto/SkinPhotoCapture.tsx` |
 | `photo_read` | 음식 사진을 보내 읽은 답을 받음(음식, 포장지, 알아보지 못함 모두). 사진과 답의 내용은 보내지 않음 | 위와 같음 |
 
 - 한 번 연 동안 이름마다 20번까지만 보냅니다. 한 주소에서 1분에 120번을 넘는 요청은 세지 않습니다.

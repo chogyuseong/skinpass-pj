@@ -1,5 +1,5 @@
 /**
- * 피부 로그: 오늘 피부 부하(TodayLoad.tsx, 2026-12-28에 홈에서 옮김), 아침 체크인, 트리거 리포트, 식단 기록. 체크인의 네 버튼은 홈과 같은 것을 쓴다(CheckinButtons.tsx).
+ * 피부 로그: 오늘 피부 부하(TodayLoad.tsx, 2026-12-28에 홈에서 옮김), 아침 체크인, 피부 사진(skinPhoto/SkinPhotoCard.tsx), 트리거 리포트, 식단 기록. 체크인의 네 버튼은 홈과 같은 것을 쓴다(CheckinButtons.tsx).
  * 분석 준비 막대와 리포트 막대는 차오르며 나타나고(.fill-x), 식단 기록에는 목록과 같은 종류 그림이 붙는다(2026-12-25).
  *
  * 지난 기록 고치기(고객 불편 분석 4번): 체크인은 최근 7일 중 날을 골라 넣고, 식단 기록은 시각을 눌러 바꾼다.
@@ -21,6 +21,7 @@ import { TriggerChart } from './TriggerChart.tsx';
 import { ManualLogSheet } from './ManualLogSheet.tsx';
 import { CheckinButtons } from './CheckinButtons.tsx';
 import { TodayLoad } from './TodayLoad.tsx';
+import { SkinPhotoCard } from '../skinPhoto/SkinPhotoCard.tsx';
 import { BreakReport, PastDairyQuestion } from '../break/BreakReport.tsx';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
 import { foodArt } from '../../lib/foodKind.ts';
@@ -173,6 +174,8 @@ export function SkinLogView() {
         {/* 유제품 쉬기 중에 지난 날을 고르면 그날 유제품을 먹었는지도 묻는다(빠뜨린 날 채우기). 오늘은 홈이 묻는다. */}
         <PastDairyQuestion day={day} todayKey={today} />
       </section>
+      {/* 피부 사진은 체크인 바로 아래에 둔다. 사진은 이 기기(IndexedDB)에만 있다(lib/skinPhotos.ts). */}
+      <SkinPhotoCard />
       <BreakReport todayKey={today} />
       <Report />
       <section aria-labelledby="log-title">

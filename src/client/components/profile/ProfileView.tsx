@@ -1,8 +1,11 @@
 /**
  * 프로필과 설정(피부 타입, 유제품, 피하는 것, 하루 한도, 알림), 기록 내보내기·가져오기·지우기.
+ * 피부 사진(lib/skinPhotos.ts, IndexedDB)은 크기 때문에 내보내기 파일에 넣지 않고, 사진이 있으면 그렇다고 알린다.
+ * 모든 기록 지우기는 피부 사진도 지운다. 사진을 다 지운 뒤에 지웠다고 알리고, 지우지 못하면 사이트 데이터를 지우라고 알린다.
  */
 
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { clearSkinPhotos, countSkinPhotos } from '../../lib/skinPhotos.ts';
 import { BRAND } from '../../../shared/config/brand.ts';
 import type { SkinType } from '../../../shared/types/domain.ts';
 import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
@@ -62,6 +65,21 @@ export function ProfileView() {
     showToast('기록을 가져왔습니다');
   }
   const [confirming, setConfirming] = useState(false);
+  const [skinPhotos, setSkinPhotos] = useState(0);
+  useEffect(() => { countSkinPhotos().then(setSkinPhotos, () => setSkinPhotos(0)); }, []);
+  async function resetEverything() {
+    // 알림이 켜져 있으면 서버의 구독도 지운다. 그대로 두면 기록을 지운 뒤에도 알림이 온다.
+    if (useSkinPassStore.getState().reminderHour !== null) void disableReminder();
+    reset();
+    setConfirming(false);
+    try {
+      await clearSkinPhotos();
+      setSkinPhotos(0);
+      showToast('모든 기록을 지웠습니다');
+    } catch {
+      showToast('피부 사진을 지우지 못했습니다. 브라우저의 사이트 데이터를 지워 주세요.', undefined, true);
+    }
+  }
   return (
     <div className="space-y-4 px-5 py-5">
       <Choices label="피부 타입" options={SKIN_TYPES} value={skinType} onChange={(v) => update({ skinType: v })} columns="grid-cols-2" />
@@ -87,6 +105,7 @@ export function ProfileView() {
           <button type="button" onClick={exportFile} className="btn-secondary min-h-11 text-sm">기록 내보내기</button>
           <button type="button" onClick={() => fileInput.current?.click()} className="btn-secondary min-h-11 text-sm">기록 가져오기</button>
         </div>
+        {skinPhotos > 0 && <p className="mt-2 text-sm text-ink-secondary">피부 사진은 내보내기 파일에 들어가지 않습니다.</p>}
         <input ref={fileInput} type="file" accept="application/json,.json" aria-label="기록 파일 선택" tabIndex={-1} className="sr-only"
           onChange={(e) => {
             const file = e.target.files?.[0];
@@ -107,15 +126,11 @@ export function ProfileView() {
         <Sheet label="모든 기록 지우기" onClose={() => setConfirming(false)}>
           <div className="p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
             <h2 className="text-lg font-semibold">모든 기록을 지울까요</h2>
-            <p className="mt-1 text-ink-secondary">설정, 식단 기록, 피부 체크인, 유제품 답이 지워지며 되돌릴 수 없습니다.</p>
+            <p className="mt-1 text-ink-secondary">설정, 식단 기록, 피부 체크인, 유제품 답, 피부 사진이 지워지며 되돌릴 수 없습니다.</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               {/* 되돌릴 수 없는 동작이므로 처음 포커스는 안전한 쪽(취소)에 둔다(ui/Sheet.tsx가 data-autofocus를 읽는다). */}
               <button type="button" data-autofocus onClick={() => setConfirming(false)} className="btn-secondary h-12">취소</button>
-              <button type="button" onClick={() => {
-                // 알림이 켜져 있으면 서버의 구독도 지운다. 그대로 두면 기록을 지운 뒤에도 알림이 온다.
-                if (useSkinPassStore.getState().reminderHour !== null) void disableReminder();
-                reset(); setConfirming(false); showToast('모든 기록을 지웠습니다');
-              }} className="h-12 rounded-[var(--radius-control)] bg-high font-semibold text-white">모두 지우기</button>
+              <button type="button" onClick={() => void resetEverything()} className="h-12 rounded-[var(--radius-control)] bg-high font-semibold text-white">모두 지우기</button>
             </div>
           </div>
         </Sheet>

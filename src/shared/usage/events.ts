@@ -27,6 +27,8 @@ export const USAGE_EVENTS = [
   'photo_example',
   // 음식 사진을 보내 읽은 답을 받음(음식, 포장지, 알아보지 못함 모두). 사진과 답의 내용은 보내지 않는다
   'photo_read',
+  // 피부 사진을 이 기기에 저장함. 이름만 보낸다(사진, 날짜, 장 수는 보내지 않는다)
+  'skin_photo_saved',
 ] as const;
 
 export type UsageEvent = (typeof USAGE_EVENTS)[number];
