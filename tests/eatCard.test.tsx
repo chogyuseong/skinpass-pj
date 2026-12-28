@@ -135,7 +135,7 @@ describe('시작 안내', () => {
     for (const line of ['상품과 카페 메뉴에 유제품, 당류, 기름이 많은지 찾아봅니다', '원하면 유제품을 8주 쉬며 피부 기록을 비교해 볼 수 있습니다', '기록은 이 기기에만 저장됩니다']) {
       expect(within(welcome()).getByText(line)).toBeTruthy();
     }
-    expect(within(welcome()).getByText(/피부 문제의 이유를 진단하는 앱이 아닙니다/)).toBeTruthy();
+    expect(within(welcome()).getByText('먹기 전에 무엇이 들었는지 찾아보고, 아침 피부를 기록합니다. 피부 문제의 이유를 진단하는 앱이 아닙니다.')).toBeTruthy();
     expect(welcome().textContent).not.toContain('사진');
     fireEvent.click(within(welcome()).getByRole('button', { name: '시작하기' }));
     expect(welcome().textContent).not.toContain('사진');

@@ -13,7 +13,7 @@ import { MIN_CHECKINS, MIN_GROUP_SIZE, analyzeCorrelation } from '../../../share
 import type { ConsumptionLog } from '../../../shared/types/domain.ts';
 import { dayKey, dayLabel, timeLabel } from '../../lib/format.ts';
 import { buildPreview } from '../../lib/previewData.ts';
-import { portionLabel } from '../../lib/portion.ts';
+import { PHOTO_LOG_SUFFIX, portionLabel } from '../../lib/portion.ts';
 import { backfillDays, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -191,7 +191,7 @@ export function SkinLogView() {
                   {/* 종류 그림(ui/FoodIcon.tsx). 이름으로 내장 상품·메뉴를 찾아 목록과 같은 그림을 쓴다(lib/logFood.ts). 화면 읽기에서는 숨긴다. */}
                   <FoodIcon {...foodArt(logFoodItem(log.name))} size={36} />
                   <span className="min-w-0 flex-1">
-                    <span className="block">{log.portion && log.portion !== 1 ? `${log.name} · ${portionLabel(log.portion)}` : log.name}</span>
+                    <span className="block">{log.portion && log.portion !== 1 ? `${log.name} · ${portionLabel(log.portion, log.name.endsWith(PHOTO_LOG_SUFFIX))}` : log.name}</span>
                     {/* 시각을 눌러 먹은 시각을 바꾼다. 나중에 기록한 식사도 실제 시각으로 분석하기 위해서다. */}
                     <button type="button" onClick={() => setEditing(log)} aria-label={`${log.name} 먹은 시각 바꾸기`} className="inline-flex min-h-11 items-center gap-1 text-sm text-ink-muted underline underline-offset-4">
                       {timeLabel(log.consumedAt)}<ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />

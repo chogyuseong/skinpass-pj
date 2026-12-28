@@ -63,7 +63,7 @@ export function WelcomeSheet({ intro, onSkipIntro }: { intro: boolean; onSkipInt
           </div>
           <div>
             <p className="text-lg leading-relaxed">먹는 것과 내 피부를 함께 봅니다</p>
-            <p className="mt-1 text-sm text-ink-secondary">피부 문제의 이유를 진단하는 앱이 아닙니다. 쉬기 전과 쉬는 동안의 내 기록을 나란히 보여 드립니다.</p>
+            <p className="mt-1 text-sm text-ink-secondary">먹기 전에 무엇이 들었는지 찾아보고, 아침 피부를 기록합니다. 피부 문제의 이유를 진단하는 앱이 아닙니다.</p>
           </div>
           <ul className="space-y-2.5 text-sm text-ink-secondary">
             {INTRO_POINTS.map(([Icon, text]) => (

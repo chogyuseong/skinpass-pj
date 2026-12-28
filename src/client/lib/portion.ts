@@ -17,4 +17,12 @@ export function scalePortion({ axes, totalScore }: { axes: AxisScores; totalScor
   return { axes: { dairy: r(axes.dairy), sugar: r(axes.sugar), carb: r(axes.carb), fat: r(axes.fat) }, totalScore: r(totalScore) };
 }
 
-export const portionLabel = (portion: number) => PORTIONS.find(([p]) => p === portion)?.[1] ?? `${portion}개`;
+/**
+ * 음식 사진의 양 이름. 사진에서 본 양("1접시")에 대한 배수라 "1개" 대신 "전부", "1.5배"로 적는다(2026-12-28 검토).
+ * 사진으로 남긴 기록은 이름이 PHOTO_LOG_SUFFIX로 끝난다(components/photo/PhotoResultSheet.tsx). 기록 목록도 이것으로 같은 이름을 쓴다.
+ */
+export const PHOTO_PORTION_LABELS: Record<Portion, string> = { 0.5: '절반', 1: '전부', 1.5: '1.5배', 2: '2배' };
+export const PHOTO_LOG_SUFFIX = ' (사진)';
+
+export const portionLabel = (portion: number, photo = false) =>
+  (photo ? PHOTO_PORTION_LABELS[portion as Portion] : undefined) ?? PORTIONS.find(([p]) => p === portion)?.[1] ?? `${portion}개`;

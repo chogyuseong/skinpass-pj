@@ -6,8 +6,12 @@
  *      그 아래 내가 피하는 것(ui/AvoidNotice.tsx)과 많이 든 것 한 줄을 둔다.
  *      - 일반 모드: 들어 있는 것으로 보임 / 들어 있을 수도 있음 / 찾지 못함(+ "없다는 뜻이 아닙니다")
  *      - 유제품 완전 차단: "유제품 차단" 아니면 "확인되지 않음"뿐이다. 사진으로는 우유가 없다고 말할 수 없어서다. 초록과 새 움직임이 없다.
+ *      - 음식을 모두 빼면 일반 모드는 "넣은 음식이 없습니다"(차단 모드는 확인되지 않음 그대로)이고, 피하는 것과 이유 줄, 칼로리를 그리지 않는다.
+ *      - 차단 모드의 이유 줄은 많은 것도 보통인 것도 없으면 "많이 든 것은 찾지 못했습니다"라고 한다. 사진으로는 "많지 않다"고 단정할 수 없다.
+ *      상자 아래에 결과 창과 같은 "어림 기준" 안내를 둔다.
  *   3. 칼로리와 영양: 늘 범위(lib/ranges.ts)로 보이고, 목표나 초과를 말하지 않는다. 모르는 음식은 빼고 몇 개인지 알린다.
- *   4. 음식마다: 넣기·빼기, 먹은 양, 접힌 "재료 보고 고치기"(possible 재료는 꺼진 채 시작한다).
+ *   4. 음식마다: 넣기·빼기, 먹은 양(사진에서 본 양의 배수: 절반·전부·1.5배·2배), "재료 보고 고치기". possible 재료는 꺼진 채 시작하고,
+ *      그런 재료가 있으면 결과가 그 답에 달려 있어 처음부터 펼쳐 둔다.
  *   5. 다시 찍기, 직접 기록. 6. 아래 고정: 기록하면 오늘 합계와 "먹었어요". 켠 음식을 하나씩 기록한다(이름 "{이름} (사진)").
  * example이면 예시 화면이라고 맨 위에 알리고, 기록 버튼을 그리지 않는다(실제 사진에 예시 값이 붙는 길이 없다). 사진도 없다.
  * 사진(photo, object URL)은 부르는 쪽(PhotoView.tsx)이 만들고 거둔다. 여기서는 보여 주기만 한다.
@@ -21,7 +25,7 @@ import type { MealItem, Nutrient, PhotoReading } from '../../../shared/photo/rea
 import { AXIS_KEYS, type AxisScores } from '../../../shared/types/domain.ts';
 import { DAIRY_BLOCKED_MARK } from '../../lib/format.ts';
 import { FINDING_MARK } from '../../lib/findings.ts';
-import { scalePortion, type Portion } from '../../lib/portion.ts';
+import { PHOTO_LOG_SUFFIX, PHOTO_PORTION_LABELS, scalePortion, type Portion } from '../../lib/portion.ts';
 import { rangeText } from '../../lib/ranges.ts';
 import { otherAxesLine, reasonLine } from '../../lib/reason.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
@@ -35,6 +39,7 @@ interface Choice { included: boolean; portion: Portion; on: string[] }
 
 const NUTRIENT_LABEL: Record<Exclude<Nutrient, 'kcal'>, string> = { carbs: '탄수화물', protein: '단백질', fat: '지방', sugar: '당류' };
 const ZERO: AxisScores = { dairy: 0, sugar: 0, carb: 0, fat: 0 };
+const NOTHING_MANY = '당류, 흰쌀·밀가루, 기름·지방이 많이 든 것은 찾지 못했습니다';
 
 // 받침이 있으면 "으로", 없거나 ㄹ 받침이면 "로".
 function withRo(word: string): string {
@@ -86,11 +91,14 @@ export function PhotoResultSheet({ reading, photo, example = false, onClose, onR
   }, [reading.items, choices]);
 
   const strict = profile.strictDairyFree;
+  const empty = view.kept.length === 0;
   const box = strict
     ? view.dairy === 'seen'
       ? { ...DAIRY_BLOCKED_MARK, note: `사진에서 보인 재료: ${view.dairyNames.join(', ')}` }
       : { label: '확인되지 않음', text: 'text-ink', line: 'border-hairline', note: '사진으로는 우유가 들었는지 확인할 수 없습니다. 파는 곳에 묻거나 포장지를 확인하세요.' }
-    : view.dairy === 'seen'
+    : empty
+      ? { label: '넣은 음식이 없습니다', ...FINDING_MARK.neutral, note: '' }
+      : view.dairy === 'seen'
       ? { label: '유제품이 들어 있는 것으로 보입니다', ...FINDING_MARK.high, note: `보인 재료: ${view.dairyNames.join(', ')}` }
       : view.dairy === 'maybe'
         ? { label: '유제품이 들어 있을 수도 있습니다', ...FINDING_MARK.moderate, note: `들어 있을 수도 있는 재료: ${view.dairyNames.join(', ')}` }
@@ -98,7 +106,7 @@ export function PhotoResultSheet({ reading, photo, example = false, onClose, onR
 
   function save() {
     addLogs(view.kept.map((r) => ({
-      name: `${r.item.name} (사진)`, axes: r.eaten.axes, totalScore: r.eaten.totalScore,
+      name: `${r.item.name}${PHOTO_LOG_SUFFIX}`, axes: r.eaten.axes, totalScore: r.eaten.totalScore,
       ...(r.choice.portion === 1 ? {} : { portion: r.choice.portion }),
       ...(r.item.nutrition.kcal ? { kcal: scaleRange(r.item.nutrition.kcal, r.choice.portion)! } : {}),
     })));
@@ -123,13 +131,18 @@ export function PhotoResultSheet({ reading, photo, example = false, onClose, onR
         <section aria-label="피하는 것" className={`mt-3 rounded-[var(--radius-card)] border-2 bg-surface px-5 py-4 ${box.line}`}>
           <p className="text-xs font-medium text-ink-secondary">{strict ? '우유 여부' : '피하는 것'}</p>
           <p className={`mt-0.5 text-hero font-bold leading-tight tracking-[-0.02em] ${box.text}`}>{box.label}</p>
-          {!strict && view.dairy === 'not_seen' && <p className="mt-2 font-semibold">없다는 뜻이 아닙니다. 사진에 보이지 않는 재료는 알 수 없습니다.</p>}
+          {!strict && !empty && view.dairy === 'not_seen' && <p className="mt-2 font-semibold">없다는 뜻이 아닙니다. 사진에 보이지 않는 재료는 알 수 없습니다.</p>}
           {box.note && <p className="mt-2 text-sm text-ink-secondary">{box.note}</p>}
-          <AvoidNotice texts={view.onTexts} maybeTexts={view.offTexts} className="mt-3 border-t border-hairline pt-3" />
-          <p className="mt-3 border-t border-hairline pt-3 text-sm text-ink-secondary">{strict ? otherAxesLine({ axes: view.axes }) : reasonLine({ axes: view.axes })}</p>
+          {!empty && (
+            <>
+              <AvoidNotice texts={view.onTexts} maybeTexts={view.offTexts} guessed className="mt-3 border-t border-hairline pt-3" />
+              <p className="mt-3 border-t border-hairline pt-3 text-sm text-ink-secondary">{strict ? otherAxesLine({ axes: view.axes }, NOTHING_MANY) : reasonLine({ axes: view.axes })}</p>
+            </>
+          )}
         </section>
+        <p className="mt-3 text-sm text-ink-secondary">많고 적음은 이 앱이 정한 어림 기준이니 참고로만 보세요.</p>
 
-        <section aria-labelledby={`${titleId}-kcal`} className="mt-4">
+        {!empty && <section aria-labelledby={`${titleId}-kcal`} className="mt-4">
           <h3 id={`${titleId}-kcal`} className="font-semibold">칼로리와 영양</h3>
           {view.kcal.total
             ? <p className="mt-1 text-title font-bold">{rangeText(view.kcal.total, 'kcal')}</p>
@@ -141,13 +154,14 @@ export function PhotoResultSheet({ reading, photo, example = false, onClose, onR
             })}
           </ul>
           <p className="mt-2 text-sm text-ink-secondary">사진으로 어림한 값입니다. 양과 조리법에 따라 크게 다를 수 있습니다.</p>
-          {view.kcal.missing > 0 && view.kept.length > 0 && <p className="mt-1 text-sm text-ink-secondary">음식 {view.kcal.missing}개는 칼로리를 알 수 없어 뺐습니다.</p>}
-        </section>
+          {view.kcal.missing > 0 && <p className="mt-1 text-sm text-ink-secondary">음식 {view.kcal.missing}개는 칼로리를 알 수 없어 뺐습니다.</p>}
+        </section>}
 
         <ul className="mt-4 space-y-3">
           {view.rows.map(({ item, choice }, i) => {
             const all = ingredientsOf(item);
             const anyOff = all.some((g) => !choice.on.includes(g.name));
+            const hasPossible = all.some((g) => g.likelihood === 'possible');
             return (
               <li key={`${i}-${item.name}`} role="group" aria-label={item.name} className="rounded-[var(--radius-control)] border border-hairline p-3">
                 <label className="flex min-h-11 items-center gap-3">
@@ -159,8 +173,8 @@ export function PhotoResultSheet({ reading, photo, example = false, onClose, onR
                 </label>
                 {choice.included && (
                   <div className="mt-2 space-y-2">
-                    <PortionPicker value={choice.portion} onChange={(portion) => change(i, { portion })} />
-                    <details className="text-sm">
+                    <PortionPicker value={choice.portion} onChange={(portion) => change(i, { portion })} labels={PHOTO_PORTION_LABELS} />
+                    <details className="text-sm" open={hasPossible}>
                       <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold underline underline-offset-4">재료 보고 고치기</summary>
                       {anyOff && <p className="mb-2 text-ink-secondary">들어 있을 수도 있습니다. 들어 있었으면 누르세요.</p>}
                       <div className="flex flex-wrap gap-2">

@@ -226,7 +226,8 @@ describe('준비됨', () => {
     await shoot();
     const box = () => within(result()).getByRole('region', { name: '피하는 것' });
     expect(box().textContent).toContain('유제품이 들어 있을 수도 있습니다');
-    fireEvent.click(within(result()).getByText('재료 보고 고치기'));
+    // 꺼진 채 시작하는 재료가 있으면 결과가 그 답에 달려 있어 처음부터 펼쳐 둔다(2026-12-28 검토).
+    expect(within(result()).getByText('재료 보고 고치기').closest('details')!.open).toBe(true);
     expect(within(result()).getByText('들어 있을 수도 있습니다. 들어 있었으면 누르세요.')).toBeTruthy();
     const cheese = within(result()).getByRole('button', { name: '치즈' });
     expect(cheese.getAttribute('aria-pressed')).toBe('false');
@@ -253,6 +254,50 @@ describe('준비됨', () => {
     expect(result().innerHTML).not.toMatch(/text-clean|border-clean|fill-x/);
   });
 
+  it('차단 모드에서 많이 든 것이 없으면 찾지 못했다고만 하고, 어림 기준 안내가 있다', async () => {
+    useSkinPassStore.setState({ profile: { ...DEFAULT_PROFILE, strictDairyFree: true } });
+    server.photo = () => ({ body: { reading: meal([item('샐러드', [['양상추', 'certain']])]) } });
+    await ready();
+    await shoot();
+    expect(result().textContent).toContain('당류, 흰쌀·밀가루, 기름·지방이 많이 든 것은 찾지 못했습니다');
+    expect(result().textContent).not.toContain('많지 않습니다');
+    expect(within(result()).getByText('많고 적음은 이 앱이 정한 어림 기준이니 참고로만 보세요.')).toBeTruthy();
+  });
+
+  it('음식을 모두 빼면 넣은 음식이 없다고 하고, 찾지 못했다는 말과 칼로리를 그리지 않는다', async () => {
+    useSkinPassStore.setState({ avoids: { presets: ['nuts'], words: [] } });
+    await ready();
+    await shoot();
+    fireEvent.click(within(result()).getByRole('checkbox', { name: '크림 파스타 넣기' }));
+    const box = within(result()).getByRole('region', { name: '피하는 것' });
+    expect(box.textContent).toContain('넣은 음식이 없습니다');
+    for (const word of ['찾지 못했습니다', '고른 것', '많습니다', '보통']) expect(box.textContent).not.toContain(word);
+    expect(within(result()).queryByText(/kcal|칼로리를 알 수 없습니다/)).toBeNull();
+    expect(within(result()).queryByRole('heading', { name: '칼로리와 영양' })).toBeNull();
+  });
+
+  it('음식을 모두 빼도 차단 모드는 확인되지 않음이다', async () => {
+    useSkinPassStore.setState({ profile: { ...DEFAULT_PROFILE, strictDairyFree: true } });
+    await ready();
+    await shoot();
+    fireEvent.click(within(result()).getByRole('checkbox', { name: '크림 파스타 넣기' }));
+    const box = within(result()).getByRole('region', { name: '피하는 것' });
+    expect(box.textContent).toContain('확인되지 않음');
+    expect(box.textContent).not.toContain('넣은 음식이 없습니다');
+  });
+
+  it('먹은 양은 사진에서 본 양에 대한 배수로 고르고, 기록 목록에도 배로 적는다', async () => {
+    await ready();
+    await shoot();
+    const row = within(result()).getByRole('group', { name: '크림 파스타' });
+    expect(within(row).getAllByRole('button').filter((b) => b.hasAttribute('aria-pressed')).map((b) => b.textContent)).toEqual(expect.arrayContaining(['절반', '전부', '1.5배', '2배']));
+    expect(within(row).queryByRole('button', { name: '1개' })).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: '1.5배' }));
+    fireEvent.click(within(result()).getByRole('button', { name: /먹었어요/ }));
+    act(() => store().setTab('log'));
+    expect(screen.getByText('크림 파스타 (사진) · 1.5배')).toBeTruthy();
+  });
+
   it('읽지 못한 음식이 있으면 알린다', async () => {
     server.photo = () => ({ body: { reading: meal([pasta, salad], 1) } });
     await ready();
@@ -275,7 +320,9 @@ describe('준비됨', () => {
     await ready();
     await shoot();
     const box = within(result()).getByRole('region', { name: '피하는 것' });
-    expect(box.textContent).toContain('피하는 것이 들어 있습니다: 베이컨');
+    // 사진 결과는 어림이라 유제품 문장과 같은 세기로 말한다. 바코드 결과 창은 "들어 있습니다" 그대로다(tests/avoidSettings.test.tsx).
+    expect(box.textContent).toContain('피하는 것이 들어 있는 것으로 보입니다: 베이컨');
+    expect(box.textContent).not.toContain('피하는 것이 들어 있습니다');
     expect(box.textContent).toContain('피하는 것이 들어 있을 수도 있습니다: 견과류·땅콩(아몬드)');
   });
 

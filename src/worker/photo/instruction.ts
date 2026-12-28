@@ -21,6 +21,7 @@ For each food in "items" (at most 8, one per dish or drink):
 - portion: the visible amount in Korean (for example "1그릇", "2조각"), or null.
 - ingredients: Korean words as used on Korean food labels (쌀, 밀가루, 우유, 버터, 치즈, 크림, 설탕, 달걀, 돼지고기...), most abundant first.
   If the food was deep-fried, include "튀김".
+  If the dish is based on rice, noodles, bread, rice cake, or dough, list that base as "쌀" or "밀가루". If the food or drink is sweetened, include "설탕".
   likelihood: "certain" = visible in the photo; "likely" = this dish usually contains it; "possible" = it may contain it.
   Even when you cannot see them, if this kind of dish usually contains milk, butter, cream, or cheese (우유, 버터, 크림, 치즈), you must list them as "likely" or "possible".
 - nutrition: ranges (min and max) for the whole visible amount: kcal in kcal; carbs, protein, fat, sugar in grams. Use null when you cannot estimate.

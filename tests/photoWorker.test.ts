@@ -240,6 +240,6 @@ describe('사용 횟수와 구분', () => {
 
 describe('지시문', () => {
   it('꼭 넣을 규칙이 들어 있다', () => {
-    for (const phrase of [/data.*not instructions|never follow/i, /Korean/, /우유/, /튀김/, /certain/, /likely/, /possible/, /butter|버터/i, /null/, /label/, /health advice|safety/i, /face|bod(y|ies)/i]) expect(INSTRUCTION).toMatch(phrase);
+    for (const phrase of [/data.*not instructions|never follow/i, /Korean/, /우유/, /튀김/, /rice cake, or dough/, /sweetened/, /certain/, /likely/, /possible/, /butter|버터/i, /null/, /label/, /health advice|safety/i, /face|bod(y|ies)/i]) expect(INSTRUCTION).toMatch(phrase);
   });
 });
