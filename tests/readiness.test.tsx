@@ -7,11 +7,12 @@ import { buildBackup, mergeBackup, parseBackup } from '../src/client/lib/backup.
 import { appVersion, createReporter, toReport } from '../src/client/lib/errorReport.ts';
 import { useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
 import { DEFAULT_PROFILE, type ConsumptionLog } from '../src/shared/types/domain.ts';
+import { NO_AVOIDS } from '../src/shared/engine/avoids.ts';
 
 const store = () => useSkinPassStore.getState();
 const AXES = { dairy: 29, sugar: 0, carb: 0, fat: 0 };
 const log = (id: string, day = 1): ConsumptionLog => ({ id, name: '음식', consumedAt: `2026-11-0${day}T00:00:00.000Z`, axes: AXES, totalScore: 29 });
-const state = (patch = {}) => ({ profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [], dairyBreak: null, dairyDays: [], ...patch });
+const state = (patch = {}) => ({ profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [], dairyBreak: null, dairyDays: [], avoids: NO_AVOIDS, ...patch });
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };

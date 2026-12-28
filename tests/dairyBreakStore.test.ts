@@ -5,6 +5,7 @@ import { dayKey } from '../src/client/lib/format.ts';
 import * as usage from '../src/client/lib/usage.ts';
 import { restore, useSkinPassStore, type Saved } from '../src/client/store/useSkinPassStore.ts';
 import { DEFAULT_PROFILE } from '../src/shared/types/domain.ts';
+import { NO_AVOIDS } from '../src/shared/engine/avoids.ts';
 
 vi.mock('../src/client/lib/usage.ts', async (original) => ({ ...(await original<typeof usage>()), track: vi.fn() }));
 const track = vi.mocked(usage.track);
@@ -13,7 +14,7 @@ const NOW = new Date(2027, 0, 20, 10);
 /** 오늘에서 n일 전의 날짜 키 */
 const ago = (n: number) => { const d = new Date(NOW); d.setDate(d.getDate() - n); return dayKey(d); };
 const saved = () => JSON.parse(localStorage.getItem('skinpass')!).state;
-const state = (patch: Partial<Saved> = {}): Saved => ({ profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [], dairyBreak: null, dairyDays: [], ...patch });
+const state = (patch: Partial<Saved> = {}): Saved => ({ profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [], dairyBreak: null, dairyDays: [], avoids: NO_AVOIDS, ...patch });
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });

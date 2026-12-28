@@ -78,6 +78,8 @@ export interface ConsumptionLog {
   totalScore: number;
   /** 먹은 양(client/lib/portion.ts의 PORTIONS). 없으면 1개. axes와 totalScore는 이미 양을 곱한 값이다. */
   portion?: number;
+  /** 칼로리 범위(kcal). 이미 양을 곱한 값이다. 음식 사진으로 기록한 것에만 있다(2026-12-28). */
+  kcal?: { min: number; max: number };
 }
 
 export interface SkinCheckin {

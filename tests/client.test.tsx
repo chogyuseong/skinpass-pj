@@ -66,7 +66,7 @@ describe('저장소', () => {
   it('어제 기록은 오늘 부하에 넣지 않는다', () =>
     expect(todayLoad([{ id: '1', name: '', consumedAt: new Date(2026, 10, 29, 23, 59).toISOString(), axes: AXES, totalScore: 29 }], new Date(2026, 10, 30, 0, 1))).toBe(0));
   test.each([[null], ['x'], [{ profile: { dailyLoadBudget: 999 }, logs: 'x' }]])('손상된 값 %j은 기본값으로 복구한다', (saved) =>
-    expect(restore(saved)).toEqual({ profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [], dairyBreak: null, dairyDays: [] }));
+    expect(restore(saved)).toEqual({ profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [], dairyBreak: null, dairyDays: [], avoids: { presets: [], words: [] } }));
   it('손상된 기록만 버린다', () => {
     const good = { id: '1', name: 'a', consumedAt: '2026-11-01T00:00:00Z', axes: AXES, totalScore: 29 };
     expect(restore({ logs: [good, { ...good, axes: null }, { ...good, consumedAt: 'x' }] }).logs).toEqual([good]);

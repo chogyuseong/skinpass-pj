@@ -48,3 +48,27 @@ export function findAvoids(texts: readonly string[], avoids: Avoids): { label: s
   }
   return found;
 }
+
+const PRESET_IDS = new Set<unknown>(AVOID_PRESETS.map((p) => p.id));
+
+/**
+ * 저장값, 백업, 입력을 같은 규칙으로 다듬는다: 모르는 id와 중복을 빼고, 낱말은 앞뒤 공백을 지운 뒤 빈 것, MAX_AVOID_WORD_LENGTH자를 넘는 것,
+ * 띄어쓰기·대소문자만 다른 중복을 뺀다. 낱말은 앞에서부터 MAX_AVOID_WORDS개까지. 모양이 틀리면 고르지 않은 것으로 본다.
+ * 긴 낱말은 자르지 않고 뺀다. 잘린 낱말이 다른 음식에 잘못 걸릴 수 있다.
+ */
+export function tidyAvoids(value: unknown): Avoids {
+  if (typeof value !== 'object' || value === null) return { presets: [], words: [] };
+  const { presets, words } = value as { presets?: unknown; words?: unknown };
+  const ids = Array.isArray(presets) ? [...new Set(presets.filter((p): p is AvoidId => PRESET_IDS.has(p)))] : [];
+  const seen = new Set<string>();
+  const kept: string[] = [];
+  for (const w of Array.isArray(words) ? words : []) {
+    if (typeof w !== 'string') continue;
+    const word = w.trim();
+    const key = fold(word);
+    if (!key || word.length > MAX_AVOID_WORD_LENGTH || seen.has(key)) continue;
+    seen.add(key);
+    kept.push(word);
+  }
+  return { presets: ids, words: kept.slice(0, MAX_AVOID_WORDS) };
+}

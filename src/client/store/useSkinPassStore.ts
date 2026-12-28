@@ -1,10 +1,12 @@
 /**
  * 앱의 상태와 기기 저장(localStorage). 로그인이 없으므로 사용자의 기록은 여기에만 있다.
  *
- * 저장하는 값은 partialize에 적힌 14개뿐이다. 탭이나 알림은 저장하지 않는다.
+ * 저장하는 값은 partialize에 적힌 16개뿐이다. 탭, 스캔 갈래(scanMode), 알림은 저장하지 않는다.
  * onboarded(시작 안내를 마쳤는지), requests·requestsCheckedOn(등록 요청한 바코드, lib/requestWatch.ts), reminderHour(아침 알림 시각, lib/push.ts), cameraStarted(카메라를 켠 적이 있는지), onboardedOn(시작 안내를 마친 날),
- * labelChecks(등록되지 않은 바코드에 사용자가 포장지에서 본 우유 표시), installHintDismissed(홈의 설치 권유를 닫았는지)는 기록이 아니라 기기의 상태라서 내보내기 파일(Saved)에는 넣지 않는다.
- * dairyBreak(유제품 쉬기 8주를 시작한 날), dairyDays(날마다 유제품을 먹었는지의 답)는 기록이라 Saved에 든다(engine/dairyBreak.ts).
+ * labelChecks(등록되지 않은 바코드에 사용자가 포장지에서 본 우유 표시), installHintDismissed(홈의 설치 권유를 닫았는지),
+ * photoConsent(음식 사진을 어느 업체로 보내는 데 동의했는지)는 기록이 아니라 기기의 상태라서 내보내기 파일(Saved)에는 넣지 않는다.
+ * dairyBreak(유제품 쉬기 8주를 시작한 날), dairyDays(날마다 유제품을 먹었는지의 답), avoids(내가 피하는 것)는 기록이라 Saved에 든다
+ * (engine/dairyBreak.ts, engine/avoids.ts).
  *
  * 저장할 값을 추가하려면
  *   1. State와 EMPTY에 더한다
@@ -21,6 +23,9 @@ import { create } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { DEFAULT_PROFILE, skinProfileSchema, type AxisScores, type ConsumptionLog, type SkinCheckin, type SkinProfile, type SkinStatus } from '../../shared/types/domain.ts';
 import { PROGRAM_DAYS, dayNumber, type DairyAnswer, type DairyBreak, type DairyDay } from '../../shared/engine/dairyBreak.ts';
+import { NO_AVOIDS, tidyAvoids, type Avoids } from '../../shared/engine/avoids.ts';
+import { sumRanges } from '../../shared/photo/mealAnalysis.ts';
+import type { Range } from '../../shared/photo/reading.ts';
 import { dayKey } from '../lib/format.ts';
 import { MAX_PORTION, PORTIONS, scalePortion } from '../lib/portion.ts';
 import { OPEN_KEY, track } from '../lib/usage.ts';
@@ -42,6 +47,9 @@ const MAX_DAIRY_DAYS = 400;
 // home은 시안(skinpass.html)의 대시보드. 앱을 열면 홈이 먼저 보이고, 스캔은 아래 탭 가운데 버튼으로 연다.
 export type TabKey = 'home' | 'scan' | 'dining' | 'log' | 'profile';
 export interface Toast { id: number; message: string; undo?: () => void }
+/** 음식 사진을 보내는 데 동의한 업체와 시각. 업체가 바뀌면 다시 묻는다(설계 docs/superpowers/specs/2026-12-28-food-photo-design.md). */
+export interface PhotoConsent { vendor: string; at: string }
+export type ScanMode = 'photo' | 'barcode';
 
 interface State {
   profile: SkinProfile;
@@ -61,6 +69,17 @@ interface State {
    * 오늘은 아직 하루가 끝나지 않아 묻지 않는다(홈은 어제를 묻는다).
    */
   answerDairy(day: string, answer: DairyAnswer): boolean;
+  /** 내가 피하는 것(engine/avoids.ts). 기록과 함께 내보낸다. */
+  avoids: Avoids;
+  /** 다듬어서(tidyAvoids) 저장한다. */
+  setAvoids(next: Avoids): void;
+  /** 음식 사진을 보내는 데 동의했는지. 기기 상태라 내보내지 않는다. */
+  photoConsent: PhotoConsent | null;
+  setPhotoConsent(vendor: string): void;
+  /** 스캔 탭의 갈래. 저장하지 않는다. null이면 화면이 정한다(모델이 있으면 사진, 없으면 바코드). */
+  scanMode: ScanMode | null;
+  /** 스캔 탭을 열고 갈래를 정한다. setTab('scan')은 갈래를 null로 둔다. */
+  openScan(mode: ScanMode): void;
   /** 처음 여는 사람에게 묻는 시작 안내를 마쳤는지(components/onboarding/WelcomeSheet.tsx) */
   onboarded: boolean;
   /** 이 기기에서 카메라를 켠 적이 있는지. 새 기기는 false라 첫 화면에서 카메라를 자동으로 켜지 않는다. */
@@ -98,6 +117,11 @@ interface State {
   /** 확인한 날을 남기고, 등록되었거나 오래된 요청(done)을 뺀다. asked에 적힌 요청은 물은 시각(at)을 남긴다. */
   markRequestsChecked(day: string, done: readonly string[], asked?: readonly string[], at?: string): void;
   addLog(entry: { name: string; axes: AxisScores; totalScore: number; portion?: number }): string;
+  /**
+   * 여럿을 한 번에 같은 시각으로 남긴다(음식 사진의 "먹었어요"). log_saved는 한 번만 세고, 되돌리면 그때 남긴 것을 모두 지운다.
+   * axes, totalScore, kcal은 이미 양을 곱한 값이다. 빈 배열이면 아무것도 하지 않는다.
+   */
+  addLogs(entries: readonly { name: string; axes: AxisScores; totalScore: number; portion?: number; kcal?: Range }[]): void;
   /** 최신 정보로 다시 계산한 1개 기준 점수를 넣는다. 기록의 양만큼 곱해서 저장한다. */
   updateLog(id: string, patch: { axes: AxisScores; totalScore: number }): void;
   removeLog(id: string): void;
@@ -121,10 +145,17 @@ const newId = () => `${Date.now().toString(36)}-${(counter++).toString(36)}-${Ma
 // 축의 상한은 skinLoadEngine.ts의 AXIS_LIMITS에 먹은 양의 최대(MAX_PORTION배)를 곱한 값이다.
 const score = (max: number) => z.number().min(0).max(max * MAX_PORTION);
 const iso = z.string().refine((s) => !Number.isNaN(Date.parse(s)));
+// 칼로리 범위의 상한은 사진 응답의 상한(5000kcal, shared/photo/reading.ts)에 먹은 양의 최대를 곱한 값이다.
+const kcalSchema = z.object({ min: z.number().finite().min(0), max: z.number().finite().max(5000 * MAX_PORTION) }).refine((r) => r.min <= r.max);
+// kcal이 잘못되었으면 그 값만 버리고 기록은 살린다. 식단 기록을 칼로리 때문에 잃지 않는다.
 const logSchema = z.object({
   id: z.string(), name: z.string(), consumedAt: iso, totalScore: score(100),
   axes: z.object({ dairy: score(35), sugar: score(35), carb: score(20), fat: score(20) }),
   portion: z.number().refine((p) => PORTIONS.some(([v]) => v === p)).optional(),
+  kcal: z.unknown().optional(),
+}).transform(({ kcal, ...rest }): ConsumptionLog => {
+  const parsed = kcalSchema.safeParse(kcal);
+  return parsed.success ? { ...rest, kcal: parsed.data } : rest;
 });
 const checkinSchema = z.object({ id: z.string(), checkedAt: iso, status: z.enum(['CLEAR', 'OILY_CONGESTED', 'INFLAMED_ACNE', 'REDNESS']) });
 // 달력에 있는 날짜(YYYY-MM-DD)만 받는다. 2026-13-40이나 2027-02-30은 버린다.
@@ -167,6 +198,8 @@ export function restore(saved: unknown): Saved {
     // 이 값이 생기기 전의 저장값과 백업 파일에는 없다. 쉬기 전으로 본다.
     dairyBreak: keep(dairyBreakSchema.nullable(), data.dairyBreak ?? null, null),
     dairyDays: tidyDairyDays(list(dairyDaySchema, data.dairyDays)),
+    // 이 값이 생기기 전의 저장값과 백업 파일에는 없다. 고르지 않은 것으로 본다.
+    avoids: tidyAvoids(data.avoids),
   };
 }
 
@@ -240,7 +273,14 @@ export function readInstallHintDismissed(saved: unknown): boolean {
   return value === true;
 }
 
-const EMPTY: Saved = { profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [], dairyBreak: null, dairyDays: [] };
+/** 저장된 사진 보내기 동의를 읽는다. 업체 이름이 비었거나 시각이 잘못되었으면 동의하지 않은 것으로 본다. */
+export function readPhotoConsent(saved: unknown): PhotoConsent | null {
+  const value = typeof saved === 'object' && saved !== null ? (saved as { photoConsent?: unknown }).photoConsent : null;
+  const parsed = z.object({ vendor: z.string().min(1).max(100), at: isoText }).safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+const EMPTY: Saved = { profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [], dairyBreak: null, dairyDays: [], avoids: NO_AVOIDS };
 
 // ── 기기 저장 ──
 // lastRaw: 마지막으로 읽거나 쓴 저장 값. 다르면 다른 탭이 바꾼 것이다.
@@ -320,14 +360,14 @@ function pullOtherTab(): void {
     }
     // 다른 탭에서 시작 안내를 마쳤으면 이 탭에서도 다시 묻지 않는다.
     // 다른 탭이 남긴 등록 요청과 확인한 날도 받는다(같은 날 두 탭이 함께 묻지 않게).
-    const shared = { requests: readRequests(state), requestsCheckedOn: readCheckedOn(state), reminderHour: readReminderHour(state), cameraStarted: readCameraStarted(state), onboardedOn: readOnboardedOn(state), labelChecks: readLabelChecks(state), installHintDismissed: readInstallHintDismissed(state) };
+    const shared = { requests: readRequests(state), requestsCheckedOn: readCheckedOn(state), reminderHour: readReminderHour(state), cameraStarted: readCameraStarted(state), onboardedOn: readOnboardedOn(state), labelChecks: readLabelChecks(state), installHintDismissed: readInstallHintDismissed(state), photoConsent: readPhotoConsent(state) };
     useSkinPassStore.setState(readOnboarded(state) ? { ...next, ...shared, onboarded: true } : { ...next, ...shared });
   } catch {
     // 읽을 수 없는 값은 무시하고 현재 상태를 유지한다.
   }
 }
 
-export type Saved = Pick<State, 'profile' | 'logs' | 'checkins' | 'recentProductIds' | 'dairyBreak' | 'dairyDays'>;
+export type Saved = Pick<State, 'profile' | 'logs' | 'checkins' | 'recentProductIds' | 'dairyBreak' | 'dairyDays' | 'avoids'>;
 
 export const useSkinPassStore = create<State>()(
   persist(
@@ -342,13 +382,16 @@ export const useSkinPassStore = create<State>()(
       reminderHour: null,
       labelChecks: [],
       installHintDismissed: false,
+      photoConsent: null,
+      scanMode: null,
       tab: 'home',
       focusMenuId: null,
       toast: null,
       notice: null,
       checkinReminderHidden: false,
       hideCheckinReminder: () => set({ checkinReminderHidden: true }),
-      setTab: (tab, focusMenuId = null) => set({ tab, focusMenuId }),
+      setTab: (tab, focusMenuId = null) => set({ tab, focusMenuId, scanMode: null }),
+      openScan: (mode) => set({ tab: 'scan', focusMenuId: null, scanMode: mode }),
       // ── 동작 ── 저장할 값을 바꾸는 동작은 반드시 pullOtherTab()으로 시작한다.
       updateProfile: (patch) => { pullOtherTab(); set((s) => ({ profile: { ...s.profile, ...patch } })); },
       setReminderHour: (hour) => { pullOtherTab(); set({ reminderHour: hour }); },
@@ -364,6 +407,8 @@ export const useSkinPassStore = create<State>()(
         });
       },
       dismissInstallHint: () => { pullOtherTab(); set({ installHintDismissed: true }); },
+      setAvoids: (next) => { pullOtherTab(); set({ avoids: tidyAvoids(next) }); },
+      setPhotoConsent: (vendor) => { pullOtherTab(); set({ photoConsent: { vendor, at: new Date().toISOString() } }); },
       markRequestsChecked: (day, done, asked = [], at = new Date().toISOString()) => {
         pullOtherTab();
         set((s) => ({ requestsCheckedOn: day, requests: s.requests.filter((r) => !done.includes(r.code)).map((r) => (asked.includes(r.code) ? { ...r, checkedAt: at } : r)) }));
@@ -379,6 +424,16 @@ export const useSkinPassStore = create<State>()(
         const nth = todayCountOf(get().logs, log.name);
         get().showToast(nth > 1 ? `오늘 ${nth}번째로 기록했습니다` : '오늘 식단에 기록했습니다', () => { pullOtherTab(); set((s) => ({ logs: s.logs.filter((l) => l.id !== log.id) })); });
         return log.id;
+      },
+      addLogs: (entries) => {
+        if (entries.length === 0) return;
+        pullOtherTab();
+        const at = new Date().toISOString();
+        const added: ConsumptionLog[] = entries.map((e) => ({ ...e, id: newId(), consumedAt: at }));
+        const ids = new Set(added.map((l) => l.id));
+        set((s) => ({ logs: [...s.logs, ...added].slice(-2000) }));
+        track('log_saved');
+        get().showToast(added.length === 1 ? '오늘 식단에 기록했습니다' : `음식 ${added.length}개를 기록했습니다`, () => { pullOtherTab(); set((s) => ({ logs: s.logs.filter((l) => !ids.has(l.id)) })); });
       },
       // 최신 정보가 왔을 때 점수만 고친다. 이미 되돌린 기록은 되살리지 않는다.
       updateLog: (id, patch) => {
@@ -451,7 +506,7 @@ export const useSkinPassStore = create<State>()(
       resetAll: () => {
         lastOwn = null;
         try { localStorage.removeItem(DAMAGED_KEY); localStorage.removeItem(OPEN_KEY); } catch { /* 저장소를 쓸 수 없으면 지울 것도 없다 */ }
-        set({ ...EMPTY, onboarded: false, cameraStarted: false, onboardedOn: null, requests: [], requestsCheckedOn: null, reminderHour: null, labelChecks: [], installHintDismissed: false, checkinReminderHidden: false, toast: null, notice: null });
+        set({ ...EMPTY, onboarded: false, cameraStarted: false, onboardedOn: null, requests: [], requestsCheckedOn: null, reminderHour: null, labelChecks: [], installHintDismissed: false, photoConsent: null, scanMode: null, checkinReminderHidden: false, toast: null, notice: null });
       },
     }),
     {
@@ -459,14 +514,20 @@ export const useSkinPassStore = create<State>()(
       version: 1,
       storage: createJSONStorage(() => storage),
       // 기기에 저장하는 값. 여기에 없으면 새로고침할 때 사라진다.
-      partialize: ({ profile, logs, checkins, recentProductIds, dairyBreak, dairyDays, onboarded, cameraStarted, onboardedOn, requests, requestsCheckedOn, reminderHour, labelChecks, installHintDismissed }) => ({ profile, logs, checkins, recentProductIds, dairyBreak, dairyDays, onboarded, cameraStarted, onboardedOn, requests, requestsCheckedOn, reminderHour, labelChecks, installHintDismissed }),
-      merge: (saved, current) => ({ ...current, ...restore(saved), onboarded: readOnboarded(saved), cameraStarted: readCameraStarted(saved), onboardedOn: readOnboardedOn(saved), requests: readRequests(saved), requestsCheckedOn: readCheckedOn(saved), reminderHour: readReminderHour(saved), labelChecks: readLabelChecks(saved), installHintDismissed: readInstallHintDismissed(saved) }),
+      partialize: ({ profile, logs, checkins, recentProductIds, dairyBreak, dairyDays, avoids, onboarded, cameraStarted, onboardedOn, requests, requestsCheckedOn, reminderHour, labelChecks, installHintDismissed, photoConsent }) => ({ profile, logs, checkins, recentProductIds, dairyBreak, dairyDays, avoids, onboarded, cameraStarted, onboardedOn, requests, requestsCheckedOn, reminderHour, labelChecks, installHintDismissed, photoConsent }),
+      merge: (saved, current) => ({ ...current, ...restore(saved), onboarded: readOnboarded(saved), cameraStarted: readCameraStarted(saved), onboardedOn: readOnboardedOn(saved), requests: readRequests(saved), requestsCheckedOn: readCheckedOn(saved), reminderHour: readReminderHour(saved), labelChecks: readLabelChecks(saved), installHintDismissed: readInstallHintDismissed(saved), photoConsent: readPhotoConsent(saved) }),
     },
   ),
 );
 
 export const todayLoad = (logs: readonly ConsumptionLog[], now = new Date()) =>
   logs.filter((l) => dayKey(l.consumedAt) === dayKey(now)).reduce((sum, l) => sum + l.totalScore, 0);
+
+/** 오늘 kcal이 있는 기록(음식 사진으로 남긴 것)의 칼로리 합과 그 개수. 하나도 없으면 total은 null. */
+export const todayKcal = (logs: readonly ConsumptionLog[], now = new Date()): { total: Range | null; count: number } => {
+  const ranges = logs.filter((l) => l.kcal && dayKey(l.consumedAt) === dayKey(now)).map((l) => l.kcal!);
+  return { total: sumRanges(ranges).total, count: ranges.length };
+};
 
 /** 오늘 같은 이름으로 남긴 기록 수. 먹은 양은 따지지 않는다. addLog의 알림과 카페·외식의 "오늘 n번 기록했습니다"가 함께 쓴다. */
 export const todayCountOf = (logs: readonly ConsumptionLog[], name: string, now = new Date()) =>
