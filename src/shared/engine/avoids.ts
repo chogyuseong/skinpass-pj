@@ -1,0 +1,50 @@
+/**
+ * 내가 피하는 것(2026-12-28 음식 사진, 설계 docs/superpowers/specs/2026-12-28-food-photo-design.md 5절).
+ * 유제품 말고도 피하는 것을 고르게 하고, 사진·바코드·검색 결과의 글에서 찾으면 알린다.
+ *
+ * - 알레르기 확인용이 아니다. 낱말을 글에서 찾을 뿐이라 찾지 못했다고 들어 있지 않은 것은 아니다. 화면은 "없음"이라고 적지 않는다.
+ * - 찾을 때는 띄어쓰기와 대소문자를 무시한다("마요 네즈"도 마요네즈).
+ * - 낱말 목록에는 출처가 없다. 흔히 쓰는 이름을 모았다. 낱말을 더할 때는 다른 음식 이름에 잘못 걸리지 않는지 본다
+ *   (예: "게"만 넣으면 "게살"이 아닌 말에도 걸려 "꽃게, 대게, 게살, 크랩"으로 적었다. "굴"도 같은 이유로 "굴소스, 생굴").
+ * 확인할 테스트: tests/avoids.test.ts
+ */
+
+export type AvoidId = 'choco' | 'nuts' | 'egg' | 'shellfish' | 'spicy' | 'alcohol' | 'caffeine';
+
+export interface Avoids {
+  presets: AvoidId[];
+  /** 직접 쓴 낱말. 그 낱말이 이름표다. */
+  words: string[];
+}
+
+export const AVOID_PRESETS: readonly { id: AvoidId; label: string; terms: readonly string[] }[] = [
+  { id: 'choco', label: '초콜릿·카카오', terms: ['초콜릿', '초코', '카카오', '코코아'] },
+  { id: 'nuts', label: '견과류·땅콩', terms: ['땅콩', '피넛', '아몬드', '호두', '캐슈', '피스타치오', '헤이즐넛', '마카다미아', '피칸', '견과'] },
+  { id: 'egg', label: '달걀', terms: ['달걀', '계란', '난백', '난황', '전란', '마요네즈'] },
+  { id: 'shellfish', label: '새우·게·조개', terms: ['새우', '꽃게', '대게', '게살', '크랩', '조개', '홍합', '바지락', '굴소스', '생굴', '가리비'] },
+  { id: 'spicy', label: '매운 양념', terms: ['고춧가루', '고추장', '청양고추', '캡사이신', '불닭', '마라소스', '스리라차'] },
+  { id: 'alcohol', label: '술', terms: ['맥주', '소주', '와인', '막걸리', '위스키', '럼주', '청주', '맛술'] },
+  { id: 'caffeine', label: '카페인', terms: ['커피', '카페인', '에스프레소', '녹차', '홍차', '말차', '콜라'] },
+];
+
+export const MAX_AVOID_WORDS = 10;
+export const MAX_AVOID_WORD_LENGTH = 10;
+export const NO_AVOIDS: Avoids = { presets: [], words: [] };
+
+const fold = (text: string) => text.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+
+/** 글(texts)에서 고른 것을 찾는다. 이름표는 고른 순서(프리셋 → 직접 쓴 낱말)이고, 찾은 것만 돌려준다. */
+export function findAvoids(texts: readonly string[], avoids: Avoids): { label: string; terms: string[] }[] {
+  const haystack = fold(texts.join('\n'));
+  const found: { label: string; terms: string[] }[] = [];
+  for (const preset of AVOID_PRESETS) {
+    if (!avoids.presets.includes(preset.id)) continue;
+    const terms = preset.terms.filter((t) => haystack.includes(fold(t)));
+    if (terms.length > 0) found.push({ label: preset.label, terms });
+  }
+  for (const word of avoids.words) {
+    const key = fold(word);
+    if (key && haystack.includes(key)) found.push({ label: word, terms: [word] });
+  }
+  return found;
+}
