@@ -406,7 +406,7 @@ describe('최신 정보 일관성', () => {
     mount();
     click('검색');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '굽네' } });
-    await waitFor(() => expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).toContain('부담 높음'));
+    await waitFor(() => expect(screen.getByRole('button', { name: /굽네치킨/ }).textContent).toContain('유제품 있음'));
   });
   it('최신 정보가 오기 전에 기록했다면 기록의 점수도 고친다', async () => {
     let resolve!: (r: Response) => void;
@@ -450,7 +450,7 @@ describe('검수 기반 판정 화면', () => {
     const dialog = await scanSoy();
     expect(dialog.textContent).toContain('우유 표시 없음');
     expect(dialog.textContent).toContain('포장지를 확인');
-    expect(dialog.textContent).toContain('피부 부하(우유 여부와 별개) 부담 낮음');
+    expect(dialog.textContent).toContain('당류, 흰쌀·밀가루, 기름·지방은 많지 않습니다');
     expect(dialog.textContent).not.toContain('안전');
   });
   it('서버 확인이 끝나기 전과 실패한 뒤에는 확인되지 않음이다', async () => {
@@ -585,16 +585,20 @@ describe('화면', () => {
     click(/이 메뉴 먹었어요/);
     expect(store().logs[0]?.name).toBe('파리바게뜨 소금빵');
   });
-  it('일반 모드에서도 우유 미확인 메뉴를 부담 낮음으로 보이지 않는다', () => {
+  // 2026-12-28부터 목록은 등급 대신 많이 든 성분(lib/findings.ts)을 보인다. "많이 든 것 없음"이 우유가 없다는 말로 읽히지 않게, 우유를 모르는 메뉴는 그대로 확인되지 않음이다.
+  it('일반 모드에서도 우유 미확인 메뉴를 많이 든 것 없음으로 보이지 않는다', () => {
     store().setTab('dining');
     mount();
-    // 굽네 오리지널은 우유 여부를 모르고 점수가 0이다. 부담 낮음이면 안전하다고 읽히므로 확인되지 않음으로 보인다.
+    // 굽네 오리지널은 우유 여부를 모르고 점수가 0이다. 많이 든 것 없음이면 안전하다고 읽히므로 확인되지 않음으로 보인다.
     expect(screen.getByRole('button', { name: GOOBNE_ORIGINAL }).textContent).toContain('확인되지 않음');
-    expect(screen.getByRole('button', { name: GOOBNE_ORIGINAL }).textContent).not.toContain('부담 낮음');
-    // 우유가 없다고 알려진 메뉴는 그대로 부담 낮음이다.
-    expect(screen.getAllByRole('button', { name: /아메리카노/ })[0]!.textContent).toContain('부담 낮음');
-    // 우유를 모르지만 다른 항목으로 보통 이상이면 그 등급을 보인다(교촌 허니콤보 58).
-    expect(screen.getByRole('button', { name: /허니콤보/ }).textContent).toContain('부담 높음');
+    expect(screen.getByRole('button', { name: GOOBNE_ORIGINAL }).textContent).not.toContain('많이 든 것 없음');
+    // 우유가 없다고 알려진 메뉴는 많이 든 것 없음이다.
+    expect(screen.getAllByRole('button', { name: /아메리카노/ })[0]!.textContent).toContain('많이 든 것 없음');
+    // 우유를 모르지만 다른 항목이 많으면 그 항목을 보인다(교촌 허니콤보: 흰쌀·밀가루 20/20).
+    expect(screen.getByRole('button', { name: /허니콤보/ }).textContent).toContain('흰쌀·밀가루 많음');
+    // 우유가 든 메뉴는 유제품 있음이다.
+    expect(screen.getAllByRole('button', { name: /카페 라떼/ })[0]!.textContent).toContain('유제품 있음');
+    expect(document.body.textContent).not.toMatch(/부담 (낮음|높음)/);
   });
   it('목록의 등급 표시에는 숫자를 보이지 않는다', () => {
     store().setTab('dining');

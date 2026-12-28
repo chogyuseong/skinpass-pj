@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
 import { ResultDrawer } from '../src/client/components/result/ResultDrawer.tsx';
 import { axisLevel } from '../src/client/lib/format.ts';
+import { reasonLine } from '../src/client/lib/reason.ts';
 import { useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
 import { PRODUCTS } from '../src/shared/data/seedData.ts';
 import { dairyVerdict } from '../src/shared/engine/dairyVerdict.ts';
@@ -43,9 +44,9 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-const drawer = (p: Product, { byBarcode = true, profile = DEFAULT_PROFILE } = {}) => {
+const drawer = (p: Product, { byBarcode = true, profile = DEFAULT_PROFILE, alternatives = [] as Product[] } = {}) => {
   useSkinPassStore.setState({ profile });
-  render(<ResultDrawer inspection={{ key: p.id, payload: toPayload(p), alternatives: [], sourceNote: null, freshness: null, product: p, byBarcode }} trigger={null} onClose={() => {}} onLogged={() => {}} onProduct={() => {}} />);
+  render(<ResultDrawer inspection={{ key: p.id, payload: toPayload(p), alternatives, sourceNote: null, freshness: null, product: p, byBarcode }} trigger={null} onClose={() => {}} onLogged={() => {}} onProduct={() => {}} />);
   return screen.getByRole('dialog');
 };
 
@@ -60,7 +61,9 @@ describe('결과 화면의 점수 안내', () => {
     expect(details.open).toBe(false);
     for (const text of ['유제품29 / 35', '당류28 / 35', '흰쌀·밀가루0 / 20', '기름·지방0 / 20', '유제품과 당이 함께 많음+15', '총점72 / 100', '연구로 정해진 값이 아니라']) expect(details.textContent).toContain(text);
     details.remove();
-    expect(within(d).getAllByText('부담 높음')).toHaveLength(1);
+    // 2026-12-28부터 등급 이름 대신 많이 든 성분이 크게 한 번 보인다.
+    expect(within(d).getAllByText('유제품, 당류가 많습니다')).toHaveLength(1);
+    expect(d.textContent).not.toMatch(/부담 (낮음|높음)/);
     expect(d.textContent).toContain('이 앱이 정한 어림 기준');
     // 맨 아래의 "오늘 합계 72 / 100pt"와 기록 버튼은 하루 한도가 pt라서 숫자로 남긴다.
     expect(d.textContent!.replace(/기록하면 오늘 합계.*$/, '')).not.toMatch(/72|\/ ?35|\+15|시너지/);
@@ -72,7 +75,9 @@ describe('결과 화면의 점수 안내', () => {
     const big = [...d.querySelectorAll('.text-hero')];
     expect(big.map((e) => e.textContent)).toEqual(['확인되지 않음']);
     expect(d.querySelector('.text-clean, .border-clean-line')).toBeNull();
-    expect(within(d).getByText(/피부 부하\(우유 여부와 별개\) 부담 낮음/).className).toContain('text-ink-secondary');
+    // 판정 아래에는 등급 대신 유제품을 뺀 세 항목을 색 없이 작게 보인다(lib/reason.ts의 otherAxesLine).
+    expect(within(d).getByText('당류, 흰쌀·밀가루, 기름·지방은 많지 않습니다').className).toContain('text-ink-secondary');
+    expect(d.textContent).not.toMatch(/부담 (낮음|높음)/);
     // 유제품 0점을 "없음"이라고 하면 우유가 없다는 말로 읽힌다.
     expect(within(d).getByRole('list', { name: '항목별 부하' }).textContent).toMatch(/^유제품찾지 못함/);
   });
@@ -87,8 +92,9 @@ describe('결과 화면의 점수 안내', () => {
     const d = drawer(PRODUCTS.find((p) => p.id === 'p-type-banana-milk')!);
     expect(within(d).getByText('유제품, 당류가 많습니다')).toBeTruthy();
   });
-  it('차단 모드에서는 이유 한 줄을 보이지 않는다(우유가 없다는 말로 읽히지 않게)', () => {
-    const reasonPattern = /(유제품|당류|흰쌀·밀가루|기름·지방)(이|가) (많습니다|보통으로 들어 있습니다)|많이 든 항목을 찾지 못했습니다/;
+  // 2026-12-28: 차단 모드에도 유제품을 뺀 세 항목의 한 줄(otherAxesLine)은 보인다. 유제품을 말하는 이유 한 줄과 "찾지 못했습니다"는 여전히 보이지 않는다.
+  it('차단 모드에서는 유제품을 말하는 이유 한 줄을 보이지 않는다(우유가 없다는 말로 읽히지 않게)', () => {
+    const reasonPattern = /유제품(, [^.]*?)?(이|가) (많습니다|보통으로 들어 있습니다)|많이 든 항목을 찾지 못했습니다|유제품은 찾지 못했습니다/;
     for (const p of [PRODUCTS.find((x) => x.id === 'p-type-banana-milk')!, make({ milkOnLabel: null, verifiedOn: null }), make({ verifiedOn: todayIso() }), base]) {
       const d = drawer(p, { profile: strict });
       expect([p.id, reasonPattern.test(d.textContent ?? '')]).toEqual([p.id, false]);
@@ -114,6 +120,50 @@ describe('결과 화면의 점수 안내', () => {
     // 0점 상품은 더해도 넘지 않으므로 점수가 있는 상품을 쓴다.
     const d = drawer(PRODUCTS.find((p) => p.id === 'p-honey-butter')!);
     expect(within(d).getByText(/하루 한도를 넘습니다/)).toBeTruthy();
+  });
+});
+
+// 2026-12-28: 결과 창은 "부담 낮음" 같은 등급 대신 많이 든 성분을 먼저 보인다. 등급이 낮다는 것이 건강한 식품이라는 뜻으로 읽혔다.
+describe('등급 대신 성분', () => {
+  const spam = PRODUCTS.find((p) => p.id === 'p-spam')!;
+  const emong = PRODUCTS.find((p) => p.id === 'p-choco-emong')!;
+  it('일반 모드의 큰 글자는 이유 한 줄의 문장이다', () => {
+    for (const p of [spam, emong, PRODUCTS.find((x) => x.id === 'p-type-cola')!]) {
+      const d = drawer(p);
+      expect([...d.querySelectorAll('.text-hero')].map((e) => e.textContent)).toEqual([reasonLine(analyzeProduct(p, DEFAULT_PROFILE))]);
+      cleanup();
+    }
+  });
+  it('스팸 결과에는 부담 낮음이 없고, 건강한 식품인지 알려 주는 결과가 아니라고 말한다', () => {
+    const d = drawer(spam, { alternatives: [spam] });
+    expect(d.textContent).not.toContain('부담 낮음');
+    expect(within(d).getByText(/건강한 식품인지 알려 주는 결과가 아닙니다/)).toBeTruthy();
+    // 많이 든 것이 없어도 초록(검수 색)으로 보이지 않는다.
+    expect(d.querySelector('.text-hero')!.className).not.toMatch(/clean/);
+  });
+  it('유제품을 못 찾으면 없다는 뜻이 아니라고 말하고, 찾으면 말하지 않는다', () => {
+    const notice = '유제품은 찾지 못했습니다. 없다는 뜻이 아니니 포장지의 알레르기 표시를 확인하세요.';
+    expect(within(drawer(spam)).getByText(notice)).toBeTruthy();
+    cleanup();
+    expect(within(drawer(emong)).queryByText(notice)).toBeNull();
+  });
+  it('대체품 제목과 어림 안내', () => {
+    const d = drawer(emong, { alternatives: [spam] });
+    expect(within(d).getByRole('heading', { name: '대신 고를 만한 상품' })).toBeTruthy();
+    expect(within(d).getByText('많고 적음은 이 앱이 정한 어림 기준이니 참고로만 보세요.')).toBeTruthy();
+    // 대체품 줄의 표시도 등급 이름이 아니다.
+    expect(d.textContent).not.toMatch(/부담 (낮음|높음)/);
+  });
+  it('차단 모드의 판정 글자와 차단 띠, 확인되지 않음 안내는 그대로다', () => {
+    const blocked = drawer(emong, { profile: strict });
+    expect([...blocked.querySelectorAll('.text-hero')].map((e) => e.textContent)).toEqual(['유제품 차단']);
+    expect(blocked.querySelector('.bg-high')).not.toBeNull();
+    expect(within(blocked).getByText('당류가 많습니다').className).toContain('text-ink-secondary');
+    cleanup();
+    const unknown = drawer(make({ milkOnLabel: null, verifiedOn: null }), { profile: strict });
+    expect([...unknown.querySelectorAll('.text-hero')].map((e) => e.textContent)).toEqual(['확인되지 않음']);
+    expect(within(unknown).getByText('우유 여부가 확인되지 않았습니다')).toBeTruthy();
+    expect(unknown.textContent).not.toContain('유제품은 찾지 못했습니다');
   });
 });
 

@@ -1,10 +1,12 @@
 /**
- * 결과 창 판정 상자의 이유 한 줄. 등급 바로 아래에서 왜 그 등급인지 알린다(2026-12-25).
+ * 결과 창 판정 상자의 이유 한 줄. 2026-12-25에는 등급 바로 아래에 두었고, 2026-12-28부터는 등급 대신 이 문장이 판정 상자의 큰 글자다.
+ * 목록의 짧은 표시(lib/findings.ts)와 기준이 같다.
  * 기준은 항목 막대의 말(lib/format.ts의 axisLevel)과 같다: 상한(AXIS_LIMITS)의 0.7 이상이 "많음", 0.4 이상이 "보통".
  * - "많음"이 있으면 그 항목들: "유제품, 당류가 많습니다"
  * - 없고 "보통"이 있으면: "당류가 보통으로 들어 있습니다"
  * - 모두 아니면: "많이 든 항목을 찾지 못했습니다"
  * 유제품 차단 모드에서는 쓰지 않는다. "유제품을 찾지 못했다"처럼 우유가 없다는 말로 읽힐 수 있어서다(ResultDrawer.tsx).
+ * 차단 모드의 판정 아래에는 유제품을 뺀 세 항목만 말하는 otherAxesLine을 쓴다. 우유 판정과 겹치지 않게 "유제품"이라는 말을 넣지 않는다.
  * 확인할 테스트: tests/reason.test.ts, tests/explain.test.tsx
  */
 
@@ -27,4 +29,16 @@ export function reasonLine(result: SkinLoadResult): string {
   const some = AXIS_KEYS.filter((k) => ratio(k) >= 0.4);
   if (some.length > 0) return `${names(some)} 보통으로 들어 있습니다`;
   return '많이 든 항목을 찾지 못했습니다';
+}
+
+const OTHERS = AXIS_KEYS.filter((k) => k !== 'dairy');
+
+/** 유제품을 뺀 세 항목의 한 줄: "당류가 많습니다", "당류가 보통으로 들어 있습니다", "당류, 흰쌀·밀가루, 기름·지방은 많지 않습니다" */
+export function otherAxesLine(result: SkinLoadResult): string {
+  const ratio = (k: AxisKey) => result.axes[k] / AXIS_LIMITS[k];
+  const many = OTHERS.filter((k) => ratio(k) >= 0.7);
+  if (many.length > 0) return `${names(many)} 많습니다`;
+  const some = OTHERS.filter((k) => ratio(k) >= 0.4);
+  if (some.length > 0) return `${names(some)} 보통으로 들어 있습니다`;
+  return `${OTHERS.map((k) => AXIS_LABEL[k]).join(', ')}은 많지 않습니다`;
 }

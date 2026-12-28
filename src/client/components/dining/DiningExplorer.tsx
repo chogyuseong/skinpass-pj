@@ -10,10 +10,10 @@ import { FRANCHISE_MENUS } from '../../../shared/data/seedData.ts';
 import { isDairyTrap, matchByAlias, matchMenus } from '../../../shared/engine/search.ts';
 import type { FranchiseCategory, FranchiseMenu } from '../../../shared/types/domain.ts';
 import { fetchMenus } from '../../lib/api.ts';
-import { menuAxes, menuGrade, needsDairyCheck } from '../../lib/menu.ts';
+import { menuAxes } from '../../lib/menu.ts';
 import { todayCountOf, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
-import { ScorePill } from '../ui/ScorePill.tsx';
+import { MenuPill } from '../ui/ScorePill.tsx';
 import { PortionPicker } from '../ui/PortionPicker.tsx';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
 import { foodArt } from '../../lib/foodKind.ts';
@@ -54,7 +54,7 @@ function MenuRow({ menu, open, onToggle, order }: { menu: FranchiseMenu; open: b
           </span>
         </span>
         <span className="ml-auto flex shrink-0 items-center gap-1">
-          <ScorePill grade={menuGrade(menu, profile)} unverified={needsDairyCheck(menu, profile)} />
+          <MenuPill menu={menu} profile={profile} />
           <ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" className={`transition-transform duration-180 ${open ? 'rotate-180' : ''}`} />
         </span>
       </button>

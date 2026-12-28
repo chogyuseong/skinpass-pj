@@ -11,10 +11,9 @@ import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import { isInitials, matchByAlias, matchMenus, matchMenusByInitials, matchProducts, matchProductsByInitials } from '../../../shared/engine/search.ts';
 import type { Product } from '../../../shared/types/domain.ts';
 import { fetchMenus, searchProducts } from '../../lib/api.ts';
-import { menuGrade, needsDairyCheck } from '../../lib/menu.ts';
 import { track } from '../../lib/usage.ts';
 import { todayLoad, useSkinPassStore, type TabKey } from '../../store/useSkinPassStore.ts';
-import { ResultPill, ScorePill } from '../ui/ScorePill.tsx';
+import { MenuPill, ResultPill } from '../ui/ScorePill.tsx';
 import { ImportantNotice, Toast } from '../ui/Toast.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
@@ -139,7 +138,7 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
         <button key={m.id} type="button" className={row} onClick={() => { onClose(); setTab('dining', m.id); }}>
           <FoodIcon {...foodArt({ name: m.menuName, category: m.category, brand: m.brandName })} size={40} />
           <span className="min-w-[min(100%,5rem)] flex-1"><span className="block">{m.menuName}</span><span className="text-sm text-ink-muted">{m.brandName}</span></span>
-          <span className="ml-auto shrink-0"><ScorePill grade={menuGrade(m, profile)} unverified={needsDairyCheck(m, profile)} /></span>
+          <span className="ml-auto shrink-0"><MenuPill menu={m} profile={profile} /></span>
         </button>
       ))}
       {products.length + menus.length === 0 && !barcode && (

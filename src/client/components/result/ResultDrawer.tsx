@@ -1,11 +1,13 @@
 /**
  * 아래에서 올라오는 분석 결과. 점수는 저장된 값이 아니라 열 때마다 현재 설정으로 다시 계산한다.
  *
- * 위에서부터 등급(일반 모드는 이유 한 줄과 함께), 어림 기준 안내와 "피부 부하란?"(접힘), 정보 상태, 차단·함께 많음 안내, 4축 막대,
+ * 위에서부터 판정 상자(일반 모드는 많이 든 성분의 문장, 차단 모드는 우유 판정), 어림 기준 안내와 "피부 부하란?"(접힘), 정보 상태, 차단·함께 많음 안내, 4축 막대,
  * 점수 자세히 보기(접힘), 대체품, 팁, 기록 버튼 순서다. 2026-12-25에 구분선 대신 여백과 묶음으로 나눴다.
+ * 2026-12-28부터 "부담 낮음" 같은 등급 이름을 보이지 않는다. 건강한 식품이라는 말로 읽혔다. 일반 모드의 큰 글자는 이유 한 줄(lib/reason.ts)이고,
+ * 유제품을 못 찾았으면 "없다는 뜻이 아니"라고 함께 적는다.
  * 우유 판정 글자, 차단 띠, "확인되지 않음" 안내는 글자 크기와 자리를 그대로 두고 움직임을 주지 않는다(바로 보인다).
  *
- * 배점에 출처가 없어(docs/scoring-rationale.md) 숫자가 측정값처럼 읽히지 않게, 겉에는 등급과 "없음·적음·보통·많음"만 보이고
+ * 배점에 출처가 없어(docs/scoring-rationale.md) 숫자가 측정값처럼 읽히지 않게, 겉에는 문장과 "없음·적음·보통·많음"만 보이고
  * 정확한 숫자는 "점수 자세히 보기" 안에만 둔다(2026-12-21). 기록 버튼과 오늘 합계는 하루 한도가 pt라서 숫자로 남긴다.
  */
 
@@ -14,10 +16,11 @@ import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { BRAND } from '../../../shared/config/brand.ts';
 import { dairyVerdict, type Verification } from '../../../shared/engine/dairyVerdict.ts';
 import { tryAnalyzeProduct, cleanOnly } from '../../../shared/engine/productAnalysis.ts';
-import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, gradeFromTotal, type PersonalTrigger } from '../../../shared/engine/skinLoadEngine.ts';
+import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, type PersonalTrigger } from '../../../shared/engine/skinLoadEngine.ts';
 import { AXIS_KEYS, type AxisKey, type ExtractedFoodPayload, type Product, type SkinLoadResult } from '../../../shared/types/domain.ts';
-import { AXIS_LABEL, GRADE, axisLevel } from '../../lib/format.ts';
-import { reasonLine } from '../../lib/reason.ts';
+import { AXIS_LABEL, CLEAN_MARK, DAIRY_BLOCKED_MARK, axisLevel } from '../../lib/format.ts';
+import { FINDING_MARK, finding, productHasDairy } from '../../lib/findings.ts';
+import { otherAxesLine, reasonLine } from '../../lib/reason.ts';
 import { foodArt } from '../../lib/foodKind.ts';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
 import { ApiError, reportLabel } from '../../lib/api.ts';
@@ -157,12 +160,14 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
       </Sheet>
     );
   }
-  // 차단 모드에서 막히지 않은 상품은 등급 대신 우유 판정을 앞에 보여준다. 초록색은 포장지로 확인한 상품에만 쓴다.
-  const g = verdict?.status === 'absent' ? { ...GRADE.CLEAN, label: '우유 표시 없음', summary: '먹기 전에 포장지를 확인하세요' }
+  // 일반 모드: 유제품 점수가 있거나 사람이 포장지에서 우유를 확인했으면 유제품이 있다(목록의 표시와 같은 기준, lib/findings.ts).
+  const hasDairy = productHasDairy(result.axes, inspection.product);
+  // 차단 모드는 우유 판정을, 일반 모드는 많이 든 성분의 문장을 크게 보인다. 초록색은 포장지로 확인한 상품에만 쓴다.
+  // 많이 든 것이 없어도 회색이다. 초록이면 먹어도 된다는 말로 읽힌다.
+  const g = verdict?.status === 'absent' ? { ...CLEAN_MARK, label: '우유 표시 없음', summary: '먹기 전에 포장지를 확인하세요' }
     : verdict?.status === 'unverified' ? { label: '확인되지 않음', summary: '포장지를 먼저 확인하세요', text: 'text-ink', line: 'border-hairline' }
-    : GRADE[grade];
-  // 차단 모드에서 우유 판정 옆에 작게 보이는 피부 부하 등급
-  const load = GRADE[gradeFromTotal(result.totalScore)];
+    : verdict ? DAIRY_BLOCKED_MARK
+    : { label: reasonLine(result), summary: '많이 든 성분을 보여 드립니다. 건강한 식품인지 알려 주는 결과가 아닙니다.', ...FINDING_MARK[finding(result.axes, hasDairy).tone] };
   // 고른 양만큼 곱한 점수. 기록과 오늘 합계에 쓴다(결과 화면의 등급은 1개 기준).
   const eaten = scalePortion(result, portion);
   // 대체품은 현재 설정으로 다시 채점해 CLEAN만 보여준다.
@@ -171,8 +176,8 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
     <Sheet label={`${payload.productName} 분석 결과`} onClose={onClose}>
       {/* 위에 브랜드와 이름, 그 아래 둥근 판정 상자(처음 모양은 시안 skinpass.html에서 왔다). 등급 색은 판정 상자의 테두리와 제목, 아래 항목 막대에만 쓴다.
           판정 상자는 식품 포장지의 알레르기 표시 상자처럼 바탕을 칠하지 않는다(흰 바탕 + 등급 테두리).
-          상자 안의 큰 글자는 하나뿐이다: 일반 모드는 피부 부하 등급, 차단 모드는 우유 판정(2026-12-21에 큰 숫자와 옆 상자를 합침).
-          글자 위계(2026-12-25): 작은 이름표 → 큰 등급 → (일반 모드) 굵은 이유 한 줄 → 보조 글자의 요약. */}
+          상자 안의 큰 글자는 하나뿐이다: 일반 모드는 많이 든 성분의 문장(2026-12-28 전에는 피부 부하 등급), 차단 모드는 우유 판정(2026-12-21에 큰 숫자와 옆 상자를 합침).
+          글자 위계: 작은 이름표 → 큰 글자 → (일반 모드, 유제품을 못 찾았을 때) 굵은 안내 → 보조 글자의 요약. */}
       <div className="px-5 pb-2 pt-1">
         <div className="flex items-start gap-3">
           <FoodIcon {...foodArt({ name: payload.productName, category: inspection.category ?? '', ...(payload.brand ? { brand: payload.brand } : {}) })} size={48} />
@@ -185,19 +190,20 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
           {close}
         </div>
         <div className={`mt-3 rounded-[var(--radius-card)] border-2 bg-surface px-5 py-4 ${g.line}`}>
-          <p className="text-xs font-medium text-ink-secondary">{verdict ? '우유 여부' : '피부 부하'}</p>
+          <p className="text-xs font-medium text-ink-secondary">{verdict ? '우유 여부' : '많이 든 성분'}</p>
+          {/* 이유 한 줄(큰 글자)은 일반 모드에만 보인다. 차단 모드에서 "많이 든 항목을 찾지 못했습니다"가 우유가 없다는 말로 읽히면 안 된다(lib/reason.ts). */}
           <p className={`mt-0.5 text-hero font-bold leading-tight tracking-[-0.02em] ${g.text}`}>{g.label}</p>
-          {/* 이유 한 줄은 일반 모드에만 보인다. 차단 모드에서 "많이 든 항목을 찾지 못했습니다"가 우유가 없다는 말로 읽히면 안 된다(lib/reason.ts). */}
-          {!verdict && <p className="mt-2 font-semibold">{reasonLine(result)}</p>}
-          <p className={`${verdict ? 'mt-1' : 'mt-0.5'} text-sm text-ink-secondary`}>{g.summary}</p>
-          {/* 피부 부하는 우유 여부와 다르다. 차단 모드에서 "부담 낮음"이 먹어도 된다는 말로 읽히지 않도록 등급 색 없이 작게, 이름을 붙여 보인다. */}
-          {verdict && <p className="mt-3 border-t border-hairline pt-3 text-sm text-ink-secondary">피부 부하(우유 여부와 별개) {load.label}</p>}
+          {/* 유제품을 못 찾은 것을 "없음"으로 읽지 않게 바로 아래에 적는다. 차단 모드는 우유 판정이 이 일을 한다. */}
+          {!verdict && !hasDairy && <p className="mt-2 font-semibold">유제품은 찾지 못했습니다. 없다는 뜻이 아니니 포장지의 알레르기 표시를 확인하세요.</p>}
+          <p className={`${verdict ? 'mt-1' : 'mt-2'} text-sm text-ink-secondary`}>{g.summary}</p>
+          {/* 차단 모드: 우유 판정과 겹치지 않게 유제품을 뺀 세 항목만 색 없이 작게 보인다(lib/reason.ts의 otherAxesLine). */}
+          {verdict && <p className="mt-3 border-t border-hairline pt-3 text-sm text-ink-secondary">{otherAxesLine(result)}</p>}
         </div>
-        {/* "어림 기준" 안내는 접지 않고 늘 보인다. 등급의 뜻(축 이름은 AXIS_LABEL과 같게)은 궁금한 사람만 펼쳐 본다. */}
-        <p className="mt-3 text-sm text-ink-secondary">등급은 이 앱이 정한 어림 기준이니 참고로만 보세요.</p>
+        {/* "어림 기준" 안내는 접지 않고 늘 보인다. 피부 부하의 뜻(축 이름은 AXIS_LABEL과 같게)은 궁금한 사람만 펼쳐 본다. */}
+        <p className="mt-3 text-sm text-ink-secondary">많고 적음은 이 앱이 정한 어림 기준이니 참고로만 보세요.</p>
         <details className="text-sm">
           <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold underline underline-offset-4">피부 부하란?</summary>
-          <p className="pb-2 text-ink-secondary">피부 부하는 유제품, 당류, 흰쌀·밀가루, 기름·지방을 더해 세 단계로 나눈 것으로, 낮을수록 피부 부담이 적습니다.</p>
+          <p className="pb-2 text-ink-secondary">피부 부하는 유제품, 당류, 흰쌀·밀가루, 기름·지방을 이 앱이 어림해 더한 점수로, 하루 합계와 한도에 씁니다. 낮을수록 피부 부담이 적습니다.</p>
         </details>
       </div>
       <p role="status" aria-label="정보 상태" className={freshness ? `mx-5 mb-3 rounded-[var(--radius-control)] bg-canvas px-4 py-2 text-sm ${inspection.freshness === 'updated' ? 'font-semibold' : 'text-ink-secondary'}` : 'sr-only'}>{freshness}</p>
@@ -243,7 +249,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
       <ScoreDetails key={inspection.key} result={result} />
       {swaps.length > 0 && (
         <section className="mt-6">
-          <h3 className="px-5 font-semibold">대신 먹을 부담 낮은 대체품</h3>
+          <h3 className="px-5 font-semibold">대신 고를 만한 상품</h3>
           {profile.strictDairyFree && <p className="px-5 pt-1 text-sm text-ink-secondary">포장지로 확인한 상품입니다. 고를 때 바코드를 비추고 포장지를 다시 확인하세요.</p>}
           <ul className="mx-5 mt-2 space-y-2">
             {swaps.map((p) => {
