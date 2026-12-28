@@ -3,6 +3,7 @@
  * - 점수, 판정, 화살표, "좋아졌다/나빠졌다" 같은 말이 없다. 빛과 각도에 따라 달라 보일 수 있다고만 적는다.
  * - 사진이 한 장뿐이면(카드의 "사진 보기") 그 한 장만 보인다.
  * - 사진마다 "이 사진 저장"(내려받기)과 "지우기"(한 번 더 묻는다). 사진은 저장된 방향 그대로 보인다.
+ * - 글자를 키우면(200%) 날짜가 잘리지 않게 위아래로 쌓인다.
  * - 만든 object URL은 날짜를 바꾸거나 창을 닫을 때 거둔다.
  * 확인할 테스트: tests/skinPhotoCard.test.tsx
  */
@@ -71,7 +72,7 @@ export function SkinPhotoCompare({ photos, onClose, onDelete }: { photos: readon
           <button type="button" onClick={onClose} aria-label="닫기" className="-mr-3 grid size-11 shrink-0 place-items-center"><X size={20} strokeWidth={1.5} /></button>
         </div>
         {!single && <p className="text-sm text-ink-secondary">빛과 각도에 따라 달라 보일 수 있습니다.</p>}
-        <div className={single ? 'mx-auto max-w-72' : 'grid grid-cols-2 gap-3'}>
+        <div className={single ? 'mx-auto max-w-72' : 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-3'}>
           <Side photos={photos} day={shownLeft} onDay={setLeft} onDelete={onDelete} label={single ? '피부' : '왼쪽'} />
           {!single && <Side photos={photos} day={shownRight} onDay={setRight} onDelete={onDelete} label="오른쪽" />}
         </div>

@@ -99,7 +99,8 @@ export function SkinPhotoCapture({ photos, todayKey, onClose, onSaved }: {
           </>
         ) : (
           <>
-            <div className="relative aspect-[3/4] w-full overflow-hidden rounded-[var(--radius-card)] bg-ink">
+            {/* 너비를 화면 높이에 맞춰(34.5dvh, 높이로는 46dvh) 찍기 버튼이 스크롤 없이 보이게 한다. 667px 높이 휴대폰 기준. */}
+            <div className="relative mx-auto aspect-[3/4] w-[min(100%,34.5dvh)] overflow-hidden rounded-[var(--radius-card)] bg-ink">
               {/* 앞 카메라는 거울처럼 보여야 자연스럽다. 저장은 뒤집지 않으므로, 겹치는 지난 사진도 같이 뒤집어야 얼굴이 맞는다. */}
               <video ref={videoRef} muted playsInline autoPlay aria-label="앞 카메라 화면" className="absolute inset-0 size-full -scale-x-100 object-cover" />
               {live && overlay && lastUrl && <img src={lastUrl} alt="" aria-hidden="true" data-overlay className="pointer-events-none absolute inset-0 size-full -scale-x-100 object-cover opacity-30" />}

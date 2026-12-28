@@ -71,13 +71,13 @@ export function findAvoids(texts: readonly string[], avoids: Avoids): { label: s
 - `analyzeMealItem`: `on`에 든 재료를 순서대로 `analyzeFoodSkinLoad`(DEFAULT_PROFILE)에 넣는다. 당류는 범위의 가운데 값. 근거가 없어 `InsufficientLabelDataError`가 나면 0점. `dairy`는 켠 재료에서 유제품 점수가 나오면 `seen`, 꺼진 재료에 유제품 말이 있으면 `maybe`. **사용자가 끈 certain/likely 유제품도 `maybe`로 남긴다.** `dairyNames`는 그 판정의 근거가 된 재료 이름.
 - `AVOID_PRESETS`의 이름표와 낱말: 초콜릿·카카오(초콜릿, 초코, 카카오, 코코아) / 견과류·땅콩(땅콩, 피넛, 아몬드, 호두, 캐슈, 피스타치오, 헤이즐넛, 마카다미아, 피칸, 견과) / 달걀(달걀, 계란, 난백, 난황, 전란, 마요네즈) / 새우·게·조개(새우, 꽃게, 대게, 게살, 크랩, 조개, 홍합, 바지락, 굴소스, 생굴, 가리비) / 매운 양념(고춧가루, 고추장, 청양고추, 캡사이신, 불닭, 마라소스, 스리라차) / 술(맥주, 소주, 와인, 막걸리, 위스키, 럼주, 청주, 맛술) / 카페인(커피, 카페인, 에스프레소, 녹차, 홍차, 말차, 콜라). `findAvoids`는 띄어쓰기와 대소문자를 무시하고 찾으며, 직접 쓴 낱말은 그 낱말이 이름표다.
 
-- [ ] 테스트를 먼저 쓴다. 꼭 있어야 할 것:
+- [x] 테스트를 먼저 쓴다. 꼭 있어야 할 것:
   - `parsePhotoReading`: 정상 meal 2개; 셋 중 하나가 재료 빈 배열 → `items` 2, `skipped` 1; 9개 → `items` 8, `skipped` 1; `{min: 500, max: 300}` → 그 값만 `null`; 모르는 `confidence` → `low`; 라벨 정상/`isFoodLabel: false`; 문자열·null·배열 → `null`; `not_food` → `none/not_food`
   - `z.toJSONSchema(rawPhotoSchema)`의 맨 위가 `type: 'object'`이고 맨 위에 `anyOf`/`oneOf`가 없다
   - `analyzeMealItem`: 우유 certain → `seen`, `axes.dairy > 0`; 치즈 possible만 → `maybe`, `axes.dairy === 0`; 치즈를 켜면 `seen`; 우유 certain을 끄면 `maybe`; 이름 "크림 파스타"에 재료는 밀가루뿐 → `seen`; 재료 "코코넛밀크" → `not_seen`; 당류 {10,30}은 당류 20g과 같은 점수; 아무것도 켜지 않고 당류도 없으면 0점
   - `sumRanges`: [{100,200}, null, {50,80}] → `{total: {150,280}, missing: 1}`; 모두 null → `total: null`
   - `findAvoids`: "피넛버터" → 견과류; "마요 네즈" → 달걀; 직접 쓴 "고수" → 이름표 "고수"; 고르지 않았으면 빈 배열
-- [ ] 실패 확인 → 구현 → `npx vitest run tests/photoReading.test.ts tests/mealAnalysis.test.ts tests/avoids.test.ts` 통과 → 커밋
+- [x] 실패 확인 → 구현 → `npx vitest run tests/photoReading.test.ts tests/mealAnalysis.test.ts tests/avoids.test.ts` 통과 → 커밋
 
 ### Task 2: 서버의 모델 자리, Gemini 전용 코드 제거
 
@@ -105,8 +105,8 @@ export const createPhotoRoute = (providers = PROVIDERS) => Hono   // 테스트�
 - `scripts/photo-eval.ts`: `node scripts/photo-eval.ts <폴더>`. 폴더의 `answers.json`(`[{ "file": "a.jpg", "dairy": true, "name": "카페라떼" }]`)과 사진을 읽어 `PHOTO_PROVIDER`·`PHOTO_API_KEY`·`PHOTO_MODEL` 환경 변수의 제공자로 하나씩 부르고, 유제품이 든 것을 `not_seen`이라고 한 파일 목록(먼저), 유제품이 없는데 `seen`이라 한 목록, 읽지 못한 수, 걸린 시간의 가운데 값을 낸다. 제공자가 없으면 그렇게 말하고 종료 코드 1. 계산은 `scoreEval(rows)` 순수 함수로 나눠 테스트한다.
 - `ScannerView`는 바코드 전용이 된다. `run()`의 늦은 결과 버리기는 그대로 둔다. 지운 사진 테스트가 지키던 뜻(늦은 결과가 연 상품을 바꾸지 않음)은 Task 4에서 새 화면으로 옮긴다.
 
-- [ ] 테스트를 먼저 쓴다. 가짜 제공자와 `fakeD1(sql('schema'))`로: 등록표가 비어 있으면 `status`가 `{ready:false}`, POST 503, `fetch`를 부르지 않음 / 키가 없거나 모르는 이름이거나 DB가 없으면 `ready:false` / 켜지면 `vendor`, `minAge` / 정상 답 → `reading` / 다른 출처 403, PNG 400, 큰 본문 413 / 주소 한도 429일 때 하루 수를 올리지 않음 / `PHOTO_DAILY_LIMIT='2'`에서 세 번째는 429이고 `read`가 두 번만 불림 / 표 없는 D1은 503이고 `read`를 부르지 않음 / `read`가 끝나지 않으면 20초 뒤 504이고 `signal`이 중단됨 / `read`가 쓰레기를 주면 502 / 콘솔에 사진 글자가 남지 않음 / 앱이 `/api/usage`로 `photo_call`을 보내면 400
-- [ ] 실패 확인 → 구현 → `grep -rniE "gemini|photoScan|PHOTO_SCAN" src wrangler.toml tests`가 비어 있음 → `npm run typecheck`, `npx vitest run` 통과 → 커밋
+- [x] 테스트를 먼저 쓴다. 가짜 제공자와 `fakeD1(sql('schema'))`로: 등록표가 비어 있으면 `status`가 `{ready:false}`, POST 503, `fetch`를 부르지 않음 / 키가 없거나 모르는 이름이거나 DB가 없으면 `ready:false` / 켜지면 `vendor`, `minAge` / 정상 답 → `reading` / 다른 출처 403, PNG 400, 큰 본문 413 / 주소 한도 429일 때 하루 수를 올리지 않음 / `PHOTO_DAILY_LIMIT='2'`에서 세 번째는 429이고 `read`가 두 번만 불림 / 표 없는 D1은 503이고 `read`를 부르지 않음 / `read`가 끝나지 않으면 20초 뒤 504이고 `signal`이 중단됨 / `read`가 쓰레기를 주면 502 / 콘솔에 사진 글자가 남지 않음 / 앱이 `/api/usage`로 `photo_call`을 보내면 400
+- [x] 실패 확인 → 구현 → `grep -rniE "gemini|photoScan|PHOTO_SCAN" src wrangler.toml tests`가 비어 있음 → `npm run typecheck`, `npx vitest run` 통과 → 커밋
 
 ### Task 3: 저장소
 
@@ -128,8 +128,8 @@ export const todayKcal = (logs, now?): { total: Range | null; count: number }   
 - `logSchema`의 `kcal`은 잘못된 값이면 그 값만 버린다(기록은 살린다).
 - 합치기(`mergeBackup`)에서 `avoids`는 두 쪽을 합친다(지금 기기의 것이 앞, 상한까지).
 
-- [ ] 테스트를 먼저 쓴다: 둘을 기록하고 되돌리면 둘 다 사라지고 전에 있던 기록은 남음 / `kcal: {min: 'x'}`인 저장값에서 기록이 살아 있고 `kcal`만 없음 / 옛 저장값·옛 백업 → `NO_AVOIDS` / 손상된 `avoids`의 모르는 id와 11번째 낱말을 버림 / 내보낸 파일에 `avoids`는 있고 `photoConsent`는 없음 / 다른 탭이 바꾼 `avoids`를 덮어쓰지 않음 / `resetAll`이 셋 다 비움 / `openScan('barcode')` 뒤 `setTab('scan')`이면 `scanMode`가 null
-- [ ] 실패 확인 → 구현 → 통과 → 커밋
+- [x] 테스트를 먼저 쓴다: 둘을 기록하고 되돌리면 둘 다 사라지고 전에 있던 기록은 남음 / `kcal: {min: 'x'}`인 저장값에서 기록이 살아 있고 `kcal`만 없음 / 옛 저장값·옛 백업 → `NO_AVOIDS` / 손상된 `avoids`의 모르는 id와 11번째 낱말을 버림 / 내보낸 파일에 `avoids`는 있고 `photoConsent`는 없음 / 다른 탭이 바꾼 `avoids`를 덮어쓰지 않음 / `resetAll`이 셋 다 비움 / `openScan('barcode')` 뒤 `setTab('scan')`이면 `scanMode`가 null
+- [x] 실패 확인 → 구현 → 통과 → 커밋
 
 ### Task 4: 사진 화면, 결과, 내가 피하는 것
 
@@ -163,9 +163,9 @@ export function PhotoResultSheet(props: { reading: meal; photo: string | null; e
 - **오늘 칼로리**(`TodayLoad`): kcal이 있는 기록이 있을 때만 `사진으로 기록한 음식 N개 · 약 1,200~1,600kcal`. 한도나 색이 없다.
 - **개인정보 안내:** 카메라 항목 `바코드를 읽는 카메라 영상은 이 기기 밖으로 보내지 않습니다.` 준비된 상태면 `음식 사진` 항목을 더한다(업체 이름, 저장하지 않음, 위치 정보를 지움). 기기에만 저장하는 것에 `피하는 것`을 더한다. 횟수로 세는 것에 새 이름 둘을 더한다.
 
-- [ ] 테스트를 먼저 쓴다(`tests/photoFlow.test.tsx`, `fetch`와 `compressImage`를 흉내 낸다): 준비 전에는 파일 입력이 없고 `/api/photo`로 POST하지 않으며 예시 창에 `먹었어요`가 없고 기록이 늘지 않음 / 준비되면 사진이 처음 갈래 / 동의 전에는 POST가 없음, 업체가 바뀌면 다시 물음, `minAge` 확인 칸 전에는 버튼이 꺼짐 / 음식 둘 중 하나를 빼고 양을 절반으로 바꾼 뒤 기록하면 기록 1개, 점수와 kcal이 절반 / 차단 모드에서 유제품 재료를 끄면 `확인되지 않음`이고 화면 어디에도 `우유 표시 없음`, `유제품 없음`이 없음 / `possible` 치즈를 누르면 `유제품이 들어 있는 것으로 보입니다` / `skipped: 1` 안내 / 취소 뒤 늦은 답이 창을 열지 않음 / 바코드 갈래로 바꾼 뒤 늦은 답도 같음 / 라벨 답은 기존 결과 창 / 429·504 문구 / 사진을 줄이지 못하면 POST가 없음 / 바코드 숫자 검색이 바코드 갈래로 감
-- [ ] `tests/avoidSettings.test.tsx`: 고르기·직접 쓰기·지우기, 11번째 낱말은 받지 않고 이유를 알림, 바코드 결과 창에 피하는 것이 보임, 못 찾았을 때의 글
-- [ ] 실패 확인 → 구현 → `npm run typecheck`, `npx vitest run`, `npm run build` 통과 → 커밋(사진 화면과 피하는 것을 나눠도 된다)
+- [x] 테스트를 먼저 쓴다(`tests/photoFlow.test.tsx`, `fetch`와 `compressImage`를 흉내 낸다): 준비 전에는 파일 입력이 없고 `/api/photo`로 POST하지 않으며 예시 창에 `먹었어요`가 없고 기록이 늘지 않음 / 준비되면 사진이 처음 갈래 / 동의 전에는 POST가 없음, 업체가 바뀌면 다시 물음, `minAge` 확인 칸 전에는 버튼이 꺼짐 / 음식 둘 중 하나를 빼고 양을 절반으로 바꾼 뒤 기록하면 기록 1개, 점수와 kcal이 절반 / 차단 모드에서 유제품 재료를 끄면 `확인되지 않음`이고 화면 어디에도 `우유 표시 없음`, `유제품 없음`이 없음 / `possible` 치즈를 누르면 `유제품이 들어 있는 것으로 보입니다` / `skipped: 1` 안내 / 취소 뒤 늦은 답이 창을 열지 않음 / 바코드 갈래로 바꾼 뒤 늦은 답도 같음 / 라벨 답은 기존 결과 창 / 429·504 문구 / 사진을 줄이지 못하면 POST가 없음 / 바코드 숫자 검색이 바코드 갈래로 감
+- [x] `tests/avoidSettings.test.tsx`: 고르기·직접 쓰기·지우기, 11번째 낱말은 받지 않고 이유를 알림, 바코드 결과 창에 피하는 것이 보임, 못 찾았을 때의 글
+- [x] 실패 확인 → 구현 → `npm run typecheck`, `npx vitest run`, `npm run build` 통과 → 커밋(사진 화면과 피하는 것을 나눠도 된다)
 
 ### Task 5: 홈과 시작 안내
 
@@ -176,8 +176,8 @@ export function PhotoResultSheet(props: { reading: meal; photo: string | null; e
 - **BreakIntro:** 한 줄 카드. `유제품 쉬기 8주` / `원하면 유제품을 쉬며 내 피부 기록을 비교해 볼 수 있습니다` / `알아보기`(지금의 시작 창을 연다. 자세한 설명은 그 창에 있어야 하므로 빠진 것이 있으면 옮긴다).
 - **시작 안내:** 소개 제목은 `먹는 것과 내 피부를 함께 봅니다`(전의 제목이 8주를 말하면), 세 줄은 `상품과 카페 메뉴에 유제품, 당류, 기름이 많은지 찾아봅니다` / `원하면 유제품을 8주 쉬며 피부 기록을 비교해 볼 수 있습니다` / `기록은 이 기기에만 저장됩니다`. 준비 중인 사진 기능을 된다고 말하지 않는다. 질문 하나와 그 안내 글, "진단하는 앱이 아니다"는 글은 그대로 둔다.
 
-- [ ] 테스트를 먼저 쓴다: 준비 전후의 첫 버튼과 누른 뒤의 갈래 / 쉬기 전 EatCard가 체크인보다 앞 / 쉬는 중에는 두 질문이 EatCard보다 앞 / 차단 모드에 쉬기 줄이 없음 / 시작 안내에 "사진"이라는 말이 없음
-- [ ] 실패 확인 → 구현 → 전체 테스트 통과 → 커밋
+- [x] 테스트를 먼저 쓴다: 준비 전후의 첫 버튼과 누른 뒤의 갈래 / 쉬기 전 EatCard가 체크인보다 앞 / 쉬는 중에는 두 질문이 EatCard보다 앞 / 차단 모드에 쉬기 줄이 없음 / 시작 안내에 "사진"이라는 말이 없음
+- [x] 실패 확인 → 구현 → 전체 테스트 통과 → 커밋
 
 ### Task 6: 피부 사진 비교
 
@@ -200,10 +200,10 @@ useCamera(paused: boolean, onBarcode: ((code: string) => void) | null, facing: '
 - **모두 지우기:** `clearSkinPhotos()`가 끝난 뒤에 지웠다고 알린다. 지우지 못하면 `피부 사진을 지우지 못했습니다. 브라우저의 사이트 데이터를 지워 주세요.` 확인 글에 `피부 사진`을 더한다. 내보내기 버튼 아래에 `피부 사진은 내보내기 파일에 들어가지 않습니다.`(사진이 있을 때만).
 - 만든 object URL은 닫을 때 모두 거둔다.
 
-- [ ] 테스트를 먼저 쓴다: 저장·같은 날 바꾸기·날짜순·52장에서 새 날 `full`, 같은 날은 됨·지우기·모두 지우기 / IndexedDB가 없을 때 카드가 앱을 멈추지 않음 / 카드에 `<img>`가 없음 / 모두 지우기 뒤 사진 0장, 지우기 오류의 글 / `useCamera(…, null, 'user')`가 `facingMode: user`로 열고 zxing을 부르지 않음 / 바코드 쪽 기존 카메라 테스트 통과
-- [ ] 실패 확인 → 구현 → `npm run typecheck`, `npx vitest run`, `npm run build` 통과 → 커밋
+- [x] 테스트를 먼저 쓴다: 저장·같은 날 바꾸기·날짜순·52장에서 새 날 `full`, 같은 날은 됨·지우기·모두 지우기 / IndexedDB가 없을 때 카드가 앱을 멈추지 않음 / 카드에 `<img>`가 없음 / 모두 지우기 뒤 사진 0장, 지우기 오류의 글 / `useCamera(…, null, 'user')`가 `facingMode: user`로 열고 zxing을 부르지 않음 / 바코드 쪽 기존 카메라 테스트 통과
+- [x] 실패 확인 → 구현 → `npm run typecheck`, `npx vitest run`, `npm run build` 통과 → 커밋
 
 ### Task 7: 문서와 실제 브라우저 확인(메인이 한다)
 
-- [ ] `docs/photo-provider.md`(모델 붙이는 법, 고를 때 볼 것, 시험하는 법, 켜고 끄는 법), `docs/legal/privacy-draft.md`, `docs/launch/법률검토요청.md`, `README.md`, `현재상태.md`, `배포이어하기.md`, `docs/작업기록.md`
-- [ ] Chromium, 스크롤 막대를 숨기고 360·390·402·430px, 글자 200%: 준비 전, 준비됨(응답을 흉내 냄), 예시 3개, 차단 모드, 피부 사진 찍기와 비교. `<main>`과 `dialog`의 가로 넘침 0, 붙은 버튼 0, 화면 오류 0
+- [x] `docs/photo-provider.md`(모델 붙이는 법, 고를 때 볼 것, 시험하는 법, 켜고 끄는 법), `docs/legal/privacy-draft.md`, `docs/launch/법률검토요청.md`, `README.md`, `현재상태.md`, `배포이어하기.md`, `docs/작업기록.md`
+- [x] Chromium, 스크롤 막대를 숨기고 360·390·402·430px, 글자 200%: 준비 전, 준비됨(응답을 흉내 냄), 예시 3개, 차단 모드, 피부 사진 찍기와 비교. `<main>`과 `dialog`의 가로 넘침 0, 붙은 버튼 0, 화면 오류 0
