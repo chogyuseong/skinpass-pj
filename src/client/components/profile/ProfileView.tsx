@@ -91,10 +91,13 @@ export function ProfileView() {
             e.target.value = '';
             if (file) void importFile(file);
           }} />
-        <button type="button" onClick={() => setPrivacy(true)} className="mt-2 min-h-11 text-sm font-semibold underline underline-offset-4">개인정보 안내</button>
-        {/* 쓰인 패키지와 글꼴의 라이선스 전문. scripts/make-licenses.mjs가 만든다(@zxing/library의 Apache-2.0, 글꼴의 OFL은 고지가 필요). */}
-        <a href="/licenses.txt" target="_blank" rel="noopener" className="ml-4 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">오픈소스 라이선스</a>
-        <button type="button" onClick={() => setConfirming(true)} className="btn-secondary mt-2 min-h-11 px-4 text-sm text-high">모든 기록 지우기</button>
+        {/* 링크 둘은 한 줄에 두고, 지우기는 늘 따로 한 줄을 쓴다. 전에는 한 줄에 이어 두어 폭 402px(iPhone)에서 지우기 버튼이 링크에 붙었다(2026-12-28). */}
+        <div className="mt-2 flex flex-wrap gap-x-4">
+          <button type="button" onClick={() => setPrivacy(true)} className="min-h-11 text-sm font-semibold underline underline-offset-4">개인정보 안내</button>
+          {/* 쓰인 패키지와 글꼴의 라이선스 전문. scripts/make-licenses.mjs가 만든다(@zxing/library의 Apache-2.0, 글꼴의 OFL은 고지가 필요). */}
+          <a href="/licenses.txt" target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">오픈소스 라이선스</a>
+        </div>
+        <button type="button" onClick={() => setConfirming(true)} className="btn-secondary mt-3 min-h-11 w-full text-sm text-high">모든 기록 지우기</button>
       </section>
       <p className="px-1 text-xs text-ink-muted">{BRAND.disclaimer}</p>
       {privacy && <PrivacySheet onClose={() => setPrivacy(false)} />}

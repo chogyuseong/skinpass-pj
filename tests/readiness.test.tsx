@@ -81,6 +81,19 @@ describe('기록 내보내기·가져오기', () => {
   });
 });
 
+describe('내 데이터의 버튼 배치', () => {
+  // 한 줄에 이어 두면 폭에 따라 지우기 버튼이 링크에 붙는다(2026-12-28, iPhone 402px).
+  it('모든 기록 지우기는 링크와 다른 줄에 있고 한 줄을 다 쓴다', () => {
+    render(<ProfileView />);
+    const links = screen.getByRole('button', { name: '개인정보 안내' }).parentElement!;
+    const wipe = screen.getByRole('button', { name: '모든 기록 지우기' });
+    expect(links.contains(screen.getByRole('link', { name: '오픈소스 라이선스' }))).toBe(true);
+    expect(links.contains(wipe)).toBe(false);
+    expect(links.className).toContain('flex');
+    expect(wipe.className).toContain('w-full');
+  });
+});
+
 describe('개인정보 안내', () => {
   it('저장하는 것과 보내는 것을 사실대로 알린다', () => {
     render(<ProfileView />);

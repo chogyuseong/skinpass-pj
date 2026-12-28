@@ -27,7 +27,7 @@ export function InstallHint({ onDismiss }: { onDismiss?: () => void } = {}) {
         <button type="button" onClick={() => void prompt().then(() => onDismiss?.())} className="btn-secondary mt-2 h-11 w-full">홈 화면에 추가</button>
       ) : (
         <p className="mt-1 text-ink-secondary">
-          {isIos() ? 'Safari 아래쪽의 공유 버튼을 누른 뒤 "홈 화면에 추가"를 고르세요.' : '브라우저 메뉴에서 "홈 화면에 추가"나 "앱 설치"를 고르세요.'}
+          {isIos() ? 'Safari의 공유 버튼을 누른 뒤 "홈 화면에 추가"를 고르세요. 공유 버튼이 안 보이면 ••• 버튼을 먼저 눌러 보세요.' : '브라우저 메뉴에서 "홈 화면에 추가"나 "앱 설치"를 고르세요.'}
         </p>
       )}
     </div>
