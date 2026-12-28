@@ -30,8 +30,8 @@ const MAX_CHANCE = 0.02;
 // 소수 계산의 끝자리 차이로 결과가 바뀌지 않게 두는 여유
 const EPSILON = 1e-9;
 
-// 트러블로 세는 상태. 홍조는 원인이 다양해 비교에서 뺀다.
-const FLARE: readonly SkinStatus[] = ['INFLAMED_ACNE', 'OILY_CONGESTED'];
+// 트러블로 세는 상태. 홍조는 원인이 다양해 비교에서 뺀다. 유제품 쉬기의 전후 비교(dairyBreak.ts)도 같은 것을 쓴다.
+export const FLARE: readonly SkinStatus[] = ['INFLAMED_ACNE', 'OILY_CONGESTED'];
 
 export interface AxisInsight {
   axis: AxisKey;
