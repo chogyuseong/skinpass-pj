@@ -13,9 +13,18 @@ import { useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
 
 const zxingLoaded = vi.hoisted(() => ({ count: 0 }));
 vi.mock('@zxing/browser', () => { zxingLoaded.count++; return { BrowserMultiFormatOneDReader: class { decodeFromVideoElement() { return Promise.resolve({ stop() {} }); } } }; });
+// 아직 끝나지 않은 피부 사진 읽기·쓰기. 기다릴 때 정해진 시간만 기다리면 느린 컴퓨터(GitHub 검사)에서 읽기가 끝나기 전에 확인해 실패한다(2026-12-28).
+const pending = vi.hoisted(() => new Set<Promise<unknown>>());
 vi.mock('../src/client/lib/skinPhotos.ts', async (original) => {
   const real = await original<typeof skin>();
-  return { ...real, toSkinJpeg: vi.fn(async () => new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' })), saveSkinPhoto: vi.fn(real.saveSkinPhoto), clearSkinPhotos: vi.fn(real.clearSkinPhotos) };
+  const track = <A extends unknown[], R>(run: (...args: A) => Promise<R>) => (...args: A) => {
+    const work = run(...args);
+    pending.add(work);
+    const done = () => { pending.delete(work); };
+    work.then(done, done);
+    return work;
+  };
+  return { ...real, listSkinPhotos: track(real.listSkinPhotos), countSkinPhotos: track(real.countSkinPhotos), deleteSkinPhoto: track(real.deleteSkinPhoto), toSkinJpeg: vi.fn(async () => new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' })), saveSkinPhoto: vi.fn(track(real.saveSkinPhoto)), clearSkinPhotos: vi.fn(track(real.clearSkinPhotos)) };
 });
 const save = vi.mocked(skin.saveSkinPhoto);
 const clear = vi.mocked(skin.clearSkinPhotos);
@@ -39,6 +48,7 @@ beforeEach(async () => {
   getUserMedia = vi.fn(async () => ({ getTracks: () => [{ stop }] }) as unknown as MediaStream);
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  pending.clear();
   save.mockClear();
   clear.mockClear();
   zxingLoaded.count = 0;
@@ -48,14 +58,15 @@ beforeEach(async () => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+/** 화면이 가라앉을 때까지: 20ms 뒤에도 끝나지 않은 사진 읽기·쓰기가 있으면 끝날 때까지 더 기다린다. */
+const settle = () => act(async () => { do await new Promise((r) => setTimeout(r, 20)); while (pending.size > 0); });
 const mount = async () => {
   const view = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })}><App /></QueryClientProvider>);
-  await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  await settle();
   return view;
 };
 const card = () => screen.getByRole('region', { name: '피부 사진' });
 const capture = () => screen.getByRole('dialog', { name: '피부 사진 찍기' });
-const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 const openCapture = async () => {
   fireEvent.click(within(card()).getByRole('button', { name: '사진 찍기' }));
   await settle();
