@@ -107,6 +107,7 @@ describe('홈', () => {
     expect(within(group).getByRole('button', { name: '맑음' }).getAttribute('aria-pressed')).toBe('true');
     const card = screen.getByRole('region', { name: '오늘 아침 피부는 어떤가요' });
     // 저장했다고 알리고, 분석까지 남은 체크인 수를 알린다(analyzeCorrelation의 remainingCheckins, MIN_CHECKINS 14번 중 1번).
+    // 유제품 쉬기 중에는 붙이지 않는다(tests/breakHome.test.tsx). 여기서는 쉬기가 없다.
     expect(within(card).getByRole('status').textContent).toMatch(/체크인을 저장했습니다.*13번 더 하면 분석을 시작합니다/);
     fireEvent.click(within(group).getByRole('button', { name: '홍조' }));
     expect(store().checkins).toHaveLength(1);

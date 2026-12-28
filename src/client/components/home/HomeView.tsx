@@ -60,6 +60,8 @@ function HomeInstallHint() {
  */
 function CheckinCard({ todayKey }: { todayKey: string }) {
   const logs = useSkinPassStore((s) => s.logs);
+  // 유제품 쉬기 중에는 분석까지 남은 횟수를 붙이지 않는다. 8주와 다른 숫자가 나와 헷갈린다(2026-12-28 검토).
+  const resting = useSkinPassStore((s) => s.dairyBreak !== null);
   const checkins = useSkinPassStore((s) => s.checkins);
   const checkIn = useSkinPassStore((s) => s.checkIn);
   const status = checkins.find((c) => dayKey(c.checkedAt) === todayKey)?.status;
@@ -69,7 +71,7 @@ function CheckinCard({ todayKey }: { todayKey: string }) {
       <h2 id="home-checkin-title" className="mb-3 font-semibold">오늘 아침 피부는 어떤가요</h2>
       <CheckinButtons value={status} onPick={(s) => checkIn(s)} labelledBy="home-checkin-title" />
       <p role="status" className={status ? 'mt-3 text-sm text-ink-secondary' : 'sr-only'}>
-        {status && <>체크인을 저장했습니다.{remaining > 0 && ` ${remaining}번 더 하면 분석을 시작합니다.`}</>}
+        {status && <>체크인을 저장했습니다.{!resting && remaining > 0 && ` ${remaining}번 더 하면 분석을 시작합니다.`}</>}
       </p>
     </section>
   );

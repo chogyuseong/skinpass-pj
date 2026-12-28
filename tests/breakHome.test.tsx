@@ -137,6 +137,42 @@ describe('쉬는 중', () => {
     expect(screen.getByText('이번 주: 유제품 먹은 날 2일 · 트러블 1일')).toBeTruthy();
   });
 
+  // 모르는 것을 0이나 "없음"으로 말하지 않는다(검토 2026-12-28).
+  it('첫날 아침은 "이번 주: 기록 없음"이고, 체크인이 없으면 트러블 0일 대신 피부 체크인 없음이다', () => {
+    started();
+    onDay(1);
+    mount();
+    expect(screen.getByText('이번 주: 기록 없음')).toBeTruthy();
+    cleanup();
+    started({ dairyDays: [answer(15, 'none'), answer(16, 'none')] });
+    onDay(18);
+    mount();
+    expect(screen.getByText('이번 주: 쉰 날 2일 · 피부 체크인 없음')).toBeTruthy();
+    expect(screen.queryByText(/트러블 0일/)).toBeNull();
+  });
+
+  it('쉬는 중 홈의 체크인 저장 안내에는 분석까지 남은 횟수를 붙이지 않는다', () => {
+    started();
+    onDay(3);
+    mount();
+    fireEvent.click(within(screen.getByRole('group', { name: '오늘 아침 피부는 어떤가요' })).getByRole('button', { name: '맑음' }));
+    const card = screen.getByRole('region', { name: '오늘 아침 피부는 어떤가요' });
+    expect(within(card).getByRole('status').textContent).toBe('체크인을 저장했습니다.');
+  });
+
+  // 글자 200%, 360px에서 물방울이 눌리고 "18일째"가 끊기던 것(검토 2026-12-28). jsdom은 배치를 재지 못해 class로 확인한다.
+  it('머리 칸은 좁으면 아래 줄로 내려가고, 물방울은 줄지 않으며 "N일째"는 끊지 않는다', () => {
+    started();
+    onDay(18);
+    mount();
+    const dayText = screen.getByText('18일째');
+    expect(dayText.className).toContain('whitespace-nowrap');
+    const row = drop().closest('.flex-wrap');
+    expect(row).toBeTruthy();
+    expect(drop().closest('.shrink-0')).toBeTruthy();
+    expect(dayText.closest('.flex-1')?.className).toContain('min-w-[min(100%,7rem)]');
+  });
+
   it('5일 동안 답이 없다가 열어도 실패나 처음부터라는 말이 없고, 며칠째인지 그대로다', () => {
     started({ dairyDays: [answer(1, 'ate'), answer(2, 'ate')] });
     onDay(9);

@@ -71,7 +71,7 @@ describe('시작 안내 화면', () => {
     expect(within(welcome()).getByText('유제품을 8주 쉬어 보고, 내 피부 기록이 어떻게 달라지는지 봅니다.')).toBeTruthy();
     expect(within(welcome()).getByText(/피부 문제의 이유를 진단하는 앱이 아닙니다/)).toBeTruthy();
     expect(within(welcome()).getByText(/등록된 상품이 아직 적습니다/)).toBeTruthy();
-    expect(within(welcome()).queryByText('우유(유제품)를 피해야 하나요?')).toBeNull();
+    expect(within(welcome()).queryByText('우유 알레르기가 있거나 우유를 꼭 피해야 하나요?')).toBeNull();
   });
 
   // 2026-12-28: 예시 상품 체험을 뺐다. 스캔이 더는 앱의 중심이 아니다.
@@ -81,10 +81,18 @@ describe('시작 안내 화면', () => {
     expect(within(welcome()).getAllByRole('button').map((b) => b.textContent)).toEqual(['시작하기']);
   });
 
-  it('시작하면 질문을 묻는다', () => {
+  // 2026-12-28 검토: "유제품을 8주 쉬어 보고"를 읽은 사람이 "네"를 고르면 차단 모드가 켜져 쉬기 카드가 사라졌다.
+  // 그래서 꼭 피해야 하는 사람만 묻고, 쉬어 보려는 사람은 "아니요"를 고르라고 늘 적어 둔다.
+  it('시작하면 꼭 피해야 하는지 묻고, 쉬어 보려면 아니요를 고르라고 알린다', () => {
     mount();
     skipIntro();
-    expect(within(welcome()).getByText('우유(유제품)를 피해야 하나요?')).toBeTruthy();
+    const legend = within(welcome()).getByText('우유 알레르기가 있거나 우유를 꼭 피해야 하나요?');
+    expect(legend.tagName).toBe('LEGEND');
+    const hint = within(welcome()).getByText('유제품을 쉬어 보려는 것이라면 "아니요"를 고르세요.');
+    const fieldset = within(welcome()).getByRole('group');
+    expect(fieldset.getAttribute('aria-describedby')).toBe(hint.id);
+    expect(hint.id).not.toBe('');
+    expect(within(fieldset).getAllByRole('button').map((x) => x.textContent)).toEqual(['네, 꼭 피해야 해요', '아니요']);
   });
 
   it('소개에서 창을 닫아도 다시 묻지 않는다', () => {
@@ -126,7 +134,7 @@ describe('시작 안내 화면', () => {
     mount();
     skipIntro();
     expect(store().onboarded).toBe(false);
-    expect(within(welcome()).getByText('우유(유제품)를 피해야 하나요?')).toBeTruthy();
+    expect(within(welcome()).getByText('우유 알레르기가 있거나 우유를 꼭 피해야 하나요?')).toBeTruthy();
     expect(screen.getAllByRole('dialog', { name: '스킨패스 시작하기' })).toHaveLength(1);
   });
 
@@ -134,7 +142,7 @@ describe('시작 안내 화면', () => {
     store().setTab('home');
     mount();
     skipIntro();
-    fireEvent.click(within(welcome()).getByRole('button', { name: '네, 우유를 피해요' }));
+    fireEvent.click(within(welcome()).getByRole('button', { name: '네, 꼭 피해야 해요' }));
     expect(within(welcome()).getByText('우유가 확인된 상품은 차단하고, 확인하지 못한 상품은 "확인되지 않음"으로 알려 드립니다. 알레르기 안전을 보장하지 않으니 먹기 전에 포장지의 알레르기 표시를 꼭 확인하세요.')).toBeTruthy();
     fireEvent.click(within(welcome()).getByRole('button', { name: '시작하기' }));
     expect(store().profile.strictDairyFree).toBe(true);
@@ -159,7 +167,7 @@ describe('시작 안내 화면', () => {
     mount();
     skipIntro();
     fireEvent.click(within(welcome()).getByRole('button', { name: '시작하기' }));
-    expect(within(welcome()).getByRole('alert').textContent).toContain('우유를 피해야 하는지');
+    expect(within(welcome()).getByRole('alert').textContent).toBe('우유를 꼭 피해야 하는지 골라 주세요.');
     expect(store().onboarded).toBe(false);
   });
 

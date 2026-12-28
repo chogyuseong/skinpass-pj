@@ -4,7 +4,8 @@
  * - 소개 단계(intro): 앱이 무엇인지 말한다. 2026-12-28부터 앱의 중심은 "유제품 쉬기 8주"라 그것을 먼저 말하고,
  *   피부 문제의 이유를 진단하는 앱이 아니라는 것도 함께 적는다. 버튼은 "시작하기" 하나다. 질문은 아직 묻지 않는다.
  *   홈과 같은 물방울(장식)이 한 방울 받아 차오르며 맞이한다. 휴대폰 높이 667px에서도 버튼이 스크롤 없이 보이게 한다.
- * - 질문 단계: 유제품을 피해야 하는지 하나만 묻는다. "네"를 고르면 유제품 완전 차단을 켜고, 홈은 쉬기를 권하지 않는다(우유 알레르기가 있는 사람에게
+ * - 질문 단계: 우유 알레르기가 있거나 우유를 꼭 피해야 하는지 하나만 묻는다. 바로 앞에서 "유제품을 8주 쉬어 보고"를 읽은 사람이 "네"를 고르기 쉬워서
+ *   (그러면 차단 모드가 켜져 쉬기 카드가 사라진다) 쉬어 보려면 "아니요"를 고르라고 늘 적어 둔다(2026-12-28 검토). "네"를 고르면 유제품 완전 차단을 켜고, 홈은 쉬기를 권하지 않는다(우유 알레르기가 있는 사람에게
  *   처음 2주에 평소대로 먹으라고 하지 않기 위해서다). "아니요"면 홈에 쉬기 카드가 보인다. 쉬기 시작은 홈에서 따로 고른다.
  *   홈 화면 설치는 여기서 권하지 않고, 기록이 2번 쌓인 뒤 홈에서 권한다(lib/install.ts).
  * - 2026-12-28에 뺀 것: 예시 상품 체험(스캔이 더는 중심이 아니다), 피부 타입 질문(점수에 쓰지 않았다. 프로필에는 남는다).
@@ -85,10 +86,11 @@ export function WelcomeSheet({ intro, onSkipIntro }: { intro: boolean; onSkipInt
           <h2 className="text-lg font-semibold">스킨패스 시작하기</h2>
           <p className="mt-1 text-sm text-ink-secondary">하나만 고르면 됩니다. 프로필에서 언제든 바꿀 수 있습니다.</p>
         </div>
-        <fieldset>
-          <legend className="mb-2 font-semibold">우유(유제품)를 피해야 하나요?</legend>
+        <fieldset aria-describedby="welcome-dairy-hint">
+          <legend className="font-semibold">우유 알레르기가 있거나 우유를 꼭 피해야 하나요?</legend>
+          <p id="welcome-dairy-hint" className="mb-2 text-sm text-ink-secondary">유제품을 쉬어 보려는 것이라면 "아니요"를 고르세요.</p>
           <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[var(--radius-control)] border border-hairline bg-hairline">
-            <button type="button" aria-pressed={dairy === true} onClick={() => { setDairy(true); setMissing(false); }} className={choice(dairy === true)}>네, 우유를 피해요</button>
+            <button type="button" aria-pressed={dairy === true} onClick={() => { setDairy(true); setMissing(false); }} className={choice(dairy === true)}>네, 꼭 피해야 해요</button>
             <button type="button" aria-pressed={dairy === false} onClick={() => { setDairy(false); setMissing(false); }} className={choice(dairy === false)}>아니요</button>
           </div>
           {dairy === true && (
@@ -96,7 +98,7 @@ export function WelcomeSheet({ intro, onSkipIntro }: { intro: boolean; onSkipInt
               우유가 확인된 상품은 차단하고, 확인하지 못한 상품은 "확인되지 않음"으로 알려 드립니다. 알레르기 안전을 보장하지 않으니 먹기 전에 포장지의 알레르기 표시를 꼭 확인하세요.
             </p>
           )}
-          {missing && <p role="alert" className="mt-2 text-sm text-high">우유를 피해야 하는지 골라 주세요.</p>}
+          {missing && <p role="alert" className="mt-2 text-sm text-high">우유를 꼭 피해야 하는지 골라 주세요.</p>}
         </fieldset>
         <button type="button" onClick={start} className="btn-primary h-12 w-full">시작하기</button>
       </div>

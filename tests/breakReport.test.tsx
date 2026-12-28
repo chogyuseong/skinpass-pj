@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
 import { dayLabel } from '../src/client/lib/format.ts';
+import { weekText } from '../src/client/components/break/BreakCard.tsx';
 import { useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
 import { addDays, type DairyAnswer } from '../src/shared/engine/dairyBreak.ts';
 import { DEFAULT_PROFILE, type SkinCheckin, type SkinStatus } from '../src/shared/types/domain.ts';
@@ -72,10 +73,10 @@ describe('지난 날의 유제품 답', () => {
 });
 
 describe('주별 요약', () => {
-  it('1주부터 이번 주까지 한 줄씩, 답이 없는 주는 기록 없음', () => {
+  it('1주부터 이번 주까지 한 줄씩, 모르는 것은 0이 아니라 "없음"으로 적는다', () => {
     started({
       dairyDays: [answer(2, 'ate'), answer(3, 'little'), answer(4, 'none'), ...range(15, 19).map((n) => answer(n, 'none')), answer(20, 'ate')],
-      checkins: [checkin(2, 'INFLAMED_ACNE'), checkin(16, 'INFLAMED_ACNE'), checkin(17, 'OILY_CONGESTED'), checkin(18, 'REDNESS')],
+      checkins: [checkin(2, 'INFLAMED_ACNE'), checkin(16, 'INFLAMED_ACNE'), checkin(17, 'OILY_CONGESTED'), checkin(18, 'REDNESS'), checkin(22, 'INFLAMED_ACNE')],
     });
     setToday(23);
     mount();
@@ -84,8 +85,27 @@ describe('주별 요약', () => {
       '1주 · 유제품 먹은 날 2일 · 트러블 1일',
       '2주 · 기록 없음',
       '3주 · 쉰 날 5일 · 트러블 2일',
-      '4주 · 기록 없음',
+      '4주 · 유제품 답 없음 · 트러블 1일',
     ]);
+  });
+
+  // 홈(WeekLine)과 피부 로그(Weeks)가 같이 쓰는 문구(검토 2026-12-28).
+  it('weekText: 답이 없으면 유제품 답 없음, 체크인이 없으면 피부 체크인 없음, 둘 다 없으면 기록 없음', () => {
+    const w = (week: number, answered: number, ate: number, rested: number, checkins: number, flares: number) => ({ week, answered, ate, rested, checkins, flares });
+    expect(weekText(w(1, 3, 2, 1, 1, 1))).toBe('유제품 먹은 날 2일 · 트러블 1일');
+    expect(weekText(w(2, 0, 0, 0, 7, 0))).toBe('유제품 답 없음 · 트러블 0일');
+    expect(weekText(w(3, 5, 0, 5, 3, 2))).toBe('쉰 날 5일 · 트러블 2일');
+    expect(weekText(w(4, 2, 1, 1, 0, 0))).toBe('쉰 날 1일 · 피부 체크인 없음');
+    expect(weekText(w(1, 2, 0, 2, 0, 0))).toBe('유제품 먹은 날 0일 · 피부 체크인 없음');
+    expect(weekText(w(5, 0, 0, 0, 0, 0))).toBe('기록 없음');
+  });
+});
+
+describe('피부 로그 배치', () => {
+  // 체크인할 날 줄(overflow-x-auto)에 position이 없으면 안의 sr-only(absolute) 글자가 줄 밖으로 새어 main이 가로로 넓어진다(375 → 630).
+  it('체크인할 날 줄은 relative다', () => {
+    mount();
+    expect(screen.getByRole('group', { name: '체크인할 날' }).className.split(' ')).toContain('relative');
   });
 });
 
@@ -117,6 +137,25 @@ describe('끝난 뒤', () => {
   });
 });
 
+describe('마친 기록 치우기', () => {
+  it('8주를 마친 뒤에는 그만두기가 아니라 마친 기록 치우기이고, 빨강을 쓰지 않는다', () => {
+    started({ dairyDays: [answer(2, 'ate')] });
+    setToday(58);
+    mount();
+    expect(screen.queryByRole('button', { name: '그만두기' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '마친 기록 치우기' }));
+    const sheet = screen.getByRole('dialog', { name: '마친 유제품 쉬기를 치울까요' });
+    expect(within(sheet).getByRole('heading', { name: '마친 유제품 쉬기를 치울까요' })).toBeTruthy();
+    expect(within(sheet).getByText('홈과 피부 로그에서 이 카드가 사라집니다. 지금까지의 답과 체크인은 지워지지 않습니다.')).toBeTruthy();
+    expect(document.activeElement).toBe(within(sheet).getByRole('button', { name: '취소' }));
+    const ok = within(sheet).getByRole('button', { name: '치우기' });
+    expect(ok.className).not.toContain('text-high');
+    fireEvent.click(ok);
+    expect(store().dairyBreak).toBeNull();
+    expect(store().dairyDays).toEqual([answer(2, 'ate')]);
+  });
+});
+
 describe('그만두기', () => {
   it('확인 창을 거쳐 그만두면 쉬기만 없어지고 답은 그대로다. 처음 포커스는 취소다', () => {
     started({ dairyDays: [answer(2, 'ate')] });
@@ -129,7 +168,10 @@ describe('그만두기', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: '취소' }));
     expect(store().dairyBreak).toEqual({ startedOn: START });
     fireEvent.click(screen.getByRole('button', { name: '그만두기' }));
-    fireEvent.click(within(screen.getByRole('dialog', { name: '유제품 쉬기 그만두기' })).getByRole('button', { name: '그만두기' }));
+    const ok = within(screen.getByRole('dialog', { name: '유제품 쉬기 그만두기' })).getByRole('button', { name: '그만두기' });
+    // 지워지는 것이 없는 동작이라 빨강을 쓰지 않는다.
+    expect(ok.className).not.toContain('text-high');
+    fireEvent.click(ok);
     expect(store().dairyBreak).toBeNull();
     expect(store().dairyDays).toEqual([answer(2, 'ate')]);
     expect(screen.queryByRole('region', { name: '유제품 쉬기 8주' })).toBeNull();

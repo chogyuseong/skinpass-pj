@@ -14,7 +14,7 @@
  */
 
 import { ChevronRight } from 'lucide-react';
-import { PROGRAM_DAYS, answeredDays, breakProgress, compareBreak, dairyQuestionDay, weekSummary, type CompareKind, type DairyBreak, type DayStatus } from '../../../shared/engine/dairyBreak.ts';
+import { BASELINE_DAYS, PROGRAM_DAYS, answeredDays, breakProgress, compareBreak, dairyQuestionDay, weekSummary, type CompareKind, type DairyBreak, type DayStatus } from '../../../shared/engine/dairyBreak.ts';
 import type { SkinCheckin } from '../../../shared/types/domain.ts';
 import { dayKey, dayLabel } from '../../lib/format.ts';
 import { keyDate } from '../../lib/useToday.ts';
@@ -81,15 +81,18 @@ export function BreakHeader({ b, todayKey, onRestart }: { b: DairyBreak; todayKe
   const answered = answeredDays(b, days);
   return (
     <section aria-labelledby="break-title" className="card p-4">
-      <div className="flex items-center gap-4">
-        <LoadDrop load={answered} budget={PROGRAM_DAYS} count={answered} dayKey={b.startedOn} size={104} label={`유제품 쉬기 ${PROGRAM_DAYS}일 중 ${answered}일 기록`} />
-        <div className="min-w-0">
+      {/* 글자를 키운 좁은 화면에서는 글자 칸이 물방울 아래로 내려간다. 물방울은 줄지 않고, "N일째"는 끊지 않는다. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div className="shrink-0">
+          <LoadDrop load={answered} budget={PROGRAM_DAYS} count={answered} dayKey={b.startedOn} size={104} label={`유제품 쉬기 ${PROGRAM_DAYS}일 중 ${answered}일 기록`} />
+        </div>
+        <div className="min-w-[min(100%,7rem)] flex-1">
           {phase === 'done' ? (
             <h2 id="break-title" className="text-title font-bold tracking-[-0.02em]">유제품 쉬기 8주를 마쳤습니다</h2>
           ) : (
             <>
               <h2 id="break-title" className="text-sm font-semibold text-ink-secondary">유제품 쉬기 · {week}주차</h2>
-              <p className="text-title font-bold tracking-[-0.02em]">{dayNumber}일째</p>
+              <p className="whitespace-nowrap text-title font-bold tracking-[-0.02em]">{dayNumber}일째</p>
               <p className="text-sm text-ink-secondary">{phase === 'baseline' ? '평소대로 먹는 기간' : '쉬는 기간'}</p>
             </>
           )}
@@ -122,6 +125,18 @@ export function DairyQuestion({ b, todayKey }: { b: DairyBreak; todayKey: string
 }
 
 /** 이번 주 요약 한 줄과 피부 로그로 가는 버튼. 끝난 뒤에는 비교가 대신한다. */
+/**
+ * 주 하나의 요약 글. 홈(WeekLine)과 피부 로그(BreakReport의 Weeks)가 같이 쓴다.
+ * 모르는 것을 0이나 "없음"으로 말하지 않는다: 답이 없으면 "유제품 답 없음", 체크인이 없으면 "피부 체크인 없음", 둘 다 없으면 "기록 없음".
+ * 1~2주(평소 기간)는 먹은 날을, 3주부터는 쉰 날을 센다.
+ */
+export function weekText(w: { week: number; answered: number; ate: number; rested: number; checkins: number; flares: number }): string {
+  if (w.answered === 0 && w.checkins === 0) return '기록 없음';
+  const dairy = w.answered === 0 ? '유제품 답 없음' : w.week * 7 <= BASELINE_DAYS ? `유제품 먹은 날 ${w.ate}일` : `쉰 날 ${w.rested}일`;
+  const skin = w.checkins === 0 ? '피부 체크인 없음' : `트러블 ${w.flares}일`;
+  return `${dairy} · ${skin}`;
+}
+
 export function WeekLine({ b, todayKey }: { b: DairyBreak; todayKey: string }) {
   const days = useSkinPassStore((s) => s.dairyDays);
   const checkins = useSkinPassStore((s) => s.checkins);
@@ -131,7 +146,7 @@ export function WeekLine({ b, todayKey }: { b: DairyBreak; todayKey: string }) {
   const w = weekSummary(b, days, skinDays(checkins), week);
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-3 px-1">
-      <p className="py-2 text-sm">{phase === 'baseline' ? `이번 주: 유제품 먹은 날 ${w.ate}일 · 트러블 ${w.flares}일` : `이번 주: 쉰 날 ${w.rested}일 · 트러블 ${w.flares}일`}</p>
+      <p className="py-2 text-sm">이번 주: {weekText(w)}</p>
       <button type="button" onClick={() => setTab('log')} className="inline-flex min-h-11 items-center gap-0.5 text-sm font-semibold text-brand underline-offset-4 hover:underline">
         피부 로그 보기<ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
       </button>
