@@ -5,6 +5,7 @@
  * 대신 앱을 열었을 때 알린다. 닫으면 앱을 다시 열 때까지 보이지 않는다(store의 checkinReminderHidden, 저장하지 않음).
  * 앱을 처음 시작한 첫날(onboardedOn)에는 아침 체크인을 할 기회가 없었으므로 보이지 않는다.
  * 시작 안내(onboarded)를 마치기 전에도 시작 화면 뒤에 겹쳐 헷갈리므로 보이지 않는다.
+ * "체크인하기"는 홈을 연다. 2026-12-28부터 아침 체크인과 유제품 질문이 홈에 있다(전에는 피부 로그).
  * 확인할 테스트: tests/logging.test.tsx의 "아침 체크인 안내"
  */
 
@@ -26,7 +27,7 @@ export function CheckinReminder() {
   return (
     <div className="flex items-center gap-2 border-b border-hairline bg-canvas pl-4 text-sm">
       <p className="min-w-0 flex-1 py-2">오늘 아침 피부 체크인을 아직 하지 않았습니다.</p>
-      <button type="button" onClick={() => setTab('log')} className="min-h-11 shrink-0 px-2 font-semibold underline underline-offset-4">체크인하기</button>
+      <button type="button" onClick={() => setTab('home')} className="min-h-11 shrink-0 px-2 font-semibold underline underline-offset-4">체크인하기</button>
       <button type="button" onClick={hide} aria-label="체크인 안내 닫기" className="grid size-11 shrink-0 place-items-center text-ink-muted"><X size={20} strokeWidth={1.5} /></button>
     </div>
   );

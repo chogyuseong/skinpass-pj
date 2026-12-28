@@ -1,34 +1,38 @@
 /**
  * 홈(대시보드). 처음 구성은 사용자가 만든 시안(skinpass.html, 2026-12-09)에서 왔고, 2026-12-25 "살아 움직이는 화면"에서 다시 짰다.
- * 위에서부터 날짜와 짧은 제목, 물방울과 상태 글자(누르면 피부 로그), (오늘 기록이 있으면) 항목별 막대, 아침 체크인,
- * 스캔 버튼과 검색, (설치 권유), 최근 확인한 상품(없으면 예시 상품). 기록이 없을 때 390×844 화면에서 스캔 버튼까지 스크롤 없이 보이게 한다.
- * - 물방울(ui/LoadDrop.tsx)이 원 그래프를 대신한다. 숫자 대신 한도에 대한 위치(lib/loadStatus.ts)를 글로 보인다. 숫자는 피부 로그에 있다.
- * - 항목별 막대는 오늘 기록이 있을 때만 보인다. 처음 연 사람에게 빈 막대 네 개를 보이지 않는다.
- * - 아침 체크인은 홈에서 한 번 눌러 끝낸다. 그래서 홈에는 피부 로그로 보내는 "체크인하기" 안내(log/CheckinReminder.tsx)를 두지 않는다.
- * 설치 권유는 식단 기록이 2번 이상 쌓이면 한 번 보인다. 닫거나 설치 창을 띄우면 다시 보이지 않고, 홈 화면 앱으로 열었으면 보이지 않는다(lib/install.ts).
+ * 2026-12-28부터 홈의 중심은 "유제품 쉬기 8주"다(docs/superpowers/specs/2026-12-28-dairy-break-design.md). 위에서부터
+ *   쉬는 중: 물방울과 "유제품 쉬기 · 3주차", "18일째" → 어제 유제품을 먹었는지 → 아침 피부 체크인 → 이번 주 요약 → "우유 없이 고르는 법"과 "상품 스캔", 검색
+ *            → (설치 권유) → 최근 확인한 상품(없으면 예시 상품)
+ *   쉬기 전: (일반 모드만) 쉬기 카드 → 아침 체크인 → 두 버튼과 검색 → … 차단 모드에서는 쉬기를 권하지 않는다.
+ * - 쉬는 중 390×844 화면에서 유제품 질문과 피부 체크인 버튼이 스크롤 없이 함께 보이게 한다. 그래서 물방울은 104px로 작게, 제목은 옆에 둔다.
+ * - 오늘 피부 부하의 물방울과 항목 막대는 피부 로그 맨 위로 옮겼다(log/TodayLoad.tsx).
+ * - 아침 체크인은 홈에서 한 번 눌러 끝낸다. 그래서 홈에는 "체크인하기" 안내(log/CheckinReminder.tsx)를 두지 않는다.
+ * 설치 권유는 식단 기록과 유제품 답을 합쳐 2번 이상이면 한 번 보인다(식단 기록이 선택이 되었기 때문). 닫거나 설치 창을 띄우면 다시 보이지 않고,
+ * 홈 화면 앱으로 열었으면 보이지 않는다(lib/install.ts).
  *
  * 시안에서 가져오지 않은 것(docs/작업기록.md "사용자 시안 반영"):
  * - 건강 효과를 단정하는 문구("트러블 원인 차단", "안심 구간", IGF-1 등). 12-05에 낮춘 문구 기준과 법률 검토 전이라서.
  * - 실제 브랜드에 붙인 지어낸 점수. 목록은 앱에 들어 있는 상품만 보여 주고 점수는 엔진이 계산한다.
  * - "AI 성분표 인식". 사진 판독은 쓰지 않기로 결정했다(docs/decisions/0001).
- * 확인할 테스트: tests/home.test.tsx, tests/loadDrop.test.tsx, tests/dayRollover.test.tsx
+ * 확인할 테스트: tests/breakHome.test.tsx, tests/home.test.tsx, tests/dayRollover.test.tsx
  */
 
-import { ChevronRight, ScanLine, Search } from 'lucide-react';
-import { useMemo, type CSSProperties } from 'react';
+import { ChevronRight, Coffee, ScanLine, Search } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { PRODUCTS } from '../../../shared/data/seedData.ts';
 import { analyzeCorrelation } from '../../../shared/engine/correlationEngine.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
-import { AXIS_KEYS, type Product } from '../../../shared/types/domain.ts';
-import { AXIS_LABEL, dayKey } from '../../lib/format.ts';
-import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
-import { keyDate, useToday } from '../../lib/useToday.ts';
+import type { Product } from '../../../shared/types/domain.ts';
+import { dayKey } from '../../lib/format.ts';
+import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
+import { useToday } from '../../lib/useToday.ts';
 import { useRecentProducts } from '../../lib/useRecentProducts.ts';
+import { BreakHeader, BreakIntro, DairyQuestion, WeekLine } from '../break/BreakCard.tsx';
+import { StartBreakSheet } from '../break/StartBreakSheet.tsx';
 import { CheckinButtons } from '../log/CheckinButtons.tsx';
 import { InstallHint } from '../onboarding/InstallHint.tsx';
 import { SAMPLE_IDS } from '../scanner/ScannerView.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
-import { LoadDrop } from '../ui/LoadDrop.tsx';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
 import { foodArt } from '../../lib/foodKind.ts';
 import { riseIn } from '../../lib/riseIn.ts';
@@ -39,78 +43,15 @@ import { loadStatus } from '../../lib/loadStatus.ts';
 
 export { loadStatus };
 
-/** 설치를 권하는 데 필요한 식단 기록 수. 쓸모를 느낀 뒤에 권하려고 처음 열 때가 아니라 기록이 쌓인 뒤로 미뤘다. */
+/** 설치를 권하는 데 필요한 기록 수(식단 기록과 유제품 답을 합쳐서). 쓸모를 느낀 뒤에 권하려고 처음 열 때가 아니라 기록이 쌓인 뒤로 미뤘다. */
 export const INSTALL_HINT_AFTER_LOGS = 2;
 
 function HomeInstallHint() {
-  const enough = useSkinPassStore((s) => s.logs.length >= INSTALL_HINT_AFTER_LOGS);
+  const enough = useSkinPassStore((s) => s.logs.length + s.dairyDays.length >= INSTALL_HINT_AFTER_LOGS);
   const dismissed = useSkinPassStore((s) => s.installHintDismissed);
   const dismiss = useSkinPassStore((s) => s.dismissInstallHint);
   if (!enough || dismissed || isStandalone()) return null;
   return <section aria-label="홈 화면 설치 안내" className="card overflow-hidden"><InstallHint onDismiss={dismiss} /></section>;
-}
-
-/** 날짜, 제목, 물방울과 상태 글자. 물방울이나 "피부 로그 보기"를 누르면 피부 로그로 간다. */
-function TodayDrop({ todayKey }: { todayKey: string }) {
-  const logs = useSkinPassStore((s) => s.logs);
-  const budget = useSkinPassStore((s) => s.profile.dailyLoadBudget);
-  const setTab = useSkinPassStore((s) => s.setTab);
-  const load = todayLoad(logs, keyDate(todayKey));
-  // 오늘 기록 수. 기록이 늘 때만 물방울이 방울을 떨어뜨린다(서버 정보로 점수만 고쳐진 때와 구분). 0pt 음식을 기록해도 안내 글이 바뀐다.
-  const count = logs.filter((l) => dayKey(l.consumedAt) === todayKey).length;
-  const status = loadStatus(load, budget);
-  const date = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(keyDate(todayKey));
-  return (
-    <section aria-labelledby="load-title" className="flex flex-col items-center text-center">
-      <p className="text-xs font-medium text-ink-muted">{date}</p>
-      <h2 id="load-title" className="mt-0.5 text-lg font-bold">오늘의 피부 부하</h2>
-      {/* 물방울을 눌러도 피부 로그로 간다(손가락이 먼저 가는 곳). 키보드와 화면 읽기는 아래 "피부 로그 보기" 버튼을 쓴다. */}
-      <div className="mt-1 cursor-pointer" onClick={() => setTab('log')}>
-        <LoadDrop load={load} budget={budget} dayKey={todayKey} count={count} />
-      </div>
-      {/* 상태 점은 제목줄 표시(AppShell의 LoadPill)와 같다. 물 색은 늘 같으므로, 한도를 넘었는지는 점의 색과 글로 구분한다. */}
-      <p className="mt-1 inline-flex items-center gap-2 text-title font-bold tracking-[-0.02em]"><span className={`size-2.5 shrink-0 rounded-full ${status.dot}`} aria-hidden="true" />{status.label}</p>
-      <p className="mt-0.5 text-sm text-ink-secondary">{count === 0 ? '먹은 것을 기록하면 물방울이 차오릅니다' : `하루 한도 ${budget}pt 기준`}</p>
-      <button type="button" onClick={() => setTab('log')} className="inline-flex min-h-11 items-center gap-0.5 px-3 text-sm font-semibold text-brand underline-offset-4 hover:underline">
-        피부 로그 보기<ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
-      </button>
-    </section>
-  );
-}
-
-/**
- * 오늘 항목별 부하. 오늘 기록이 있을 때만 보인다. 막대는 위에서부터 80ms씩 늦게 차오른다(.fill-x). 차단 모드에서는 움직이지 않는다.
- * 막대는 brand(brand-tint 위 대비 약 11)라 옅은 바탕에서도 보인다(전의 drop-deep은 1.96). 막대 길이만으로 알리지 않도록 이름 옆에 "있음/없음"을 글로 적는다.
- * 숫자와 "많음/적음"은 적지 않는다. 배점에 출처가 없어 숫자를 보이지 않기로 했고, 한도에 대한 비율로 많고 적음을 나누면 새 기준을 만드는 셈이다.
- * 차단 모드의 유제품 0은 "없음" 대신 결과 창처럼 "찾지 못함"이라고 적는다. "없음"은 우유가 들어 있지 않다는 말로 읽힌다.
- */
-export function axisPresence(value: number, axis: string, strict: boolean): string {
-  if (value > 0) return '있음';
-  return strict && axis === 'dairy' ? '찾지 못함' : '없음';
-}
-
-function TodayAxes({ todayKey }: { todayKey: string }) {
-  const logs = useSkinPassStore((s) => s.logs);
-  const budget = useSkinPassStore((s) => s.profile.dailyLoadBudget);
-  const strict = useSkinPassStore((s) => s.profile.strictDairyFree);
-  const today = logs.filter((l) => dayKey(l.consumedAt) === todayKey);
-  if (today.length === 0) return null;
-  const axes = AXIS_KEYS.map((axis) => [axis, today.reduce((sum, l) => sum + l.axes[axis], 0)] as const);
-  return (
-    <ul aria-label="오늘 항목별 부하" className="card grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] gap-x-5 gap-y-3 px-5 py-4">
-      {axes.map(([axis, value], i) => (
-        <li key={axis}>
-          <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs">
-            <span className="font-medium text-ink-secondary">{AXIS_LABEL[axis]}</span>
-            <span className={value > 0 ? 'font-semibold text-ink' : 'text-ink-muted'}>{axisPresence(value, axis, strict)}</span>
-          </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-brand-tint" aria-hidden="true">
-            {value > 0 && <div className={`h-full rounded-full bg-brand ${strict ? '' : 'fill-x'}`} style={{ width: `${Math.min(100, (value / budget) * 100)}%`, '--d': `${i * 80}ms` } as CSSProperties} />}
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 /**
@@ -137,7 +78,9 @@ function CheckinCard({ todayKey }: { todayKey: string }) {
 export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => void; onSearch: () => void }) {
   const profile = useSkinPassStore((s) => s.profile);
   const setTab = useSkinPassStore((s) => s.setTab);
-  // 켜 둔 채 날짜가 바뀌면 날짜, 물방울, 체크인을 새 오늘로 다시 그린다(QA-01, lib/useToday.ts).
+  const dairyBreak = useSkinPassStore((s) => s.dairyBreak);
+  const [starting, setStarting] = useState(false);
+  // 켜 둔 채 날짜가 바뀌면 며칠째, 유제품 질문, 체크인을 새 오늘로 다시 그린다(QA-01, lib/useToday.ts).
   const todayKey = useToday();
   // 서버에만 있는 상품도 최근 목록에 넣는다(QA-02, lib/useRecentProducts.ts).
   // 최근 상품이 있으면 불러오는 중이거나 못 불러왔어도 예시 상품으로 바꾸지 않는다. 제목이 "예시"로 바뀌면 기록이 사라진 것처럼 읽힌다.
@@ -145,14 +88,21 @@ export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => v
   const list = recent.hasRecent ? recent.products : SAMPLE_IDS.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []);
   return (
     <div className="space-y-4 px-5 pb-6 pt-3">
-      <TodayDrop todayKey={todayKey} />
-      <TodayAxes todayKey={todayKey} />
+      {/* 쉬는 중에 유제품 완전 차단을 켜도 진행 화면은 그대로다. 쉬기 전의 카드는 일반 모드에만 보인다. */}
+      {dairyBreak ? <BreakHeader b={dairyBreak} todayKey={todayKey} onRestart={() => setStarting(true)} /> : !profile.strictDairyFree && <BreakIntro onStart={() => setStarting(true)} />}
+      {dairyBreak && <DairyQuestion b={dairyBreak} todayKey={todayKey} />}
       <CheckinCard todayKey={todayKey} />
-      {/* 전에는 "먹기 전에 바코드를 비춰 보세요" 제목이 있는 큰 카드였다. 물방울과 체크인까지 한 화면에 들도록 버튼과 보조 글자로 줄였다(2026-12-25). */}
+      {dairyBreak && <WeekLine b={dairyBreak} todayKey={todayKey} />}
+      {/* 2026-12-28: 스캔 버튼 하나였던 자리에 우유 없이 고르는 법(카페·외식)을 나란히 둔다. 글자를 키우면 위아래로 쌓인다. */}
       <div className="space-y-2">
-        <button type="button" onClick={() => setTab('scan')} className="btn-primary h-14 w-full text-base shadow-[var(--shadow-card)]">
-          <ScanLine size={20} strokeWidth={2} aria-hidden="true" />바코드 스캔하기
-        </button>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2">
+          <button type="button" onClick={() => setTab('dining')} className="btn-secondary min-h-12 px-3 text-sm">
+            <Coffee size={18} strokeWidth={2} aria-hidden="true" />우유 없이 고르는 법
+          </button>
+          <button type="button" onClick={() => setTab('scan')} className="btn-secondary min-h-12 px-3 text-sm">
+            <ScanLine size={18} strokeWidth={2} aria-hidden="true" />상품 스캔
+          </button>
+        </div>
         <button type="button" onClick={onSearch} className="card flex h-12 w-full items-center gap-3 px-4 text-left text-sm text-ink-muted">
           <Search size={18} strokeWidth={2} aria-hidden="true" />상품·메뉴 이름 또는 바코드 숫자로 찾기
         </button>
@@ -192,6 +142,7 @@ export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => v
           ))}
         </ul>
       </section>
+      {starting && <StartBreakSheet onClose={() => setStarting(false)} />}
     </div>
   );
 }

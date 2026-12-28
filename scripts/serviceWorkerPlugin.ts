@@ -9,7 +9,7 @@ import type { Plugin } from 'vite';
 
 /**
  * 아침 체크인 알림(src/worker/push/morning.ts)을 받는 부분. 알림에 내용이 없으므로 문구는 여기서 정한다.
- * 누르면 열린 앱 창을 앞으로 가져오거나 새로 열고, 주소의 #checkin으로 피부 로그를 연다(client/App.tsx).
+ * 누르면 열린 앱 창을 앞으로 가져오거나 새로 열고, 주소의 #checkin으로 홈을 연다(client/App.tsx). 2026-12-28 전에는 피부 로그를 열었다.
  * 확인할 테스트: tests/push.test.ts의 "서비스 워커의 알림 처리"
  */
 export const PUSH_WORKER_SOURCE = `self.addEventListener('push', (e) => e.waitUntil(self.registration.showNotification('스킨패스', { body: '오늘 아침 피부는 어떤가요? 체크인을 남겨 주세요.', icon: '/icon-192.png', tag: 'checkin' })));

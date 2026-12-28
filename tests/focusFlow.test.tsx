@@ -31,7 +31,7 @@ describe('탭이 바뀔 때', () => {
   });
   it('화면 안의 버튼으로 탭이 바뀌어 포커스를 잃으면 본문(main)으로 옮긴다', () => {
     mount();
-    press(screen.getByRole('button', { name: '바코드 스캔하기' }));
+    press(screen.getByRole('button', { name: '상품 스캔' }));
     expect(store().tab).toBe('scan');
     const main = screen.getByRole('main');
     expect(document.activeElement).toBe(main);

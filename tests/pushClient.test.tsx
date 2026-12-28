@@ -176,10 +176,12 @@ describe('모든 기록 지우기', () => {
 });
 
 describe('알림을 눌러 열었을 때', () => {
-  it('피부 로그를 연다', () => {
+  // 2026-12-28부터 아침 체크인과 유제품 질문이 홈에 있어 홈을 연다(전에는 피부 로그).
+  it('홈을 연다', () => {
+    useSkinPassStore.setState({ tab: 'dining' });
     history.replaceState(null, '', '/#checkin');
     render(<QueryClientProvider client={new QueryClient()}><App /></QueryClientProvider>);
-    expect(store().tab).toBe('log');
+    expect(store().tab).toBe('home');
     expect(location.hash).toBe('');
   });
 });

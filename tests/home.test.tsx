@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
-// 홈(대시보드, 2026-12-09 시안 반영): 앱을 열면 홈이 먼저 보이고, 오늘 부하·스캔으로 가기·최근 상품을 보여 준다.
-// 함께 볼 코드: src/client/components/home/HomeView.tsx, src/client/components/layout/AppShell.tsx(탭과 부하 표시)
+// 홈(대시보드, 2026-12-09 시안 반영): 앱을 열면 홈이 먼저 보이고, 스캔으로 가기·체크인·최근 상품을 보여 준다.
+// 2026-12-28부터 오늘 부하(물방울과 항목 막대)는 피부 로그 맨 위에 있다(log/TodayLoad.tsx). 그 테스트는 피부 로그 탭에서 그린다.
+// 유제품 쉬기 8주는 tests/breakHome.test.tsx가 다룬다.
+// 함께 볼 코드: src/client/components/home/HomeView.tsx, src/client/components/log/TodayLoad.tsx, src/client/components/layout/AppShell.tsx(탭과 부하 표시)
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,17 +34,19 @@ describe('홈', () => {
   });
 
   it('오늘 부하와 하루 한도를 보여 주고, 글로도 상태를 알린다', () => {
-    useSkinPassStore.setState({ logs: [log(30, 20)] });
+    useSkinPassStore.setState({ tab: 'log', logs: [log(30, 20)] });
     mount();
     expect(screen.getByRole('img', { name: '오늘 피부 부하 한도까지 여유' })).toBeTruthy();
     expect(screen.getAllByText('한도까지 여유').length).toBeGreaterThan(0);
-    // 배점에 출처가 없어 홈에는 숫자를 보이지 않는다(lib/loadStatus.ts).
-    expect(screen.queryByText('20pt')).toBeNull();
-    expect(screen.queryByText('30')).toBeNull();
+    // 배점에 출처가 없어 오늘 부하에는 숫자를 보이지 않는다(lib/loadStatus.ts). 아래 식단 기록 목록의 점수는 피부 로그에 원래 있던 것이다.
+    const card = screen.getByRole('region', { name: '오늘의 피부 부하' });
+    expect(within(card).queryByText('20pt')).toBeNull();
+    expect(within(card).queryByText('30')).toBeNull();
+    expect(card.textContent).not.toMatch(/\b30\b/);
   });
 
   it('한도를 넘으면 한도를 넘었다고 알린다', () => {
-    useSkinPassStore.setState({ logs: [log(80), log(40)] });
+    useSkinPassStore.setState({ tab: 'log', logs: [log(80), log(40)] });
     mount();
     expect(screen.getAllByText('한도를 넘음').length).toBeGreaterThan(0);
     expect(screen.getByRole('img', { name: '오늘 피부 부하 한도를 넘음' })).toBeTruthy();
@@ -58,11 +62,11 @@ describe('홈', () => {
     expect(store().tab).toBe('log');
   });
 
-  it('바코드 스캔하기를 누르면 스캔 탭으로 간다', () => {
+  it('상품 스캔을 누르면 스캔 탭으로 간다', () => {
     mount();
     // 첫 화면에서 베타라 상품이 적다는 것을 미리 알린다(2026-12-21 소비자 관점 검토).
     expect(screen.getByText('베타라 등록된 상품이 아직 적습니다')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '바코드 스캔하기' }));
+    fireEvent.click(screen.getByRole('button', { name: '상품 스캔' }));
     expect(store().tab).toBe('scan');
   });
 
@@ -118,6 +122,7 @@ describe('홈', () => {
   });
 
   it('오늘 기록이 없으면 항목별 막대를 보이지 않고, 있으면 네 항목을 보인다', () => {
+    useSkinPassStore.setState({ tab: 'log' });
     mount();
     expect(screen.queryByRole('list', { name: '오늘 항목별 부하' })).toBeNull();
     cleanup();
@@ -127,30 +132,37 @@ describe('홈', () => {
     expect(items.map((i) => i.textContent)).toEqual([expect.stringContaining('유제품'), expect.stringContaining('당류'), expect.stringContaining('흰쌀·밀가루'), expect.stringContaining('기름·지방')]);
   });
 
-  it('물방울 아래 상태 글자를 누르면 피부 로그로 간다', () => {
+  // 2026-12-28: 홈의 물방울은 유제품 쉬기를 뜻한다. 피부 로그로 가는 버튼은 이번 주 요약 옆에 있다.
+  it('홈의 "피부 로그 보기"를 누르면 피부 로그로 간다', () => {
+    store().startBreak();
     mount();
     fireEvent.click(screen.getByRole('button', { name: /피부 로그 보기/ }));
     expect(store().tab).toBe('log');
   });
 
-  it('결과 창에서 기록하고 홈으로 돌아오면 방울이 떨어진다', () => {
+  // 오늘 부하의 물방울은 피부 로그에 있다. 피부 로그에서 검색으로 결과 창을 열어 기록하고 닫으면 그 자리에서 방울이 떨어진다.
+  it('결과 창에서 기록하고 피부 로그로 돌아오면 방울이 떨어진다', () => {
+    useSkinPassStore.setState({ tab: 'log' });
     mount();
     expect(screen.getByRole('img', { name: /오늘 피부 부하/ }).getAttribute('data-drip')).toBe('false');
-    fireEvent.click(within(screen.getByRole('region', { name: '예시 상품으로 체험하기' })).getByRole('button', { name: /바나나맛 가공유/ }));
+    fireEvent.click(screen.getByRole('button', { name: '검색' }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: '바나나맛 가공유' } });
+    fireEvent.click(within(screen.getByRole('dialog', { name: '상품과 메뉴 검색' })).getAllByRole('button', { name: /바나나맛 가공유/ })[0]!);
     fireEvent.click(screen.getByRole('button', { name: /오늘 식단에 기록/ }));
     expect(screen.queryByRole('dialog', { name: /분석 결과/ })).toBeNull();
     expect(screen.getByRole('img', { name: /오늘 피부 부하/ }).getAttribute('data-drip')).toBe('true');
   });
 
-  it('다른 탭에서 기록하고 홈으로 오면 처음 그릴 때 방울이 떨어지지 않는다', () => {
-    useSkinPassStore.setState({ tab: 'log' });
+  it('다른 탭에서 기록하고 피부 로그로 오면 처음 그릴 때 방울이 떨어지지 않는다', () => {
+    useSkinPassStore.setState({ tab: 'home' });
     mount();
     act(() => { store().addLog({ name: '과자', axes: { dairy: 10, sugar: 0, carb: 0, fat: 0 }, totalScore: 10 }); });
-    act(() => store().setTab('home'));
+    act(() => store().setTab('log'));
     expect(screen.getByRole('img', { name: /오늘 피부 부하/ }).getAttribute('data-drip')).toBe('false');
   });
 
   it('0pt 음식을 기록해도 안내 글이 "기록하면 차오릅니다"에서 한도 기준으로 바뀐다(부하가 아니라 기록이 있는지로 나눈다)', () => {
+    useSkinPassStore.setState({ tab: 'log' });
     mount();
     expect(screen.getByText('먹은 것을 기록하면 물방울이 차오릅니다')).toBeTruthy();
     act(() => { store().addLog({ name: '물', axes: { dairy: 0, sugar: 0, carb: 0, fat: 0 }, totalScore: 0 }); });
@@ -158,8 +170,8 @@ describe('홈', () => {
     expect(screen.getByText('하루 한도 100pt 기준')).toBeTruthy();
   });
 
-  it('서버 정보로 점수만 고쳐져 부하가 늘면 방울을 떨어뜨리지 않고, 홈을 맨 위로 올리지도 않는다', () => {
-    useSkinPassStore.setState({ logs: [log(10, 10)] });
+  it('서버 정보로 점수만 고쳐져 부하가 늘면 방울을 떨어뜨리지 않고, 화면을 맨 위로 올리지도 않는다', () => {
+    useSkinPassStore.setState({ tab: 'log', logs: [log(10, 10)] });
     mount();
     const main = screen.getByRole('main');
     const scrollTo = vi.fn();
@@ -171,7 +183,7 @@ describe('홈', () => {
   });
 
   it('항목별 막대는 글자로도 "있음/없음"을 알리고, 숫자와 "많음/적음"은 적지 않는다', () => {
-    useSkinPassStore.setState({ logs: [log(30, 20)] });
+    useSkinPassStore.setState({ tab: 'log', logs: [log(30, 20)] });
     mount();
     const items = within(screen.getByRole('list', { name: '오늘 항목별 부하' })).getAllByRole('listitem');
     expect(items.map((i) => i.textContent)).toEqual(['유제품있음', '당류없음', '흰쌀·밀가루없음', '기름·지방없음']);
@@ -179,7 +191,7 @@ describe('홈', () => {
   });
 
   it('차단 모드에서 유제품 0은 "없음" 대신 "찾지 못함"이고, 막대는 움직이지 않는다', () => {
-    useSkinPassStore.setState({ logs: [{ ...log(30, 0), axes: { dairy: 0, sugar: 30, carb: 0, fat: 0 } }], profile: { ...DEFAULT_PROFILE, strictDairyFree: true } });
+    useSkinPassStore.setState({ tab: 'log', logs: [{ ...log(30, 0), axes: { dairy: 0, sugar: 30, carb: 0, fat: 0 } }], profile: { ...DEFAULT_PROFILE, strictDairyFree: true } });
     mount();
     const list = screen.getByRole('list', { name: '오늘 항목별 부하' });
     const items = within(list).getAllByRole('listitem');

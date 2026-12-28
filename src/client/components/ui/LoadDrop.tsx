@@ -1,5 +1,6 @@
 /**
- * 홈 위쪽의 물방울. 오늘 피부 부하가 하루 한도의 얼마인지를 물이 차오른 높이로 보인다(원 그래프를 대신한다, 2026-12-25).
+ * 물방울. 피부 로그 맨 위(log/TodayLoad.tsx)에서는 오늘 피부 부하가 하루 한도의 얼마인지를 물이 차오른 높이로 보인다(원 그래프를 대신한다, 2026-12-25).
+ * 2026-12-28부터 홈에서는 유제품 쉬기의 "56일 중 답한 날"을 같은 방울로 보인다(break/BreakCard.tsx). 그때는 label로 이름을 준다.
  *
  * - 맑은 유리 같은 방울 윤곽 안에 장밋빛 물(--color-drop, drop-deep)이 차 있고, 물결 두 겹이 서로 다른 속도로 출렁인다.
  *   방울 전체는 천천히 숨 쉬듯 커졌다 작아진다. 물빛은 늘 같고 등급 색으로 물들지 않는다. 상태는 높이와 이름(글자)으로 알린다.
@@ -80,9 +81,10 @@ function usePauseOffscreen(root: RefObject<HTMLDivElement | null>) {
 
 // decorative: 소개 화면처럼 오늘 부하와 상관없는 장식으로 쓸 때. role과 이름 없이 화면 읽기에서 숨긴다.
 // size: 너비(px). 높이는 그림 비율(200×220)을 따른다.
+// label: 화면 읽기의 이름. 주지 않으면 "오늘 피부 부하 (상태)"다.
 // count: 오늘 기록 수. 기록 수가 늘면서 부하가 늘었을 때만 방울을 떨어뜨린다. 서버 정보로 점수가 고쳐져 부하만 는 때는 수위만 조용히 바꾼다.
 //        주지 않으면(소개 화면, 테스트) 부하가 늘 때 떨어뜨린다.
-export function LoadDrop({ load, budget, dayKey, count, decorative = false, size = 184 }: { load: number; budget: number; dayKey: string; count?: number; decorative?: boolean; size?: number }) {
+export function LoadDrop({ load, budget, dayKey, count, decorative = false, size = 184, label }: { load: number; budget: number; dayKey: string; count?: number; decorative?: boolean; size?: number; label?: string }) {
   const status = loadStatus(load, budget);
   const level = dropLevel(load, budget);
   const heavy = load > budget;
@@ -122,7 +124,7 @@ export function LoadDrop({ load, budget, dayKey, count, decorative = false, size
   const y = hold ? seen.fromY : surfaceY(level);
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   return (
-    <div ref={root} {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': `오늘 피부 부하 ${status.label}` })}
+    <div ref={root} {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label ?? `오늘 피부 부하 ${status.label}` })}
       data-drip={seen.drip ? 'true' : 'false'} data-heavy={heavy ? 'true' : 'false'} className="load-drop relative" style={{ width: size, height: Math.round((size * 220) / 200) }}>
       {/* 바닥의 옅은 그림자. 방울이 숨 쉴 때 반대로 줄었다 커진다. */}
       <div className="drop-shadow-blob" aria-hidden="true" />

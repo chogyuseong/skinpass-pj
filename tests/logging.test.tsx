@@ -166,10 +166,11 @@ describe('피부 로그 화면', () => {
 
 describe('아침 체크인 안내', () => {
   const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })}><App /></QueryClientProvider>);
-  it('오늘 체크인을 하지 않았으면 스캔 화면에서 알리고, 누르면 피부 로그로 간다', () => {
+  // 2026-12-28부터 아침 체크인이 홈에 있어 홈으로 간다(전에는 피부 로그).
+  it('오늘 체크인을 하지 않았으면 스캔 화면에서 알리고, 누르면 홈으로 간다', () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: '체크인하기' }));
-    expect(store().tab).toBe('log');
+    expect(store().tab).toBe('home');
   });
   it('오늘 체크인을 했으면 알리지 않는다', () => {
     store().checkIn('CLEAR');

@@ -113,8 +113,9 @@ describe('홈과 안내의 날짜 넘김', () => {
   const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })}><App /></QueryClientProvider>);
   const log = (totalScore: number) => ({ id: String(Math.random()), name: '시험 상품', consumedAt: at(22, 7).toISOString(), totalScore, axes: { dairy: 0, sugar: 0, carb: 0, fat: 0 } });
 
-  it('홈의 날짜와 오늘 부하가 새 오늘로 바뀐다', () => {
-    useSkinPassStore.setState({ tab: 'home', logs: [log(80), log(40)] });
+  // 오늘 부하(날짜와 물방울)는 2026-12-28에 홈에서 피부 로그 맨 위로 옮겼다(log/TodayLoad.tsx).
+  it('피부 로그의 날짜와 오늘 부하가 새 오늘로 바뀐다', () => {
+    useSkinPassStore.setState({ tab: 'log', logs: [log(80), log(40)] });
     mount();
     expect(screen.getByText('12월 22일 화요일')).toBeTruthy();
     expect(screen.getByRole('img', { name: '오늘 피부 부하 한도를 넘음' })).toBeTruthy();

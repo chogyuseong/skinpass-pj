@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BASELINE_DAYS, COMPARE_FROM_DAY, PROGRAM_DAYS, breakProgress, compareBreak, dayNumber, weekSummary,
+  BASELINE_DAYS, COMPARE_FROM_DAY, PROGRAM_DAYS, addDays, answeredDays, breakProgress, compareBreak, dairyQuestionDay, dayNumber, weekSummary,
   type DairyAnswer, type DairyBreak, type DairyDay, type DayStatus,
 } from '../src/shared/engine/dairyBreak.ts';
 import type { SkinStatus } from '../src/shared/types/domain.ts';
@@ -33,6 +33,34 @@ describe('dayNumber', () => {
     expect(dayNumber(b, '2026-12-29')).toBe(2);
     expect(dayNumber(b, '2026-12-27')).toBe(0);
     expect(dayNumber(b, '2026-12-20')).toBe(-7);
+  });
+});
+
+describe('addDays', () => {
+  it('달과 해를 넘기고, 뒤로도 간다', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2027-03-01', -1)).toBe('2027-02-28');
+    expect(addDays('2028-03-01', -1)).toBe('2028-02-29');
+    expect(addDays('2026-12-28', 0)).toBe('2026-12-28');
+    expect(addDays('2026-12-28', 55)).toBe('2027-02-21');
+  });
+});
+
+describe('dairyQuestionDay', () => {
+  it('첫날에는 묻지 않는다(어제는 시작 전)', () => expect(dairyQuestionDay(b, '2026-12-28')).toBeNull());
+  it('2일째부터 어제를 묻는다', () => expect(dairyQuestionDay(b, '2026-12-29')).toBe('2026-12-28'));
+  it('57일째에는 56일째를 묻고, 58일째부터는 묻지 않는다', () => {
+    expect(dairyQuestionDay(b, '2027-02-22')).toBe('2027-02-21');
+    expect(dairyQuestionDay(b, '2027-02-23')).toBeNull();
+  });
+  it('시계가 시작일보다 뒤로 가면 묻지 않는다', () => expect(dairyQuestionDay(b, '2026-12-20')).toBeNull());
+});
+
+describe('answeredDays', () => {
+  it('1~56일째의 답만 센다', () => {
+    const days = [{ day: '2026-12-27', answer: 'none' as const }, ans(1, 'none'), ans(2, 'ate'), ans(56, 'little'), ans(57, 'none')];
+    expect(answeredDays(b, days)).toBe(3);
+    expect(answeredDays({ startedOn: '2027-06-01' }, days)).toBe(0);
   });
 });
 

@@ -51,6 +51,26 @@ export function dayNumber(b: DairyBreak, day: string): number {
   return Math.round((utc(day) - utc(b.startedOn)) / 86_400_000) + 1;
 }
 
+/** day에서 n일 뒤(음수면 앞)의 날짜 */
+export function addDays(day: string, n: number): string {
+  return new Date(utc(day) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * 홈이 오늘 묻는 유제품 질문의 날(어제). 어제가 쉬기의 1~56일째가 아니면 null이다.
+ * 첫날에는 어제가 시작 전이라 묻지 않고, 57일째에는 56일째를 묻는다.
+ */
+export function dairyQuestionDay(b: DairyBreak, today: string): string | null {
+  const yesterday = addDays(today, -1);
+  const n = dayNumber(b, yesterday);
+  return n >= 1 && n <= PROGRAM_DAYS ? yesterday : null;
+}
+
+/** 쉬기의 1~56일째에 답한 날 수. 홈의 물방울이 "56일 중 기록한 날"로 쓴다. */
+export function answeredDays(b: DairyBreak, days: readonly DairyDay[]): number {
+  return answers(b, days, 1, PROGRAM_DAYS).answered;
+}
+
 export function breakProgress(b: DairyBreak, today: string): { dayNumber: number; week: number; phase: BreakPhase } {
   const n = Math.max(1, dayNumber(b, today));
   const phase: BreakPhase = n <= BASELINE_DAYS ? 'baseline' : n <= PROGRAM_DAYS ? 'break' : 'done';

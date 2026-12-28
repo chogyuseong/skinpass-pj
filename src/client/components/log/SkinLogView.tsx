@@ -1,5 +1,5 @@
 /**
- * 피부 로그: 아침 체크인, 트리거 리포트, 식단 기록. 체크인의 네 버튼은 홈과 같은 것을 쓴다(CheckinButtons.tsx).
+ * 피부 로그: 오늘 피부 부하(TodayLoad.tsx, 2026-12-28에 홈에서 옮김), 아침 체크인, 트리거 리포트, 식단 기록. 체크인의 네 버튼은 홈과 같은 것을 쓴다(CheckinButtons.tsx).
  * 분석 준비 막대와 리포트 막대는 차오르며 나타나고(.fill-x), 식단 기록에는 목록과 같은 종류 그림이 붙는다(2026-12-25).
  *
  * 지난 기록 고치기(고객 불편 분석 4번): 체크인은 최근 7일 중 날을 골라 넣고, 식단 기록은 시각을 눌러 바꾼다.
@@ -19,6 +19,7 @@ import { Sheet } from '../ui/Sheet.tsx';
 import { TriggerChart } from './TriggerChart.tsx';
 import { ManualLogSheet } from './ManualLogSheet.tsx';
 import { CheckinButtons } from './CheckinButtons.tsx';
+import { TodayLoad } from './TodayLoad.tsx';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
 import { foodArt } from '../../lib/foodKind.ts';
 import { logFoodItem } from '../../lib/logFood.ts';
@@ -150,6 +151,7 @@ export function SkinLogView() {
   const groups = allGroups.slice(0, dayLimit);
   return (
     <div className="space-y-4 px-5 py-5">
+      <TodayLoad todayKey={today} />
       <section className="card p-5" aria-labelledby="checkin-title">
         <h2 id="checkin-title" className="font-semibold">{isToday ? '오늘 아침 피부는 어떤가요' : `${label} 아침 피부는 어땠나요`}</h2>
         {/* 빠뜨린 날을 채울 수 있게 최근 7일 중 날을 고른다. 체크인한 날은 이름 아래에 표시한다. */}
