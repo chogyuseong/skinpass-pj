@@ -9,7 +9,6 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PRODUCTS } from '../shared/data/seedData.ts';
 import { analyzeCorrelation } from '../shared/engine/correlationEngine.ts';
 import { toPayload, tryAnalyzeProduct } from '../shared/engine/productAnalysis.ts';
 import type { PersonalTrigger } from '../shared/engine/skinLoadEngine.ts';
@@ -113,12 +112,6 @@ export function App() {
     (p: Product) => show({ product: p, alternatives: localAlternatives(p) }, () => fetchProduct(p.id)),
     [show],
   );
-  // 소개의 예시 체험: 바나나맛 가공유 결과를 연다. 없으면 열지 않고 질문으로 넘어간다.
-  const tryExample = () => {
-    setIntroSeen(true);
-    const example = PRODUCTS.find((p) => p.id === 'p-type-banana-milk');
-    if (example) showProduct(example);
-  };
   return (
     <>
       <AppShell searching={searching} setSearching={setSearching} onProduct={showProduct} onBarcode={(code) => { setTab('scan'); setTypedCode(code); }}>
@@ -128,7 +121,7 @@ export function App() {
         {tab === 'log' && <SkinLogView />}
         {tab === 'profile' && <ProfileView />}
       </AppShell>
-      {!onboarded && inspection === null && <WelcomeSheet intro={!introSeen} onTry={tryExample} onSkipIntro={() => setIntroSeen(true)} />}
+      {!onboarded && inspection === null && <WelcomeSheet intro={!introSeen} onSkipIntro={() => setIntroSeen(true)} />}
       {inspection && (
         <ResultDrawer key={inspection.key} inspection={inspection} trigger={trigger} onClose={() => inspect(null)}
           onLogged={(logId) => logged.current.set(viewId.current, logId)} onProduct={showProduct} />
