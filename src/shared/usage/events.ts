@@ -23,6 +23,10 @@ export const USAGE_EVENTS = [
   'break_started',
   // 유제품을 먹었는지 답함(답의 내용은 보내지 않는다). 같은 날 답을 바꾸거나 지난 날을 채워도 셈
   'dairy_saved',
+  // 음식 사진 결과의 예시를 엶(사진 읽기가 준비되기 전에도)
+  'photo_example',
+  // 음식 사진을 보내 읽은 답을 받음(음식, 포장지, 알아보지 못함 모두). 사진과 답의 내용은 보내지 않는다
+  'photo_read',
 ] as const;
 
 export type UsageEvent = (typeof USAGE_EVENTS)[number];

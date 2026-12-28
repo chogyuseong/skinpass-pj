@@ -161,7 +161,8 @@ describe('API 연결', () => {
 
 describe('서버의 최신 정보 반영', () => {
   const choco = PRODUCTS.find((p) => p.id === 'p-dark-choco')!;
-  const serve = (handler: (url: string) => Promise<Response>) => vi.stubGlobal('fetch', vi.fn((url: string) => handler(url)));
+  // 스캔 탭은 열릴 때 음식 사진 모델이 있는지 묻는다(lib/photo.ts). 그 요청이 상품 응답을 함께 기다리면 한 응답의 본문을 둘이 나눠 읽게 되어 뺀다.
+  const serve = (handler: (url: string) => Promise<Response>) => vi.stubGlobal('fetch', vi.fn((url: string) => (url === '/api/photo/status' ? Promise.reject(new TypeError('offline')) : handler(url))));
   const deferred = () => {
     let resolve!: (r: Response) => void;
     const promise = new Promise<Response>((r) => { resolve = r; });
@@ -240,18 +241,26 @@ describe('서버의 최신 정보 반영', () => {
   });
 });
 
-// 2026-12-28: 사진 판독(한 업체 전용)을 지웠다. 음식 사진은 Task 4에서 새 화면으로 들어온다.
+// 2026-12-28: 사진 판독(한 업체 전용)을 지웠다. 음식 사진은 새 화면(components/photo/)으로 들어왔고,
+// 서버에 모델이 없으면(이 시험의 fetch는 늘 실패) 준비 중 안내와 예시만 보인다. 사진을 고르거나 보내는 길과 그런 안내는 없어야 한다.
 describe('사진 판독이 없는 상태', () => {
-  it('촬영·사진 올리기·사진 전송 안내가 어디에도 없다', () => {
+  it('사진을 고르거나 보내는 길과 그런 안내가 어디에도 없다', async () => {
     mount();
-    for (const name of ['원재료명 촬영', '사진 올리기']) expect(screen.queryByRole('button', { name })).toBeNull();
-    expect(screen.queryByLabelText('사진 선택')).toBeNull();
-    expect(document.body.textContent).not.toMatch(/촬영|사진/);
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    const nothingToSend = () => {
+      for (const name of ['원재료명 촬영', '사진 올리기', '음식 사진 찍기', '앨범에서 고르기']) expect(screen.queryByRole('button', { name })).toBeNull();
+      expect(document.querySelectorAll('input[type="file"][accept^="image"]')).toHaveLength(0);
+      expect(document.body.textContent).not.toMatch(/촬영|사진[^.]*(보냅니다|보내 읽)/);
+    };
+    nothingToSend();
+    click('음식 사진');
+    expect(screen.getByText('음식 사진 읽기는 준비 중입니다')).toBeTruthy();
+    nothingToSend();
     click('프로필');
-    expect(document.body.textContent).not.toMatch(/촬영|사진/);
+    nothingToSend();
     click('검색');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '없는상품' } });
-    expect(document.body.textContent).not.toMatch(/촬영|사진/);
+    nothingToSend();
   });
 });
 

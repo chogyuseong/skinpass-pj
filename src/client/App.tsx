@@ -20,7 +20,7 @@ import { DiningExplorer } from './components/dining/DiningExplorer.tsx';
 import { SkinLogView } from './components/log/SkinLogView.tsx';
 import { ProfileView } from './components/profile/ProfileView.tsx';
 import { ResultDrawer, type Inspection } from './components/result/ResultDrawer.tsx';
-import { ScannerView } from './components/scanner/ScannerView.tsx';
+import { ScanTab } from './components/photo/ScanTab.tsx';
 import { fetchProduct, localAlternatives, type ProductHit } from './lib/api.ts';
 import { useSkinPassStore } from './store/useSkinPassStore.ts';
 import { checkRequests } from './lib/requestWatch.ts';
@@ -116,7 +116,8 @@ export function App() {
     <>
       <AppShell searching={searching} setSearching={setSearching} onProduct={showProduct} onBarcode={(code) => { setTab('scan'); setTypedCode(code); }}>
         {tab === 'home' && <HomeView onProduct={showProduct} onSearch={() => setSearching(true)} />}
-        {tab === 'scan' && <ScannerView paused={inspection !== null || searching || !onboarded} onProduct={showProduct} onBarcode={(found) => show(found.hit, found.refresh, found.code)} onSearch={() => setSearching(true)} typedCode={typedCode} onTypedCodeHandled={() => setTypedCode(null)} />}
+        {/* 스캔 탭은 음식 사진과 바코드 두 갈래다(components/photo/ScanTab.tsx). 사진에서 포장지를 읽으면 바코드와 같은 결과 창을 연다(onInspect). */}
+        {tab === 'scan' && <ScanTab paused={inspection !== null || searching || !onboarded} onProduct={showProduct} onBarcode={(found) => show(found.hit, found.refresh, found.code)} onSearch={() => setSearching(true)} onInspect={inspect} typedCode={typedCode} onTypedCodeHandled={() => setTypedCode(null)} />}
         {tab === 'dining' && <DiningExplorer />}
         {tab === 'log' && <SkinLogView />}
         {tab === 'profile' && <ProfileView />}

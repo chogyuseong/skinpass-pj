@@ -102,7 +102,8 @@ describe('개인정보 안내', () => {
     const text = within(screen.getByRole('dialog')).getByRole('article').textContent!;
     for (const word of ['포장지와 달라요', '이 기기', '등록 요청한 바코드', '알림 주소', '푸시 서비스', '바코드 숫자', '오류', 'Cloudflare', '모든 기록 지우기', 'Open Food Facts', '유제품을 먹었는지에 대한 답', '유제품 쉬기']) expect(text).toContain(word);
     // 음식 사진 모델이 비어 있는 동안에는 사진을 밖으로 보낸다는 말이 없다(2026-12-28, 업체는 모델을 켤 때 동의 창에서 밝힌다).
-    expect(text).not.toMatch(/사진[^.]*(전송|보냅니다|보내)/);
+    // 저장하는 것의 "음식 사진을 보내는 데 동의했는지"는 동의를 기록한다는 말이라 빼고 본다.
+    expect(text.replace('음식 사진을 보내는 데 동의했는지', '')).not.toMatch(/사진[^.]*(전송|보냅니다|보내)/);
     // 글꼴을 앱에 넣어 jsDelivr를 쓰지 않는다(src/client/fonts/pretendard/README.md).
     expect(text).not.toContain('jsDelivr');
   });

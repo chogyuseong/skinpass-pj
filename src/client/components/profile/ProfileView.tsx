@@ -1,5 +1,5 @@
 /**
- * 프로필과 설정, 기록 내보내기·가져오기·지우기.
+ * 프로필과 설정(피부 타입, 유제품, 피하는 것, 하루 한도, 알림), 기록 내보내기·가져오기·지우기.
  */
 
 import { useRef, useState, type ReactNode } from 'react';
@@ -8,6 +8,7 @@ import type { SkinType } from '../../../shared/types/domain.ts';
 import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { MAX_BACKUP_BYTES, buildBackup, mergeBackup, parseBackup } from '../../lib/backup.ts';
 import { InstallHint } from '../onboarding/InstallHint.tsx';
+import { AvoidSettings } from './AvoidSettings.tsx';
 import { PrivacySheet } from './PrivacySheet.tsx';
 import { ReminderSettings } from './ReminderSettings.tsx';
 import { disableReminder } from '../../lib/push.ts';
@@ -74,6 +75,8 @@ export function ProfileView() {
           <span className="text-sm text-ink-secondary">우유를 쓰는 시설에서 만든 상품까지 차단합니다</span>
         </Switch>
       </section>
+      {/* 피하는 것은 유제품 설정 바로 아래에 둔다. 결과 창에서 유제품 판정 바로 아래에 알리는 것과 같은 순서다. */}
+      <AvoidSettings />
       <Choices label="하루 피부 부하 한도" options={BUDGETS.map((b) => [b, `${b}pt`] as const)} value={dailyLoadBudget} onChange={(v) => update({ dailyLoadBudget: v })} columns="grid-cols-3" />
       <ReminderSettings />
       <section className="card p-5">

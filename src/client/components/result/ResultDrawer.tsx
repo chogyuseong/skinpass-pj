@@ -1,7 +1,7 @@
 /**
  * 아래에서 올라오는 분석 결과. 점수는 저장된 값이 아니라 열 때마다 현재 설정으로 다시 계산한다.
  *
- * 위에서부터 판정 상자(일반 모드는 많이 든 성분의 문장, 차단 모드는 우유 판정), 어림 기준 안내와 "피부 부하란?"(접힘), 정보 상태, 차단·함께 많음 안내, 4축 막대,
+ * 위에서부터 판정 상자(일반 모드는 많이 든 성분의 문장, 차단 모드는 우유 판정), 내가 피하는 것(ui/AvoidNotice.tsx, 고른 것이 있을 때만), 어림 기준 안내와 "피부 부하란?"(접힘), 정보 상태, 차단·함께 많음 안내, 4축 막대,
  * 점수 자세히 보기(접힘), 대체품, 팁, 기록 버튼 순서다. 2026-12-25에 구분선 대신 여백과 묶음으로 나눴다.
  * 2026-12-28부터 "부담 낮음" 같은 등급 이름을 보이지 않는다. 건강한 식품이라는 말로 읽혔다. 일반 모드의 큰 글자는 이유 한 줄(lib/reason.ts)이고,
  * 유제품을 못 찾았으면 "없다는 뜻이 아니"라고 함께 적는다.
@@ -23,6 +23,7 @@ import { FINDING_MARK, finding, productHasDairy } from '../../lib/findings.ts';
 import { otherAxesLine, reasonLine } from '../../lib/reason.ts';
 import { foodArt } from '../../lib/foodKind.ts';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
+import { AvoidNotice } from '../ui/AvoidNotice.tsx';
 import { ApiError, reportLabel } from '../../lib/api.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
@@ -201,6 +202,8 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
           {/* 차단 모드: 우유 판정과 겹치지 않게 유제품을 뺀 세 항목만 색 없이 작게 보인다(lib/reason.ts의 otherAxesLine). */}
           {verdict && <p className="mt-3 border-t border-hairline pt-3 text-sm text-ink-secondary">{otherAxesLine(result)}</p>}
         </div>
+        {/* 이름, 원재료, 알레르기 표시를 따로 넘긴다. 이어 붙이면 앞 글의 끝과 뒤 글의 앞이 붙어 다른 낱말로 걸린다. */}
+        <AvoidNotice texts={[payload.productName, payload.rawIngredientsText, ...payload.ingredients, payload.allergyStatement]} className="mt-3" />
         {/* 배점에 출처가 없어 "낮을수록 피부 부담이 적다"고 단정하지 않는다(2026-12-28). "어림 기준" 안내는 접지 않고 늘 보인다. 피부 부하의 뜻(축 이름은 AXIS_LABEL과 같게)은 궁금한 사람만 펼쳐 본다. */}
         <p className="mt-3 text-sm text-ink-secondary">많고 적음은 이 앱이 정한 어림 기준이니 참고로만 보세요.</p>
         <details className="text-sm">

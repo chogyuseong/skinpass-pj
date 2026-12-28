@@ -22,7 +22,7 @@ function subject(word: string): string {
 
 const names = (keys: readonly AxisKey[]) => subject(keys.map((k) => AXIS_LABEL[k]).join(', '));
 
-export function reasonLine(result: SkinLoadResult): string {
+export function reasonLine(result: Pick<SkinLoadResult, 'axes'>): string {
   const ratio = (k: AxisKey) => result.axes[k] / AXIS_LIMITS[k];
   const many = AXIS_KEYS.filter((k) => ratio(k) >= 0.7);
   if (many.length > 0) return `${names(many)} 많습니다`;
@@ -34,7 +34,7 @@ export function reasonLine(result: SkinLoadResult): string {
 const OTHERS = AXIS_KEYS.filter((k) => k !== 'dairy');
 
 /** 유제품을 뺀 세 항목의 한 줄: "당류가 많습니다", "당류가 보통으로 들어 있습니다", "당류, 흰쌀·밀가루, 기름·지방은 많지 않습니다" */
-export function otherAxesLine(result: SkinLoadResult): string {
+export function otherAxesLine(result: Pick<SkinLoadResult, 'axes'>): string {
   const ratio = (k: AxisKey) => result.axes[k] / AXIS_LIMITS[k];
   const many = OTHERS.filter((k) => ratio(k) >= 0.7);
   if (many.length > 0) return `${names(many)} 많습니다`;
