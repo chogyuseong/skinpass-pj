@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { scoreEval } from '../scripts/photo-eval.ts';
+import { photoProblem, scoreEval } from '../scripts/photo-eval.ts';
 
 describe('scoreEval', () => {
   it('놓친 것, 잘못 알린 것, 읽지 못한 수, 걸린 시간의 가운데 값', () => {
@@ -17,6 +17,16 @@ describe('scoreEval', () => {
       { file: 'f.jpg', dairy: true, result: 'not_seen', ms: 1100 },
     ])).toEqual({ missed: ['a.jpg', 'f.jpg'], falseAlarm: ['d.jpg'], unreadable: 1, medianMs: 1050, total: 6 });
     expect(scoreEval([])).toEqual({ missed: [], falseAlarm: [], unreadable: 0, medianMs: null, total: 0 });
+  });
+});
+
+describe('photoProblem', () => {
+  it('앱이 보내는 모양(1.5MB보다 작은 JPEG)이 아니면 이유를 말한다', () => {
+    expect(photoProblem(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBeNull();
+    expect(photoProblem(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toContain('JPEG');
+    const big = new Uint8Array(1_500_000);
+    big.set([0xff, 0xd8, 0xff]);
+    expect(photoProblem(big)).toContain('1.5MB');
   });
 });
 

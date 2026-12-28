@@ -6,6 +6,8 @@
  * - 찾을 때는 띄어쓰기와 대소문자를 무시한다("마요 네즈"도 마요네즈).
  * - 낱말 목록에는 출처가 없다. 흔히 쓰는 이름을 모았다. 낱말을 더할 때는 다른 음식 이름에 잘못 걸리지 않는지 본다
  *   (예: "게"만 넣으면 "게살"이 아닌 말에도 걸려 "꽃게, 대게, 게살, 크랩"으로 적었다. "굴"도 같은 이유로 "굴소스, 생굴").
+ * - 띄어쓰기를 없애고 찾으므로 다른 낱말에 걸리는 것은 except에 적어 먼저 가린다("채소주스"의 소주, "콜라겐"의 콜라).
+ * - 글마다 따로 접는다. 이어 붙이면 앞 재료의 끝과 다음 재료의 처음이 다른 말이 된다("참깨소" + "주정").
  * 확인할 테스트: tests/avoids.test.ts
  */
 
@@ -17,14 +19,14 @@ export interface Avoids {
   words: string[];
 }
 
-export const AVOID_PRESETS: readonly { id: AvoidId; label: string; terms: readonly string[] }[] = [
+export const AVOID_PRESETS: readonly { id: AvoidId; label: string; terms: readonly string[]; except?: readonly string[] }[] = [
   { id: 'choco', label: '초콜릿·카카오', terms: ['초콜릿', '초코', '카카오', '코코아'] },
   { id: 'nuts', label: '견과류·땅콩', terms: ['땅콩', '피넛', '아몬드', '호두', '캐슈', '피스타치오', '헤이즐넛', '마카다미아', '피칸', '견과'] },
   { id: 'egg', label: '달걀', terms: ['달걀', '계란', '난백', '난황', '전란', '마요네즈'] },
   { id: 'shellfish', label: '새우·게·조개', terms: ['새우', '꽃게', '대게', '게살', '크랩', '조개', '홍합', '바지락', '굴소스', '생굴', '가리비'] },
   { id: 'spicy', label: '매운 양념', terms: ['고춧가루', '고추장', '청양고추', '캡사이신', '불닭', '마라소스', '스리라차'] },
-  { id: 'alcohol', label: '술', terms: ['맥주', '소주', '와인', '막걸리', '위스키', '럼주', '청주', '맛술'] },
-  { id: 'caffeine', label: '카페인', terms: ['커피', '카페인', '에스프레소', '녹차', '홍차', '말차', '콜라'] },
+  { id: 'alcohol', label: '술', terms: ['맥주', '소주', '와인', '막걸리', '위스키', '럼주', '청주', '맛술'], except: ['소주스'] },
+  { id: 'caffeine', label: '카페인', terms: ['커피', '카페인', '에스프레소', '녹차', '홍차', '말차', '콜라'], except: ['콜라겐', '무카페인'] },
 ];
 
 export const MAX_AVOID_WORDS = 10;
@@ -35,11 +37,12 @@ const fold = (text: string) => text.normalize('NFKC').replace(/\s+/g, '').toLowe
 
 /** 글(texts)에서 고른 것을 찾는다. 이름표는 고른 순서(프리셋 → 직접 쓴 낱말)이고, 찾은 것만 돌려준다. */
 export function findAvoids(texts: readonly string[], avoids: Avoids): { label: string; terms: string[] }[] {
-  const haystack = fold(texts.join('\n'));
+  const haystack = texts.map(fold).join('\n');
   const found: { label: string; terms: string[] }[] = [];
   for (const preset of AVOID_PRESETS) {
     if (!avoids.presets.includes(preset.id)) continue;
-    const terms = preset.terms.filter((t) => haystack.includes(fold(t)));
+    const text = (preset.except ?? []).reduce((h, e) => h.replaceAll(e, ' '), haystack);
+    const terms = preset.terms.filter((t) => text.includes(fold(t)));
     if (terms.length > 0) found.push({ label: preset.label, terms });
   }
   for (const word of avoids.words) {

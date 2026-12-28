@@ -76,7 +76,8 @@ export function analyzeMealItem(item: MealItem, on: ReadonlySet<string>): MealAn
   const sugar = item.nutrition.sugar ? (item.nutrition.sugar.min + item.nutrition.sugar.max) / 2 : null;
   const { axes, totalScore } = score(item.name, kept, sugar);
   const seen = kept.filter(isDairy);
-  if (axes.dairy > 0) return { axes, totalScore, dairy: 'seen', dairyNames: seen };
+  // 재료를 함께 채점한 점수가 0이어도 켠 유제품 재료가 있으면 seen이다. 놓치는 쪽으로 기울지 않게 한다.
+  if (axes.dairy > 0 || seen.length > 0) return { axes, totalScore, dairy: 'seen', dairyNames: seen };
   const maybe = left.filter(isDairy);
   return { axes, totalScore, dairy: maybe.length > 0 ? 'maybe' : 'not_seen', dairyNames: maybe };
 }

@@ -3,6 +3,7 @@
  * 사용법: PHOTO_PROVIDER=<등록표의 이름> PHOTO_API_KEY=<키> PHOTO_MODEL=<모델> node scripts/photo-eval.ts <폴더>
  *
  * 폴더에는 사진(JPEG)과 answers.json을 둔다: [{ "file": "a.jpg", "dairy": true, "name": "카페라떼" }]
+ * 사진은 앱이 보내는 모양과 같게 긴 변 1280px, 1.5MB보다 작은 JPEG로 미리 줄여 둔다. 아니면 하나도 보내지 않고 멈춘다.
  * dairy는 그 음식에 유제품이 실제로 들었는지(사람이 확인한 답)다. 사진 하나씩 서버와 같은 readPhoto로 부르고 판정도 앱과 같게 낸다.
  *
  * 가장 먼저 보는 것은 유제품이 든 음식을 "보이지 않음"(not_seen)이라고 한 수다. 이 앱의 가장 나쁜 오류다.
@@ -38,6 +39,12 @@ export function scoreEval(rows: readonly EvalRow[]) {
   };
 }
 
+/** 앱이 보내는 모양(client/lib/imageCompress.ts)이 아닌 사진이면 그 이유. */
+export function photoProblem(bytes: Uint8Array): string | null {
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return 'JPEG가 아닙니다';
+  return bytes.length >= 1_500_000 ? '1.5MB보다 작게 줄여 주세요(긴 변 1280px)' : null;
+}
+
 /** 사진 하나의 유제품 판정. 음식이 여럿이면 가장 강한 것(seen > maybe > not_seen). 읽지 못했으면 null. */
 export function dairyOf(reading: PhotoReading): EvalResult | null {
   if (reading.kind === 'none') return null;
@@ -64,6 +71,11 @@ async function main(folder: string | undefined) {
     process.exit(1);
   }
   const answers = JSON.parse(readFileSync(join(folder, 'answers.json'), 'utf8')) as { file: string; dairy: boolean; name?: string }[];
+  const problems = answers.flatMap((a) => { const p = photoProblem(readFileSync(join(folder, a.file))); return p ? [`${a.file}: ${p}`] : []; });
+  if (problems.length > 0) {
+    console.error(problems.join('\n'));
+    process.exit(1);
+  }
   const rows: EvalRow[] = [];
   for (const answer of answers) {
     const started = Date.now();
