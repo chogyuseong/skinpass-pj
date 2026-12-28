@@ -3,6 +3,7 @@
  * 분석 준비 막대와 리포트 막대는 차오르며 나타나고(.fill-x), 식단 기록에는 목록과 같은 종류 그림이 붙는다(2026-12-25).
  *
  * 지난 기록 고치기(고객 불편 분석 4번): 체크인은 최근 7일 중 날을 골라 넣고, 식단 기록은 시각을 눌러 바꾼다.
+ * 유제품 쉬기 중이면 고른 지난 날의 유제품 질문과 주별 요약·비교·그만두기(break/BreakReport.tsx)가 체크인 아래에 온다(2026-12-28).
  * 기간과 검증은 store의 BACKFILL_DAYS, setLogTime, checkIn이 정한다. 확인할 테스트: tests/logging.test.tsx
  */
 
@@ -20,6 +21,7 @@ import { TriggerChart } from './TriggerChart.tsx';
 import { ManualLogSheet } from './ManualLogSheet.tsx';
 import { CheckinButtons } from './CheckinButtons.tsx';
 import { TodayLoad } from './TodayLoad.tsx';
+import { BreakReport, PastDairyQuestion } from '../break/BreakReport.tsx';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
 import { foodArt } from '../../lib/foodKind.ts';
 import { logFoodItem } from '../../lib/logFood.ts';
@@ -167,7 +169,10 @@ export function SkinLogView() {
         </div>
         <div className="mt-3"><CheckinButtons value={status} onPick={(s) => checkIn(s, isToday ? undefined : day)} labelledBy="checkin-title" /></div>
         {status && <p className="mt-2 text-sm text-ink-muted" role="status">{label} 체크인을 저장했습니다. 다시 누르면 바꿀 수 있습니다.</p>}
+        {/* 유제품 쉬기 중에 지난 날을 고르면 그날 유제품을 먹었는지도 묻는다(빠뜨린 날 채우기). 오늘은 홈이 묻는다. */}
+        <PastDairyQuestion day={day} todayKey={today} />
       </section>
+      <BreakReport todayKey={today} />
       <Report />
       <section aria-labelledby="log-title">
         <div className="flex items-center justify-between pr-0">
