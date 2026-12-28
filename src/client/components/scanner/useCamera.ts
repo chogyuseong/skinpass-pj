@@ -45,6 +45,8 @@ export function useCamera(paused: boolean, onBarcode: ((code: string) => void) |
       if (video && video.srcObject === stream) video.srcObject = null;
     };
     async function start() {
+      // 피부 사진: 다시 찍거나 앱에 돌아왔을 때 카메라가 켜지기 전에 빈 장면을 찍지 않게 한다. 바코드 쪽은 전과 같다.
+      if (!reads) setState('starting');
       if (!navigator.mediaDevices?.getUserMedia || !video) return setState('unavailable');
       try {
         // 여기서 권한 창이 뜬다. 응답하기 전에 화면을 떠날 수 있다.

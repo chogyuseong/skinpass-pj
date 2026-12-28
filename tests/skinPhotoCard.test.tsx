@@ -78,6 +78,20 @@ describe('카드', () => {
     expect(card().querySelector('img')).toBeNull();
   });
 
+  it('한 장뿐이어도 보고 지울 수 있다', async () => {
+    await skin.saveSkinPhoto(photo(daysAgo(2)));
+    await mount();
+    expect(within(card()).queryByRole('button', { name: '비교하기' })).toBeNull();
+    fireEvent.click(within(card()).getByRole('button', { name: '사진 보기' }));
+    const sheet = screen.getByRole('dialog', { name: '피부 사진' });
+    expect(within(sheet).getAllByRole('img')).toHaveLength(1);
+    fireEvent.click(within(sheet).getByRole('button', { name: '지우기' }));
+    fireEvent.click(within(sheet).getByRole('button', { name: '지우기' }));
+    await settle();
+    expect(await skin.listSkinPhotos()).toEqual([]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('IndexedDB가 없어도 앱이 멈추지 않고 저장할 수 없다고 알린다', async () => {
     // @ts-expect-error 이 브라우저에 IndexedDB가 없는 경우
     globalThis.indexedDB = undefined;
@@ -108,6 +122,18 @@ describe('찍기 창', () => {
     expect(store().toast?.message).toBe('피부 사진을 저장했습니다');
     expect((await skin.listSkinPhotos()).map((p) => p.day)).toEqual([today()]);
     expect(card().textContent).toContain('사진 1장');
+  });
+
+  it('다시 찍기를 누르면 카메라가 다시 켜질 때까지 찍기를 누를 수 없다', async () => {
+    await mount();
+    await openCapture();
+    fireEvent.click(within(capture()).getByRole('button', { name: '찍기' }));
+    await settle();
+    getUserMedia.mockImplementation(() => new Promise(() => {}));
+    fireEvent.click(within(capture()).getByRole('button', { name: '다시 찍기' }));
+    await settle();
+    expect((within(capture()).getByRole('button', { name: '찍기' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(capture()).getByText('카메라를 켜고 있습니다')).toBeTruthy();
   });
 
   it('저장이 실패하면 저장했다고 하지 않고, 찍은 사진을 둔 채 다시 저장하거나 닫게 한다', async () => {

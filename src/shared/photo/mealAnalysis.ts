@@ -63,10 +63,14 @@ function engineScore(name: string, ingredients: string[], sugarGrams: number | n
 /** 재료 하나가 유제품인지. 엔진이 그 재료만으로 유제품 점수를 주는지로 본다. */
 const isDairy = (ingredient: string) => engineScore('', [ingredient], null).axes.dairy > 0;
 
+/** 우유 대신 넣는 식물성 음료. 이름의 "라떼"만으로 우유가 들었다고 보지 않기 위해서다. */
+const PLANT_MILK = /두유|소이|오트|귀리|아몬드(?:밀크|브리즈|음료)|코코넛밀크/;
+
 /**
  * 이름에만 있는 유제품 말을 likely로 더하고, 같은 이름은 확신이 높은 것 하나만 남긴다(처음 나온 자리).
  * 재료에 certain이나 likely인 유제품이 이미 있으면 더하지 않는다. "라떼"에 우유가 있는데 "라떼"를 또 더하면, 사용자가 우유를 꺼도
  * 더한 "라떼"가 켜진 채로 남아 끈 것이 듣지 않는다. 유제품이 possible뿐이면 더한다(이름이 라떼인데 우유를 "있을 수도"로만 보지 않게).
+ * 두유라떼처럼 이름이나 재료에 식물성 음료가 있으면 "라떼"만 possible로 더한다. 빼지는 않는다(우유를 섞었을 수 있어 "있을 수도"로 알린다).
  */
 export function ingredientsOf(item: MealItem): MealIngredient[] {
   const out: MealIngredient[] = [];
@@ -76,8 +80,9 @@ export function ingredientsOf(item: MealItem): MealIngredient[] {
     else if (RANK[ing.likelihood] < RANK[out[at]!.likelihood]) out[at] = { ...ing };
   }
   if (out.some((o) => o.likelihood !== 'possible' && isDairy(o.name))) return out;
+  const plant = PLANT_MILK.test([item.name, ...out.map((o) => o.name)].join('\n').replace(/[^\S\n]+/g, ''));
   for (const { term } of findTerms(maskSafeTokens(normalizeText(item.name)), DAIRY_GROUPS)) {
-    if (!out.some((o) => o.name === term)) out.push({ name: term, likelihood: 'likely' });
+    if (!out.some((o) => o.name === term)) out.push({ name: term, likelihood: plant && term.endsWith('라떼') ? 'possible' : 'likely' });
   }
   return out;
 }

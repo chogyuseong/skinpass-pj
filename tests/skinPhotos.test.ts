@@ -57,4 +57,10 @@ describe('피부 사진 저장소', () => {
     // 모두 지우기는 지울 것이 없으므로 그대로 끝난다.
     await expect(clearSkinPhotos()).resolves.toBeUndefined();
   });
+
+  // 열지 못한 것은 사진이 없다는 뜻이 아니다. 얼굴 사진이 남았는데 지웠다고 하면 안 된다.
+  it('IndexedDB는 있는데 열지 못하면 모두 지우기가 실패로 끝난다', async () => {
+    vi.spyOn(indexedDB, 'open').mockImplementation(() => { throw new DOMException('lost', 'UnknownError'); });
+    await expect(clearSkinPhotos()).rejects.toBeInstanceOf(SkinPhotoError);
+  });
 });

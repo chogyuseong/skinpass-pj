@@ -78,6 +78,19 @@ describe('analyzeMealItem', () => {
     expect(analyzeMealItem(item, on(item)).dairy).toBe('seen');
   });
 
+  // 이름의 "라떼"만으로 우유가 보인다고 하면 두유라떼가 늘 유제품이 된다. 그래도 놓치지 않게 "있을 수도"로 알린다.
+  it.each([['두유라떼', '두유'], ['오트밀크 라떼', '오트밀크'], ['아몬드밀크 라떼', '에스프레소']])('%s는 seen이 아니라 maybe', (name, ing) => {
+    const item = meal(name, [[ing, 'certain']]);
+    expect(analyzeMealItem(item, on(item)).dairy).toBe('maybe');
+  });
+
+  it('식물성 음료가 있어도 우유나 치즈가 보이면 seen', () => {
+    const milk = meal('두유라떼', [['두유', 'certain'], ['우유', 'likely']]);
+    expect(analyzeMealItem(milk, on(milk)).dairy).toBe('seen');
+    const cheese = meal('두유 크림치즈 파스타', [['두유', 'certain']]);
+    expect(analyzeMealItem(cheese, on(cheese)).dairy).toBe('seen');
+  });
+
   it('코코넛밀크는 유제품이 아니다', () => {
     const item = meal('커리', [['코코넛밀크', 'certain']]);
     const a = analyzeMealItem(item, on(item));
@@ -157,6 +170,7 @@ describe('부엌 말', () => {
     ['밥', ['쌀']], ['볶음밥', ['쌀']], ['떡볶이', ['쌀']], ['떡갈비', []], ['쌀국수', ['쌀']], ['당면', ['쌀']], ['곤약밥', []],
     ['튀김옷', ['밀가루', '튀김']], ['빵가루', ['밀가루']], ['파스타 소스', []], ['두부면', []], ['쌀 면', []],
     ['딸기잼', ['설탕']], ['무가당 시럽', []], ['돈까스', ['튀김']], ['치킨 너겟', ['튀김']],
+    ['햄버거 번', ['밀가루']], ['번', ['밀가루']], ['토스트', ['밀가루']], ['수제비', ['밀가루']], ['김치 부침개', ['밀가루']], ['초코 머핀', ['밀가루', '설탕']], ['도넛', ['밀가루', '설탕']], ['마카롱', ['설탕']], ['초코 케이크', ['밀가루', '설탕']],
   ] as const)('kitchenTerms(%s)', (word, expected) => {
     expect(kitchenTerms(word)).toEqual(expected);
   });

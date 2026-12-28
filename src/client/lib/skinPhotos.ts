@@ -91,14 +91,13 @@ export async function deleteSkinPhoto(day: string): Promise<void> {
   await run('readwrite', (s) => { s.delete(day); });
 }
 
-/** 모두 지운다. IndexedDB를 열 수 없는 브라우저에는 지울 사진도 없으므로 그대로 끝난다. */
+/**
+ * 모두 지운다. IndexedDB가 아예 없는 브라우저에는 지울 사진도 없으므로 그대로 끝난다.
+ * 있는데 열지 못한 것은 실패로 알린다. 얼굴 사진이 남았는데 지웠다고 말하면 안 된다.
+ */
 export async function clearSkinPhotos(): Promise<void> {
-  try {
-    await run('readwrite', (s) => { s.clear(); });
-  } catch (error) {
-    if (error instanceof SkinPhotoError && error.kind === 'unavailable') return;
-    throw error;
-  }
+  if (typeof indexedDB === 'undefined' || !indexedDB) return;
+  await run('readwrite', (s) => { s.clear(); });
 }
 
 /** 화면에 보여 줄 Blob. 만든 object URL은 부르는 쪽이 거둔다. */

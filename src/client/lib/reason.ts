@@ -33,8 +33,10 @@ export function reasonLine(result: Pick<SkinLoadResult, 'axes'>): string {
 
 const OTHERS = AXIS_KEYS.filter((k) => k !== 'dairy');
 
-/** 유제품을 뺀 세 항목의 한 줄: "당류가 많습니다", "당류가 보통으로 들어 있습니다", "당류, 흰쌀·밀가루, 기름·지방은 많지 않습니다" */
-/** none: 많은 것도 보통인 것도 없을 때의 문장. 사진 결과는 "많지 않다"고 단정할 수 없어 다른 문장을 넘긴다(PhotoResultSheet.tsx). */
+/**
+ * 유제품을 뺀 세 항목의 한 줄: "당류가 많습니다", "당류가 보통으로 들어 있습니다", "당류, 흰쌀·밀가루, 기름·지방은 많지 않습니다"
+ * none: 많은 것도 보통인 것도 없을 때의 문장. 사진 결과는 "많지 않다"고 단정할 수 없어 다른 문장을 넘긴다(PhotoResultSheet.tsx).
+ */
 export function otherAxesLine(result: Pick<SkinLoadResult, 'axes'>, none?: string): string {
   const ratio = (k: AxisKey) => result.axes[k] / AXIS_LIMITS[k];
   const many = OTHERS.filter((k) => ratio(k) >= 0.7);

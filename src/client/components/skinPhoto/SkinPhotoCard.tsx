@@ -3,7 +3,7 @@
  * - 사진이 없으면 쓰는 법을, 있으면 장 수와 마지막 날을 보인다. 마지막 사진이 7일 넘게 지났으면 며칠 전인지 알린다.
  * - 카드에는 얼굴 사진을 바로 보이지 않는다(옆 사람이 볼 수 있다). 사진은 비교 창에서만 보인다.
  * - IndexedDB를 열 수 없는 브라우저에서는 저장할 수 없다고만 알리고 앱을 멈추지 않는다.
- * - 버튼: 사진 찍기, 두 장부터 비교하기. 점수나 판정은 없다.
+ * - 버튼: 사진 찍기, 두 장부터 비교하기(한 장이면 사진 보기. 한 장도 보고 지울 수 있어야 한다). 점수나 판정은 없다.
  * 확인할 테스트: tests/skinPhotoCard.test.tsx
  */
 
@@ -44,7 +44,7 @@ export function SkinPhotoCard() {
     }
     const next = await listSkinPhotos().catch(() => null);
     if (next) setPhotos(next);
-    if (!next || next.length < 2) setOpen(null);
+    if (!next || next.length === 0) setOpen(null);
   }
   return (
     <section aria-labelledby="skin-photo-title" className="card p-5">
@@ -63,7 +63,7 @@ export function SkinPhotoCard() {
           )}
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" disabled={photos === null} onClick={() => setOpen('capture')} className="btn-primary min-h-12 flex-1 basis-[min(100%,9rem)] px-4">사진 찍기</button>
-            {photos && photos.length >= 2 && <button type="button" onClick={() => setOpen('compare')} className="btn-secondary min-h-12 flex-1 basis-[min(100%,9rem)] px-4">비교하기</button>}
+            {photos && photos.length > 0 && <button type="button" onClick={() => setOpen('compare')} className="btn-secondary min-h-12 flex-1 basis-[min(100%,9rem)] px-4">{photos.length >= 2 ? '비교하기' : '사진 보기'}</button>}
           </div>
         </>
       )}

@@ -22,10 +22,11 @@ const RICE_IN = ['떡', '쌀국수', '누룽지'];
 const NOT_RICE = ['현미', '보리', '잡곡', '귀리', '곤약', '콜리플라워', '떡갈비'];
 const FLOUR_END = [
   '면', '국수', '파스타', '스파게티', '우동', '라면', '소면', '빵', '바게트', '크루아상', '베이글', '도우', '만두피', '튀김옷', '빵가루', '부침가루',
-  '튀김가루', '반죽', '시트', '토르티야', '또띠아', '쿠키', '비스킷', '와플', '팬케이크',
+  '튀김가루', '반죽', '시트', '토르티야', '또띠아', '쿠키', '비스킷', '와플', '팬케이크', '케이크', '도넛', '도너츠', '머핀', '스콘', '토스트', '수제비', '부침개',
+  '버거번', '모닝번',
 ];
 const NOT_FLOUR = ['통밀', '호밀', '메밀', '곤약', '두부', '해초', '현미', '쌀', '당면'];
-const SUGAR_IN = ['시럽', '꿀', '탄산음료', '콜라', '사이다', '에이드', '잼', '연유', '캐러멜', '카라멜', '초콜릿', '아이스크림', '흑설탕', '흑당'];
+const SUGAR_IN = ['시럽', '꿀', '탄산음료', '콜라', '사이다', '에이드', '잼', '연유', '캐러멜', '카라멜', '초콜릿', '아이스크림', '흑설탕', '흑당', '도넛', '도너츠', '마카롱', '초코'];
 const NOT_SUGAR = ['제로', '무설탕', '무가당', '다이어트', '콜라겐'];
 const FRIED_IN = ['튀김옷', '튀긴', '돈가스', '돈까스', '후라이드', '치킨텐더', '너겟', '프렌치프라이'];
 
@@ -36,7 +37,8 @@ export function kitchenTerms(ingredient: string): KitchenTerm[] {
   const word = ingredient.normalize('NFKC').replace(/\s+/g, '');
   const out: KitchenTerm[] = [];
   if ((endsWith(word, RICE_END) || has(word, RICE_IN)) && !has(word, NOT_RICE)) out.push('쌀');
-  if (endsWith(word, FLOUR_END) && !has(word, NOT_FLOUR)) out.push('밀가루');
+  // "번" 한 글자는 다른 말 끝에도 흔해서 그대로 쓰였을 때만 빵으로 본다.
+  if ((word === '번' || endsWith(word, FLOUR_END)) && !has(word, NOT_FLOUR)) out.push('밀가루');
   if (has(word, SUGAR_IN) && !has(word, NOT_SUGAR)) out.push('설탕');
   if (has(word, FRIED_IN)) out.push('튀김');
   return out;

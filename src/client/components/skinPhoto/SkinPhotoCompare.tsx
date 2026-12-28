@@ -1,6 +1,7 @@
 /**
  * 피부 사진 비교 창(2026-12-28 음식 사진, 설계 7절). 왼쪽·오른쪽 날짜를 골라 나란히 본다(처음 값은 첫 사진과 마지막 사진).
  * - 점수, 판정, 화살표, "좋아졌다/나빠졌다" 같은 말이 없다. 빛과 각도에 따라 달라 보일 수 있다고만 적는다.
+ * - 사진이 한 장뿐이면(카드의 "사진 보기") 그 한 장만 보인다.
  * - 사진마다 "이 사진 저장"(내려받기)과 "지우기"(한 번 더 묻는다). 사진은 저장된 방향 그대로 보인다.
  * - 만든 object URL은 날짜를 바꾸거나 창을 닫을 때 거둔다.
  * 확인할 테스트: tests/skinPhotoCard.test.tsx
@@ -57,20 +58,22 @@ export function SkinPhotoCompare({ photos, onClose, onDelete }: { photos: readon
   const [left, setLeft] = useState(first);
   const [right, setRight] = useState(lastDay);
   // 지운 날을 고르고 있었으면 남은 첫·마지막 사진으로 옮긴다.
+  const single = photos.length === 1;
+  const title = single ? '피부 사진' : '피부 사진 비교';
   const has = (d: string) => photos.some((p) => p.day === d);
   const shownLeft = has(left) ? left : first;
   const shownRight = has(right) ? right : lastDay;
   return (
-    <Sheet label="피부 사진 비교" onClose={onClose}>
+    <Sheet label={title} onClose={onClose}>
       <div className="space-y-4 px-5 pb-[calc(16px+env(safe-area-inset-bottom))] pt-1">
         <div className="flex items-start justify-between gap-4">
-          <h2 className="pt-2 text-lg font-semibold">피부 사진 비교</h2>
+          <h2 className="pt-2 text-lg font-semibold">{title}</h2>
           <button type="button" onClick={onClose} aria-label="닫기" className="-mr-3 grid size-11 shrink-0 place-items-center"><X size={20} strokeWidth={1.5} /></button>
         </div>
-        <p className="text-sm text-ink-secondary">빛과 각도에 따라 달라 보일 수 있습니다.</p>
-        <div className="grid grid-cols-2 gap-3">
-          <Side photos={photos} day={shownLeft} onDay={setLeft} onDelete={onDelete} label="왼쪽" />
-          <Side photos={photos} day={shownRight} onDay={setRight} onDelete={onDelete} label="오른쪽" />
+        {!single && <p className="text-sm text-ink-secondary">빛과 각도에 따라 달라 보일 수 있습니다.</p>}
+        <div className={single ? 'mx-auto max-w-72' : 'grid grid-cols-2 gap-3'}>
+          <Side photos={photos} day={shownLeft} onDay={setLeft} onDelete={onDelete} label={single ? '피부' : '왼쪽'} />
+          {!single && <Side photos={photos} day={shownRight} onDay={setRight} onDelete={onDelete} label="오른쪽" />}
         </div>
       </div>
     </Sheet>
