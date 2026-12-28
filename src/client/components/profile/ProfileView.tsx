@@ -102,7 +102,7 @@ export function ProfileView() {
         <Sheet label="모든 기록 지우기" onClose={() => setConfirming(false)}>
           <div className="p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
             <h2 className="text-lg font-semibold">모든 기록을 지울까요</h2>
-            <p className="mt-1 text-ink-secondary">설정, 식단 기록, 피부 체크인이 지워지며 되돌릴 수 없습니다.</p>
+            <p className="mt-1 text-ink-secondary">설정, 식단 기록, 피부 체크인, 유제품 답이 지워지며 되돌릴 수 없습니다.</p>
             <div className="mt-4 grid grid-cols-2 gap-2">
               {/* 되돌릴 수 없는 동작이므로 처음 포커스는 안전한 쪽(취소)에 둔다(ui/Sheet.tsx가 data-autofocus를 읽는다). */}
               <button type="button" data-autofocus onClick={() => setConfirming(false)} className="btn-secondary h-12">취소</button>

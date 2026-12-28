@@ -35,6 +35,17 @@ describe('POST /api/usage', () => {
     for (const name of USAGE_EVENTS) expect((await send({ name }, { DB })).status).toBe(204);
     expect(rows()).toHaveLength(USAGE_EVENTS.length);
   });
+  it('유제품 쉬기의 시작과 답을 이름만으로 센다', async () => {
+    expect(USAGE_EVENTS).toEqual(expect.arrayContaining(['break_started', 'dairy_saved']));
+    const { DB, rows } = makeDb();
+    expect((await send({ name: 'dairy_saved', answer: 'none', day: '2027-01-02' }, { DB })).status).toBe(204);
+    expect(rows()).toMatchObject([{ name: 'dairy_saved', event_count: 1 }]);
+    expect(Object.keys(rows()[0]!).sort()).toEqual(['day', 'event_count', 'name']);
+  });
+  it('모든 이름이 docs/metrics.md의 표에 있다', () => {
+    const doc = readFileSync(new URL('../docs/metrics.md', import.meta.url), 'utf8');
+    for (const name of USAGE_EVENTS) expect(doc).toContain(`| \`${name}\` |`);
+  });
   it('다른 출처·한도 초과·큰 본문을 거절하고, 등록 요청의 한도는 쓰지 않는다', async () => {
     const { DB } = makeDb();
     expect((await send({ name: 'search' }, { DB }, { origin: 'https://evil.example' })).status).toBe(403);

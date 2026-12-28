@@ -13,6 +13,8 @@
 | `search` | 이름 검색 요청의 결과를 받음. 입력이 멈출 때마다 요청하므로 검색 한 번에 여러 번 셀 수 있음 | `components/layout/AppShell.tsx` |
 | `log_saved` | 식단을 기록함(상품·메뉴·직접 기록). 되돌리기를 눌러도 빼지 않음 | `store/useSkinPassStore.ts`의 `addLog` |
 | `checkin_saved` | 피부 체크인을 남김. 같은 날 상태를 바꾸거나 지난 날을 채워도 셈 | 위 파일의 `checkIn` |
+| `break_started` | 유제품 쉬기 8주를 시작함. 끝난 뒤 새로 시작해도 셈 | 위 파일의 `startBreak` |
+| `dairy_saved` | 유제품을 먹었는지 답함. 같은 날 답을 바꾸거나 지난 날을 채워도 셈. 답의 내용은 보내지 않음 | 위 파일의 `answerDairy` |
 
 - 한 번 연 동안 이름마다 20번까지만 보냅니다. 한 주소에서 1분에 120번을 넘는 요청은 세지 않습니다.
 - 모든 기록 지우기를 한 기기는 다음에 열 때 `open_new`로 셉니다.
@@ -27,6 +29,8 @@
 | **바코드 적중률** | `scan_found / (scan_found + scan_missing)` | 데이터가 충분한지. 가장 중요 | 50% 이상 |
 | 기록 전환 | `log_saved / scan_found` | 결과를 보고 행동하는지 | 30% 이상 |
 | 체크인 습관 | `checkin_saved / open_return` | 72시간 분석이 돌 만큼 쓰는지 | 50% 이상 |
+| 쉬기 시작 비율 | `break_started / open_new` | 처음 온 사람이 8주 쉬기를 해 볼 만하다고 보는지 | [정하지 않음] |
+| 매일 답 | `dairy_saved / open_return` | 다시 온 날 유제품 질문에 답하는지. 비교가 돌려면 쉬는 6주에 21일 이상 답해야 함 | [정하지 않음] |
 
 바코드 적중률이 낮으면 기능보다 데이터가 먼저입니다. `product_requests`에서 많이 요청된 바코드부터 채웁니다.
 

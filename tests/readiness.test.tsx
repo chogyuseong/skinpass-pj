@@ -11,7 +11,7 @@ import { DEFAULT_PROFILE, type ConsumptionLog } from '../src/shared/types/domain
 const store = () => useSkinPassStore.getState();
 const AXES = { dairy: 29, sugar: 0, carb: 0, fat: 0 };
 const log = (id: string, day = 1): ConsumptionLog => ({ id, name: '음식', consumedAt: `2026-11-0${day}T00:00:00.000Z`, axes: AXES, totalScore: 29 });
-const state = (patch = {}) => ({ profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [], ...patch });
+const state = (patch = {}) => ({ profile: DEFAULT_PROFILE, logs: [], checkins: [], recentProductIds: [], dairyBreak: null, dairyDays: [], ...patch });
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
@@ -86,7 +86,7 @@ describe('개인정보 안내', () => {
     render(<ProfileView />);
     fireEvent.click(screen.getByRole('button', { name: '개인정보 안내' }));
     const text = within(screen.getByRole('dialog')).getByRole('article').textContent!;
-    for (const word of ['포장지와 달라요', '이 기기', '등록 요청한 바코드', '알림 주소', '푸시 서비스', '바코드 숫자', '오류', 'Cloudflare', '모든 기록 지우기', 'Open Food Facts']) expect(text).toContain(word);
+    for (const word of ['포장지와 달라요', '이 기기', '등록 요청한 바코드', '알림 주소', '푸시 서비스', '바코드 숫자', '오류', 'Cloudflare', '모든 기록 지우기', 'Open Food Facts', '유제품을 먹었는지에 대한 답', '유제품 쉬기']) expect(text).toContain(word);
     expect(text).not.toContain('Gemini');
     // 글꼴을 앱에 넣어 jsDelivr를 쓰지 않는다(src/client/fonts/pretendard/README.md).
     expect(text).not.toContain('jsDelivr');

@@ -19,6 +19,10 @@ export const USAGE_EVENTS = [
   'log_saved',
   // 피부 체크인을 남김
   'checkin_saved',
+  // 유제품 쉬기 8주를 시작함
+  'break_started',
+  // 유제품을 먹었는지 답함(답의 내용은 보내지 않는다). 같은 날 답을 바꾸거나 지난 날을 채워도 셈
+  'dairy_saved',
 ] as const;
 
 export type UsageEvent = (typeof USAGE_EVENTS)[number];
