@@ -600,6 +600,29 @@ describe('화면', () => {
     expect(screen.getAllByRole('button', { name: /카페 라떼/ })[0]!.textContent).toContain('유제품 있음');
     expect(document.body.textContent).not.toMatch(/부담 (낮음|높음)/);
   });
+  // 2026-12-28: 유제품이 든 메뉴는 펼치지 않아도 우유 없이 고르는 법이 보인다(lib/dairyFreeOrder.ts).
+  it('유제품이 든 메뉴는 펼치지 않은 줄에 우유 없이 주문하거나 대신 고르는 법이 보인다', () => {
+    store().setTab('dining');
+    mount();
+    const row = (name: RegExp, brand: string) => screen.getAllByRole('button', { name }).find((b) => b.textContent!.includes(brand))!.closest('li')!;
+    const latte = row(/^카페 라떼/, '스타벅스');
+    expect(latte.querySelector('[aria-expanded="true"]')).toBeNull();
+    expect(within(latte).getByText('우유 없이 주문')).toBeTruthy();
+    expect(latte.textContent).toContain('우유를 두유나 오트 음료로 바꿀 수 있는지 물어보세요.');
+    const alien = row(/^엄마는 외계인/, '배스킨라빈스');
+    expect(within(alien).getByText('대신 고르기')).toBeTruthy();
+    expect(alien.textContent).toContain('아메리카노');
+    // 우유 여부를 모르는 메뉴와 우유가 없는 메뉴에는 보이지 않는다.
+    for (const li of [screen.getByRole('button', { name: GOOBNE_ORIGINAL }).closest('li')!, row(/^아메리카노/, '스타벅스')]) {
+      expect(within(li).queryByText('우유 없이 주문')).toBeNull();
+      expect(within(li).queryByText('대신 고르기')).toBeNull();
+    }
+    expect(screen.getByText('공개된 메뉴 구성으로 어림잡은 정보입니다. 우유 성분은 매장에 확인하세요.')).toBeTruthy();
+    // 펼친 설명의 "안전하게 주문하기"는 "주문할 때"로 바뀌었다.
+    fireEvent.click(within(latte).getByRole('button', { name: /^카페 라떼/ }));
+    expect(within(latte).getByText('주문할 때')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('안전하게 주문하기');
+  });
   it('목록의 등급 표시에는 숫자를 보이지 않는다', () => {
     store().setTab('dining');
     mount();

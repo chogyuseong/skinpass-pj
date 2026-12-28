@@ -1,6 +1,8 @@
 /**
  * 카페·외식 메뉴 목록. 검색, 분류, 함정 필터와 펼침 설명을 다룬다.
  * 줄마다 종류 그림(ui/FoodIcon.tsx)이 붙고, 처음 8줄은 차례로 올라오며, 펼친 설명은 180ms에 나타난다(2026-12-25).
+ * 유제품이 든 메뉴는 펼치지 않아도 줄 아래에 "우유 없이 주문" 또는 "대신 고르기"가 보인다(lib/dairyFreeOrder.ts, 2026-12-28).
+ * 이 줄은 펼침 버튼 밖에 둔다. 버튼 안에 두면 "아메리카노"처럼 대신 고를 메뉴 이름이 버튼의 이름이 되어 화면 읽기가 헷갈린다.
  */
 
 import { useQuery } from '@tanstack/react-query';
@@ -10,6 +12,7 @@ import { FRANCHISE_MENUS } from '../../../shared/data/seedData.ts';
 import { isDairyTrap, matchByAlias, matchMenus } from '../../../shared/engine/search.ts';
 import type { FranchiseCategory, FranchiseMenu } from '../../../shared/types/domain.ts';
 import { fetchMenus } from '../../lib/api.ts';
+import { dairyFreeOrder } from '../../lib/dairyFreeOrder.ts';
 import { menuAxes } from '../../lib/menu.ts';
 import { todayCountOf, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
@@ -36,7 +39,9 @@ function MenuRow({ menu, open, onToggle, order }: { menu: FranchiseMenu; open: b
   const eaten = scalePortion({ axes: menuAxes(menu), totalScore: menu.totalScore }, portion);
   useEffect(() => { if (focusId === menu.id) ref.current?.scrollIntoView?.({ block: 'center' }); }, [focusId, menu.id]);
   const rise = riseIn(order, profile.strictDairyFree);
-  const details: [string, string | null][] = [['숨은 함정', menu.hiddenTrapNote], ['안전하게 주문하기', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];
+  // "안전하게"는 우유 알레르기에 안전하다는 말로 읽혀 "주문할 때"로 바꿨다(2026-12-28).
+  const details: [string, string | null][] = [['숨은 함정', menu.hiddenTrapNote], ['주문할 때', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];
+  const howTo = dairyFreeOrder(menu);
   return (
     <li ref={ref} className={`card overflow-hidden ${rise.className}`} style={rise.style}>
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-16 w-full flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pl-3 pr-4 text-left">
@@ -58,6 +63,12 @@ function MenuRow({ menu, open, onToggle, order }: { menu: FranchiseMenu; open: b
           <ChevronDown size={20} strokeWidth={1.5} aria-hidden="true" className={`transition-transform duration-180 ${open ? 'rotate-180' : ''}`} />
         </span>
       </button>
+      {howTo && (
+        <p className="border-t border-hairline px-4 py-2.5 text-sm">
+          <b className="font-semibold">{howTo.kind === 'order' ? '우유 없이 주문' : '대신 고르기'}</b>
+          <span className="text-ink-secondary">: {howTo.text}</span>
+        </p>
+      )}
       {open && (
         // 펼친 설명은 180ms에 살짝 내려오며 나타난다(index.css의 .expand-in).
         <div className="expand-in border-t border-hairline bg-canvas px-4 pb-4 pt-3">
@@ -122,7 +133,9 @@ export function DiningExplorer() {
           </span>
         </label>
       </div>
-      <p className="px-6 pb-2 pt-3 text-sm text-ink-muted" aria-live="polite">메뉴 {visible.length}개 · 공개된 메뉴 구성으로 어림잡은 정보입니다</p>
+      {/* 어림 안내는 고정이라 읽기 영역(aria-live) 밖에 둔다. 메뉴 수가 바뀔 때마다 다시 읽지 않게 하려는 것이다. */}
+      <p className="px-6 pt-3 text-sm text-ink-muted">공개된 메뉴 구성으로 어림잡은 정보입니다. 우유 성분은 매장에 확인하세요.</p>
+      <p className="px-6 pb-2 text-sm text-ink-muted" aria-live="polite">메뉴 {visible.length}개</p>
       <ul className="space-y-2 px-5 pb-6">
         {visible.map((m, i) => <MenuRow key={m.id} menu={m} order={i} open={open === m.id} onToggle={() => setOpen(open === m.id ? null : m.id)} />)}
       </ul>
