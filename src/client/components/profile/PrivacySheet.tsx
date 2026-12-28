@@ -4,7 +4,6 @@
  */
 
 import { X } from 'lucide-react';
-import { features } from '../../features.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 
 const SECTIONS: readonly [string, string][] = [
@@ -15,10 +14,8 @@ const SECTIONS: readonly [string, string][] = [
   ['기록 지우기', '프로필의 모든 기록 지우기를 누르면 이 기기의 기록이 지워집니다. 브라우저의 사이트 데이터를 지워도 함께 지워지니 필요하면 먼저 내보내세요.'],
   ['상품 정보의 출처', '일부 상품 정보는 Open Food Facts(ODbL)에서 가져왔습니다. 나머지 근거는 상품마다 표시합니다.'],
 ];
-const PHOTO: [string, string] = ['라벨 사진', '라벨을 촬영하면 사진이 판독을 위해 Google Gemini로 전송됩니다.'];
 
 export function PrivacySheet({ onClose }: { onClose: () => void }) {
-  const sections = features.photoScan ? [...SECTIONS.slice(0, 3), PHOTO, ...SECTIONS.slice(4)] : SECTIONS;
   return (
     <Sheet label="개인정보 안내" onClose={onClose}>
       <div className="sticky top-0 flex items-center justify-between border-b border-hairline bg-surface py-1 pl-4 pr-1">
@@ -26,7 +23,7 @@ export function PrivacySheet({ onClose }: { onClose: () => void }) {
         <button type="button" onClick={onClose} aria-label="개인정보 안내 닫기" className="grid size-11 place-items-center"><X size={20} strokeWidth={1.5} /></button>
       </div>
       <article className="space-y-4 p-4 pb-[calc(16px+env(safe-area-inset-bottom))]">
-        {sections.map(([title, body]) => <section key={title}><h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm text-ink-secondary">{body}</p></section>)}
+        {SECTIONS.map(([title, body]) => <section key={title}><h3 className="font-semibold">{title}</h3><p className="mt-1 text-sm text-ink-secondary">{body}</p></section>)}
       </article>
     </Sheet>
   );

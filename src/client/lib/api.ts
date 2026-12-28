@@ -10,7 +10,7 @@ import { normalizeBarcode } from '../../shared/engine/barcode.ts';
 import { isDairyBlocked, newerProduct } from '../../shared/engine/productAnalysis.ts';
 import { matchProducts } from '../../shared/engine/search.ts';
 import { z } from 'zod';
-import { extractedFoodSchema, menuSchema, productSchema, type DairyStatus, type ExtractedFoodPayload, type FranchiseMenu, type Product, type SkinProfile } from '../../shared/types/domain.ts';
+import { menuSchema, productSchema, type DairyStatus, type FranchiseMenu, type Product } from '../../shared/types/domain.ts';
 
 /** 사용자에게 그대로 보여줄 수 있는 안내 문구를 담은 오류 */
 export class ApiError extends Error {
@@ -152,11 +152,3 @@ export async function fetchMenus(): Promise<readonly FranchiseMenu[]> {
   }
 }
 
-export async function scanLabel(image: { imageBase64: string; mimeType: string }, profile: SkinProfile) {
-  const body = await request<{ extracted: ExtractedFoodPayload; alternatives: Product[] }>(
-    '/api/scan/vision',
-    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...image, profile }) },
-    12_000,
-  );
-  return { extracted: extractedFoodSchema.parse(body.extracted), alternatives: validProducts(z.array(z.unknown()).parse(body.alternatives)) };
-}

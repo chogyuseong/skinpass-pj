@@ -1,29 +1,28 @@
 /**
- * 스캔 화면. 바코드 인식, 사진 판독(꺼져 있으면 숨김), 예시 상품, 미등록 상품 안내를 다룬다.
+ * 스캔 화면. 바코드 인식, 예시 상품, 미등록 상품 안내를 다룬다. 바코드 전용이다.
+ * 라벨 사진 판독(한 업체의 모델 전용)은 2026-12-28에 지웠다. 음식 사진은 따로 화면을 둔다(설계 docs/superpowers/specs/2026-12-28-food-photo-design.md).
  * 카메라가 켜져 있고 찾는 중이 아닐 때 틀 안에 오르내리는 선이 보인다(index.css의 .scan-line). 예시 목록은 차례로 올라온다(2026-12-25).
  *
- * run()이 한 번에 하나의 작업만 실행하고, 다른 화면이 열리면 진행 중이던 결과를 버린다.
+ * run()이 한 번에 하나의 작업만 실행하고, 다른 화면이 열리면 진행 중이던 결과를 버린다(확인할 테스트: tests/client.test.tsx "바코드를 찾는 동안").
+
  * 새 작업을 추가할 때도 run()을 거쳐야 늦게 온 결과가 보고 있는 화면을 바꾸지 않는다.
  */
 
-import { Camera, ImageUp, ListChecks, LoaderCircle, ScanBarcode, X } from 'lucide-react';
+import { ListChecks, LoaderCircle, ScanBarcode, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { PRODUCTS } from '../../../shared/data/seedData.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import type { Product } from '../../../shared/types/domain.ts';
-import { ApiError, lookupBarcode, scanLabel, type BarcodeResult } from '../../lib/api.ts';
+import { ApiError, lookupBarcode, type BarcodeResult } from '../../lib/api.ts';
 import { track } from '../../lib/usage.ts';
-import { compressImage } from '../../lib/imageCompress.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
 import { foodArt } from '../../lib/foodKind.ts';
 import { riseIn } from '../../lib/riseIn.ts';
-import { features } from '../../features.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
-import type { Inspection } from '../result/ResultDrawer.tsx';
 import { CheckinReminder } from '../log/CheckinReminder.tsx';
 import { UnknownProductSheet } from './UnknownProductSheet.tsx';
 import { useCamera } from './useCamera.ts';
@@ -57,11 +56,10 @@ export function LoadStrip() {
 // 카메라 화면의 네 모서리 표시
 const CORNERS = ['left-0 top-0 border-l-2 border-t-2', 'right-0 top-0 border-r-2 border-t-2', 'bottom-0 left-0 border-b-2 border-l-2', 'bottom-0 right-0 border-b-2 border-r-2'];
 
-export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, onSearch, typedCode, onTypedCodeHandled }: {
+export function ScannerView({ paused, onProduct, onBarcode: onFound, onSearch, typedCode, onTypedCodeHandled }: {
   paused: boolean;
   onProduct: (p: Product) => void;
   onBarcode: (found: BarcodeResult) => void;
-  onInspect: (i: Inspection) => void;
   onSearch: () => void;
   /** 검색에 입력한 바코드 숫자. 있으면 카메라로 읽은 것처럼 조회한다. */
   typedCode: string | null;
@@ -70,22 +68,20 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
   const profile = useSkinPassStore((s) => s.profile);
   const cameraStarted = useSkinPassStore((s) => s.cameraStarted);
   const startCamera = useSkinPassStore((s) => s.startCamera);
-  const [busy, setBusy] = useState<'barcode' | 'label' | null>(null);
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [samples, setSamples] = useState(false);
-  const captureInput = useRef<HTMLInputElement>(null);
-  const galleryInput = useRef<HTMLInputElement>(null);
   // 작업 번호. 취소하면 늘어나, 이전 작업의 결과가 화면에 반영되지 않는다.
   const runId = useRef(0);
   const working = useRef(false);
   const [unknown, setUnknown] = useState<string | null>(null);
   const suspended = paused || samples || unknown !== null;
   useEffect(() => {
-    // 다른 화면이 열리면 진행 중이던 판독 결과를 버려 사용자가 보는 상품이 바뀌지 않게 한다.
+    // 다른 화면이 열리면 진행 중이던 조회 결과를 버려 사용자가 보는 상품이 바뀌지 않게 한다.
     const cancel = () => { runId.current++; working.current = false; };
     if (suspended) {
       cancel();
-      setBusy(null);
+      setBusy(false);
     }
     return cancel;
   }, [suspended]);
@@ -93,26 +89,26 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
   const suspendedRef = useRef(suspended);
   useEffect(() => { suspendedRef.current = suspended; });
 
-  async function run(kind: 'barcode' | 'label', task: () => Promise<() => void>) {
+  async function run(task: () => Promise<() => void>) {
     if (working.current || suspendedRef.current) return;
     working.current = true;
     const id = ++runId.current;
-    setBusy(kind);
+    setBusy(true);
     setMessage(null);
     try {
       const show = await task();
       if (id === runId.current) show();
     } catch (error) {
-      if (id === runId.current) setMessage(error instanceof ApiError ? error.message : '사진을 읽지 못했습니다. 다시 촬영해 주세요.');
+      if (id === runId.current) setMessage(error instanceof ApiError ? error.message : '상품을 찾지 못했습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
       if (id === runId.current) {
         working.current = false;
-        setBusy(null);
+        setBusy(false);
       }
     }
   }
   // 404는 미등록 상품 안내로, 그 밖의 오류는 문구로 보여준다. 연결 문제를 미등록으로 말하지 않는다.
-  const onBarcode = (code: string) => void run('barcode', async () => {
+  const onBarcode = (code: string) => void run(async () => {
     try {
       const found = await lookupBarcode(code);
       // 결과를 실제로 보여 줄 때만 센다. 그 전에 취소된 조회는 세지 않는다(독립 리뷰 22-5).
@@ -139,23 +135,6 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
     const timer = setTimeout(() => setSlow(true), 4000);
     return () => clearTimeout(timer);
   }, [state, suspended, cameraStarted]);
-  const analyzeImage = (source: Blob | HTMLVideoElement) => void run('label', async () => {
-    const { extracted, alternatives } = await scanLabel(await compressImage(source), profile);
-    return () => onInspect({ key: `scan-${Date.now()}`, payload: extracted, alternatives, freshness: null, product: null, byBarcode: false, sourceNote: '촬영한 사진에서 읽은 정보입니다. 빠지거나 잘못 읽은 글자가 있을 수 있습니다.' });
-  });
-  const shoot = () => {
-    const video = videoRef.current;
-    if (state === 'live' && video && video.videoWidth > 0) analyzeImage(video);
-    else captureInput.current?.click();
-  };
-  const fileInput = (ref: typeof captureInput, label: string, capture: boolean) => (
-    <input ref={ref} type="file" accept="image/*" {...(capture ? { capture: 'environment' as const } : {})} aria-label={label} tabIndex={-1} className="sr-only"
-      onChange={(e) => {
-        const file = e.target.files?.[0];
-        e.target.value = '';
-        if (file) analyzeImage(file);
-      }} />
-  );
   const live = state === 'live';
   // 카메라 영역은 내용(네모 틀 176px + 위아래 여백 48px = 224px)보다 작아지지 않는다. 글자를 키워 아래 버튼이 커지면 화면이 스크롤된다(전에는 카메라 영역이 사라졌다).
   // 높이를 220px로 고정했을 때는 글자를 2배로 키우면 "카메라 켜기" 버튼이 잘렸다(2026-12-09). 그래서 최소 높이를 내용에 맞춘다.
@@ -178,7 +157,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
             {busy ? (
               <p className={`inline-flex items-center gap-2 px-3 py-2 ${live ? 'bg-ink' : ''}`}>
                 <LoaderCircle size={20} strokeWidth={1.5} className="animate-spin" aria-hidden="true" />
-                {busy === 'label' ? '라벨을 읽고 있습니다' : '상품을 찾고 있습니다'}
+                상품을 찾고 있습니다
               </p>
             ) : message ? (
               <p className={`px-3 py-2 ${live ? 'bg-ink' : ''}`}>{message}</p>
@@ -207,27 +186,12 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onInspect, 
       </section>
       <div className="shrink-0 bg-surface px-4 pb-4 pt-3">
         {/* 카메라가 꺼져 있으면 화면 안의 "바코드를 비추면 상품을 찾아 드립니다"와 겹치므로 숨긴다. */}
-        {cameraStarted && <p className="text-center text-sm text-ink-secondary">{features.photoScan ? '바코드는 비추기만, 원재료명은 촬영하세요' : '상품 바코드를 네모 안에 비춰 주세요'}</p>}
-        {features.photoScan && <>
-        <p className="text-center text-xs text-ink-muted">촬영한 사진은 판독을 위해 Google Gemini로 전송됩니다</p>
-        <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center">
-          <button type="button" disabled={busy !== null} onClick={() => galleryInput.current?.click()} className="flex min-h-11 items-center gap-2 justify-self-start text-sm disabled:opacity-50">
-            <ImageUp size={20} strokeWidth={1.5} aria-hidden="true" />사진 올리기
-          </button>
-          <button type="button" disabled={busy !== null} onClick={shoot} aria-label="원재료명 촬영" className="grid size-16 place-items-center rounded-full border-2 border-ink disabled:opacity-50">
-            <span className="grid size-12 place-items-center rounded-full bg-ink text-white"><Camera size={20} strokeWidth={1.5} aria-hidden="true" /></span>
-          </button>
-        </div>
-        </>}
-        {!features.photoScan && (
-          <button type="button" onClick={onSearch} className="btn-secondary mt-3 h-12 w-full">이름·바코드 숫자로 찾기</button>
-        )}
+        {cameraStarted && <p className="text-center text-sm text-ink-secondary">상품 바코드를 네모 안에 비춰 주세요</p>}
+        <button type="button" onClick={onSearch} className="btn-secondary mt-3 h-12 w-full">이름·바코드 숫자로 찾기</button>
         <button type="button" onClick={() => setSamples(true)} className="btn-secondary mt-3 h-12 w-full text-sm">
           <ListChecks size={20} strokeWidth={1.5} aria-hidden="true" />예시 상품으로 바로 체험
         </button>
       </div>
-      {features.photoScan && fileInput(captureInput, '카메라로 촬영', true)}
-      {features.photoScan && fileInput(galleryInput, '사진 선택', false)}
       {unknown && <UnknownProductSheet barcode={unknown} onClose={() => setUnknown(null)} onSearch={() => { setUnknown(null); onSearch(); }} />}
       {samples && (
         <Sheet label="예시 상품" onClose={() => setSamples(false)}>

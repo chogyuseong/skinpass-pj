@@ -6,7 +6,6 @@ import { useRef, useState, type ReactNode } from 'react';
 import { BRAND } from '../../../shared/config/brand.ts';
 import type { SkinType } from '../../../shared/types/domain.ts';
 import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
-import { features } from '../../features.ts';
 import { MAX_BACKUP_BYTES, buildBackup, mergeBackup, parseBackup } from '../../lib/backup.ts';
 import { InstallHint } from '../onboarding/InstallHint.tsx';
 import { PrivacySheet } from './PrivacySheet.tsx';
@@ -79,7 +78,7 @@ export function ProfileView() {
       <ReminderSettings />
       <section className="card p-5">
         <h2 className="font-semibold">내 데이터</h2>
-        <p className="mt-1 text-sm text-ink-secondary">설정과 기록은 이 기기에만 저장됩니다. 아침 체크인 알림을 켜면 알림 주소와 받을 시각만 서버에 저장됩니다.{features.photoScan && ' 라벨을 촬영하면 사진이 판독을 위해 Google Gemini로 전송됩니다.'}</p>
+        <p className="mt-1 text-sm text-ink-secondary">설정과 기록은 이 기기에만 저장됩니다. 아침 체크인 알림을 켜면 알림 주소와 받을 시각만 서버에 저장됩니다.</p>
         <div className="mt-3"><InstallHint /></div>
         <div className="mt-3 grid grid-cols-2 gap-2">
           <button type="button" onClick={exportFile} className="btn-secondary min-h-11 text-sm">기록 내보내기</button>

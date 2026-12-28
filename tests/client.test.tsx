@@ -5,9 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest';
 import { App } from '../src/client/App.tsx';
 import { ResultDrawer } from '../src/client/components/result/ResultDrawer.tsx';
 import { createBarcodeGate } from '../src/client/components/scanner/barcodeGate.ts';
-import { fetchMenus, fetchProduct, lookupBarcode, reconcile, scanLabel, searchProducts } from '../src/client/lib/api.ts';
+import { fetchMenus, fetchProduct, lookupBarcode, reconcile, searchProducts } from '../src/client/lib/api.ts';
 import { dayLabel } from '../src/client/lib/format.ts';
-import * as imageCompress from '../src/client/lib/imageCompress.ts';
 import { fitWithin } from '../src/client/lib/imageCompress.ts';
 import { buildPreview } from '../src/client/lib/previewData.ts';
 import { guardSaved, restore, todayLoad, useSkinPassStore } from '../src/client/store/useSkinPassStore.ts';
@@ -19,21 +18,17 @@ import { SEARCH_ALIASES } from '../src/shared/data/searchAliases.ts';
 import { initials, isDairyTrap, isInitials, isLatin, matchByAlias, matchMenusByInitials, matchProductsByInitials } from '../src/shared/engine/search.ts';
 import { DEFAULT_PROFILE, type SkinStatus } from '../src/shared/types/domain.ts';
 
-vi.mock('../src/client/lib/imageCompress.ts', async (original) => ({ ...(await original<typeof imageCompress>()), compressImage: vi.fn() }));
 const scanned = vi.hoisted(() => ({ current: null as ((code: string) => void) | null }));
 vi.mock('../src/client/components/scanner/useCamera.ts', async (original) => {
   const real = await original<typeof import('../src/client/components/scanner/useCamera.ts')>();
   return { useCamera: (paused: boolean, onBarcode: (code: string) => void) => { scanned.current = onBarcode; return real.useCamera(paused, onBarcode); } };
 });
-const compress = vi.mocked(imageCompress.compressImage);
-import { features } from '../src/client/features.ts';
 const store = () => useSkinPassStore.getState();
 const AXES = { dairy: 29, sugar: 0, carb: 0, fat: 0 };
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
   vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
-  features.photoScan = false;
   localStorage.clear();
   store().resetAll();
   // 이 파일은 시작 안내를 마친 뒤의 화면을 다룬다. 시작 안내 자체는 tests/onboarding.test.tsx에서 확인한다.
@@ -160,7 +155,7 @@ describe('API 연결', () => {
   });
   it('HTML 응답을 결과로 쓰지 않는다', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>')));
-    await expect(scanLabel({ imageBase64: 'A', mimeType: 'image/jpeg' }, DEFAULT_PROFILE)).rejects.toThrow();
+    await expect(lookupBarcode('8800000000001')).rejects.toThrow();
   });
 });
 
@@ -245,17 +240,18 @@ describe('서버의 최신 정보 반영', () => {
   });
 });
 
-describe('사진 판독을 끈 상태', () => {
-  it('촬영·사진 올리기·Gemini 안내가 어디에도 없다', () => {
+// 2026-12-28: 사진 판독(한 업체 전용)을 지웠다. 음식 사진은 Task 4에서 새 화면으로 들어온다.
+describe('사진 판독이 없는 상태', () => {
+  it('촬영·사진 올리기·사진 전송 안내가 어디에도 없다', () => {
     mount();
     for (const name of ['원재료명 촬영', '사진 올리기']) expect(screen.queryByRole('button', { name })).toBeNull();
     expect(screen.queryByLabelText('사진 선택')).toBeNull();
-    expect(document.body.textContent).not.toMatch(/Gemini|촬영|사진/);
+    expect(document.body.textContent).not.toMatch(/촬영|사진/);
     click('프로필');
-    expect(document.body.textContent).not.toMatch(/Gemini|촬영|사진/);
+    expect(document.body.textContent).not.toMatch(/촬영|사진/);
     click('검색');
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: '없는상품' } });
-    expect(document.body.textContent).not.toMatch(/Gemini|촬영|사진/);
+    expect(document.body.textContent).not.toMatch(/촬영|사진/);
   });
 });
 
@@ -722,35 +718,29 @@ describe('화면', () => {
     gate.resume(20000);
     expect(gate.accept('b', 20500)).toBe(false);
   });
-  it('촬영 화면에서 사진 전송을 알린다', () => {
-    features.photoScan = true;
-    mount();
-    expect(screen.getByText(/Google Gemini로 전송/)).toBeTruthy();
-  });
-  it('판독을 기다리는 동안 연 상품을 늦은 결과가 바꾸지 않는다', async () => {
-    features.photoScan = true;
+  // 전에는 사진 판독으로 확인하던 run()의 규칙을 바코드로 확인한다(2026-12-28 사진 판독을 지움). 음식 사진 화면의 같은 규칙은 Task 4에서 확인한다.
+  it('바코드를 찾는 동안 연 상품을 늦은 결과가 바꾸지 않는다', async () => {
     let reply!: (r: Response) => void;
-    vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('vision') ? new Promise<Response>((r) => { reply = r; }) : Promise.reject(new TypeError('offline'))));
-    compress.mockResolvedValueOnce({ imageBase64: 'AAAA', mimeType: 'image/jpeg' });
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('/barcode/') ? new Promise<Response>((r) => { reply = r; }) : Promise.reject(new TypeError('offline'))));
     mount();
-    fireEvent.change(screen.getByLabelText('사진 선택'), { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } });
-    await waitFor(() => expect(reply).toBeTruthy());
+    await act(async () => { scanned.current!('8800000000001'); await new Promise((r) => setTimeout(r, 10)); });
+    expect(reply).toBeTruthy();
     openSample(/바나나맛 가공유/);
     await act(async () => {
-      reply(Response.json({ extracted: { ...toPayload(PRODUCTS[0]!), productName: '늦은 결과' }, alternatives: [] }));
+      reply(Response.json({ product: { ...PRODUCTS[0]!, id: 'p-late', barcode: '8800000000001', name: '늦은 결과' }, alternatives: [] }));
       await new Promise((r) => setTimeout(r, 20));
     });
     expect(screen.getByRole('dialog', { name: /바나나맛 가공유/ })).toBeTruthy();
+    expect(screen.queryByText('늦은 결과')).toBeNull();
   });
-  it('다른 화면이 열린 뒤 고른 사진은 판독하지 않는다', async () => {
-    features.photoScan = true;
-    compress.mockClear();
+  it('다른 화면이 열린 뒤 읽힌 바코드는 찾지 않는다', async () => {
+    const fetchMock = vi.fn(async (_url: string) => { throw new TypeError('offline'); });
+    vi.stubGlobal('fetch', fetchMock);
     mount();
-    const input = screen.getByLabelText('사진 선택');
     openSample(/바나나맛 가공유/);
-    fireEvent.change(input, { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } });
-    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
-    expect(compress).not.toHaveBeenCalled();
+    fetchMock.mockClear();
+    await act(async () => { scanned.current!('8800000000001'); await new Promise((r) => setTimeout(r, 20)); });
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/barcode/'))).toEqual([]);
   });
   it('늦게 온 첫 스트림이 두 번째 스트림을 끊지 않는다', async () => {
     const grants: ((s: MediaStream) => void)[] = [];

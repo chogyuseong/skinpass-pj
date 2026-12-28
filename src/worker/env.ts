@@ -7,12 +7,16 @@ import type { D1Database } from '@cloudflare/workers-types';
 
 export interface Env {
   DB?: D1Database;
-  GEMINI_API_KEY?: string;
-  GEMINI_MODEL?: string;
   /** 로컬 개발에서만 허용할 출처 */
   DEV_ORIGIN?: string;
-  /** 'on'일 때만 사진을 Gemini로 보낸다. */
-  PHOTO_SCAN?: string;
+  /**
+   * 음식 사진 모델(photo/registry.ts). PHOTO_PROVIDER는 등록표의 이름, PHOTO_API_KEY는 wrangler secret, PHOTO_MODEL은 그 업체의 모델 이름.
+   * 하나라도 없거나 DB가 없으면 사진을 밖으로 보내지 않는다. PHOTO_DAILY_LIMIT는 서비스 전체의 하루 상한(기본 200).
+   */
+  PHOTO_PROVIDER?: string;
+  PHOTO_API_KEY?: string;
+  PHOTO_MODEL?: string;
+  PHOTO_DAILY_LIMIT?: string;
   REQUEST_LIMITER?: Env['SCAN_LIMITER'];
   /** 이름 검색의 호출 제한. 글자를 칠 때마다 요청이 가므로 다른 것보다 넉넉하게 둔다. */
   SEARCH_LIMITER?: Env['SCAN_LIMITER'];

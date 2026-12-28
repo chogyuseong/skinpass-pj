@@ -30,19 +30,6 @@ const BASE = 'https://skinpass.example';
 const get = (path: string, env: Env = {}) => app.request(BASE + path, {}, env);
 const post = (path: string, body: unknown, env: Env = {}, headers: Record<string, string> = {}) =>
   app.request(BASE + path, { method: 'POST', body: JSON.stringify(body), headers: { 'content-type': 'application/json', ...headers } }, env);
-const image = { imageBase64: '/9j/4AAQSkZJRg==', mimeType: 'image/jpeg', profile: DEFAULT_PROFILE };
-const KEY: Env = { GEMINI_API_KEY: 'secret-key', PHOTO_SCAN: 'on' };
-const extracted = {
-  isFoodLabel: true, productName: '초코 과자', rawIngredientsText: '밀가루, 설탕, 탈지분유', ingredients: ['밀가루', '설탕', '탈지분유'],
-  allergyStatement: '밀, 우유 함유', crossContaminationText: '',
-  nutrition: { sugarGrams: 20, transFatGrams: 0, carbsGrams: 30, fiberGrams: null },
-};
-const gemini = (payload: unknown, status = 200) => {
-  const mock = vi.fn<typeof fetch>(async () =>
-    Response.json({ candidates: [{ content: { parts: [{ text: typeof payload === 'string' ? payload : JSON.stringify(payload) }] } }] }, { status }));
-  vi.stubGlobal('fetch', mock);
-  return mock;
-};
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe.each<[string, Env]>([
@@ -112,92 +99,17 @@ it('테이블 누락이 아닌 D1 오류는 내장 데이터로 숨기지 않는
   expect(await res.text()).not.toContain('D1 down');
 });
 
-describe('POST /api/scan/vision', () => {
-  it('추출 결과를 엔진으로 채점한다', async () => {
-    const mock = gemini(extracted);
-    const res = await post('/api/scan/vision', image, KEY);
-    expect(res.status).toBe(200);
-    const body = await res.json() as { result: { axes: object }; alternatives: unknown[] };
-    expect(body.result.axes).toEqual({ dairy: 29, sugar: 28, carb: 20, fat: 0 });
-    expect(body.alternatives.length).toBeGreaterThan(0);
-    const [url, init] = mock.mock.calls[0]!;
-    expect(String(url)).not.toContain('secret-key');
-    expect(new Headers(init!.headers).get('x-goog-api-key')).toBe('secret-key');
-    expect(JSON.parse(String(init!.body)).generationConfig).toMatchObject({ responseMimeType: 'application/json', responseSchema: { type: 'OBJECT' } });
-  });
-  it('모델이 점수를 끼워 넣어도 무시한다', async () => {
-    gemini({ ...extracted, totalScore: 0, grade: 'CLEAN' });
-    const body = await (await post('/api/scan/vision', image, KEY)).json() as { result: { totalScore: number }; extracted: object };
-    expect(body.result.totalScore).toBe(92);
-    expect(body.extracted).not.toHaveProperty('totalScore');
-  });
-  it('모델 이름을 설정으로 바꿀 수 있다', async () => {
-    const mock = gemini(extracted);
-    await post('/api/scan/vision', image, { ...KEY, GEMINI_MODEL: 'gemini-3.5-flash' });
-    expect(String(mock.mock.calls[0]![0])).toContain('/gemini-3.5-flash:generateContent');
-  });
-  test.each([['라벨이 아님', { ...extracted, isFoodLabel: false }], ['근거가 빔', { ...extracted, ingredients: [], rawIngredientsText: '', allergyStatement: '', nutrition: { sugarGrams: null, transFatGrams: null, carbsGrams: null, fiberGrams: null } }]])(
-    '%s이면 422', async (_, payload) => {
-      gemini(payload);
-      const res = await post('/api/scan/vision', image, KEY);
-      expect(res.status).toBe(422);
-      expect(await res.json()).toMatchObject({ message: '원재료명이나 영양성분표가 잘 보이도록 가까이서 다시 촬영해 주세요' });
-    });
-  test.each([['깨진 JSON', '{"isFood'], ['누락된 필드', { isFoodLabel: true }], ['음수 영양', { ...extracted, nutrition: { ...extracted.nutrition, sugarGrams: -3 } }], ['과도한 길이', { ...extracted, rawIngredientsText: '가'.repeat(9000) }]])(
-    '%s은 502', async (_, payload) => {
-      gemini(payload);
-      expect((await post('/api/scan/vision', image, KEY)).status).toBe(502);
-    });
-  it('외부 오류 내용과 키를 노출하지 않는다', async () => {
-    gemini('secret-key upstream detail', 500);
-    const res = await post('/api/scan/vision', image, KEY);
-    expect(res.status).toBe(502);
-    expect(await res.text()).not.toMatch(/secret-key|upstream/);
-  });
-  it('8초가 지나면 요청을 끊고 504', async () => {
-    vi.useFakeTimers();
-    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) =>
-      new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(init.signal!.reason)))));
-    const pending = Promise.resolve(post('/api/scan/vision', image, KEY));
-    let settled = false;
-    void pending.then(() => { settled = true; });
-    await vi.advanceTimersByTimeAsync(7900);
-    expect(settled).toBe(false);
-    await vi.advanceTimersByTimeAsync(200);
-    expect((await pending).status).toBe(504);
-  });
-  it('키가 없으면 503이고 외부 호출이 없다', async () => {
-    const mock = gemini(extracted);
-    expect((await post('/api/scan/vision', image, { PHOTO_SCAN: 'on' })).status).toBe(503);
-    expect(mock).not.toHaveBeenCalled();
-  });
-  test.each([['형식', { ...image, mimeType: 'image/svg+xml' }], ['base64', { ...image, imageBase64: '<script>' }], ['프로필', { ...image, profile: {} }], ['빈 본문', {}]])(
-    '잘못된 %s은 400', async (_, body) => expect((await post('/api/scan/vision', body, KEY)).status).toBe(400));
-  it('큰 이미지는 413', async () => expect((await post('/api/scan/vision', { ...image, imageBase64: 'A'.repeat(3_000_000) }, KEY)).status).toBe(413));
-  it('다른 출처의 요청은 403', async () => {
-    const mock = gemini(extracted);
-    expect((await post('/api/scan/vision', image, KEY, { origin: 'https://evil.example' })).status).toBe(403);
-    expect(mock).not.toHaveBeenCalled();
-    expect((await post('/api/scan/vision', image, KEY, { origin: BASE })).status).toBe(200);
-    expect((await post('/api/scan/vision', image, KEY, { origin: 'http://localhost:5173' })).status).toBe(403);
-  });
-  it('키가 없어도 호출 한도를 먼저 검사한다', async () =>
-    expect((await post('/api/scan/vision', image, { PHOTO_SCAN: 'on', SCAN_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429));
-  it('호출 한도를 넘으면 429', async () => {
-    const mock = gemini(extracted);
-    expect((await post('/api/scan/vision', image, { ...KEY, SCAN_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429);
-    expect(mock).not.toHaveBeenCalled();
-  });
+// 사진 판독(/api/scan/vision, 한 업체의 모델 전용)은 2026-12-28에 음식 사진의 모델 자리(/api/photo)로 바꾸고 지웠다.
+// 모델이 비어 있으면 밖으로 보내지 않는 것은 tests/photoWorker.test.ts가 확인한다.
+it('옛 사진 판독 주소는 없다', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  expect((await post('/api/scan/vision', { imageBase64: '/9j/4AAQSkZJRg==', mimeType: 'image/jpeg', profile: DEFAULT_PROFILE }, { PHOTO_PROVIDER: 'old', PHOTO_API_KEY: 'k' })).status).toBe(404);
+  expect(fetchMock).not.toHaveBeenCalled();
 });
 
-describe('판독 결과의 대체품은 D1을 따른다', () => {
+describe('예시 상품의 대체품은 D1을 따른다', () => {
   const changed = () => ({ DB: fakeD1(sql('schema'), sql('seed'), "UPDATE products SET allergy_statement='우유 함유' WHERE id='p-dark-choco'; UPDATE products SET name='바뀐 아몬드' WHERE id='p-almond'; UPDATE products SET barcode='8801000000005' WHERE id='p-almond'; UPDATE products SET milk_on_label=0, verified_on=date('now','-1 day')") });
-  it('촬영 판독', async () => {
-    gemini(extracted);
-    const { alternatives } = await (await post('/api/scan/vision', { ...image, profile: { ...DEFAULT_PROFILE, strictDairyFree: true } }, { ...KEY, ...changed() })).json() as { alternatives: { id: string; name: string }[] };
-    expect(alternatives.map((a) => a.id)).not.toContain('p-dark-choco');
-    expect(alternatives.find((a) => a.id === 'p-almond')?.name).toBe('바뀐 아몬드');
-  });
   it('예시 상품', async () => {
     const res = await post('/api/scan/sample', { sampleId: 'p-dark-choco', profile: { ...DEFAULT_PROFILE, strictDairyFree: true } }, changed());
     expect(await res.json()).toMatchObject({ result: { grade: 'DAIRY_BLOCKED' } });
@@ -210,12 +122,6 @@ describe('POST /api/scan/sample', () => {
     expect(await res.json()).toMatchObject({ result: { axes: { dairy: 0 }, grade: 'CLEAN' } });
   });
   it('없는 예시는 404', async () => expect((await post('/api/scan/sample', { sampleId: 'x', profile: DEFAULT_PROFILE })).status).toBe(404));
-});
-
-test.each([[{}], [{ PHOTO_SCAN: 'off' }], [{ PHOTO_SCAN: 'true' }]])('사진 판독이 꺼져 있으면(%j) 키가 있어도 외부로 보내지 않는다', async (flag) => {
-  const mock = gemini(extracted);
-  expect((await post('/api/scan/vision', image, { GEMINI_API_KEY: 'k', ...flag })).status).toBe(503);
-  expect(mock).not.toHaveBeenCalled();
 });
 
 describe('POST /api/requests', () => {

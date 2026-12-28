@@ -116,7 +116,7 @@ export function App() {
     <>
       <AppShell searching={searching} setSearching={setSearching} onProduct={showProduct} onBarcode={(code) => { setTab('scan'); setTypedCode(code); }}>
         {tab === 'home' && <HomeView onProduct={showProduct} onSearch={() => setSearching(true)} />}
-        {tab === 'scan' && <ScannerView paused={inspection !== null || searching || !onboarded} onProduct={showProduct} onBarcode={(found) => show(found.hit, found.refresh, found.code)} onInspect={inspect} onSearch={() => setSearching(true)} typedCode={typedCode} onTypedCodeHandled={() => setTypedCode(null)} />}
+        {tab === 'scan' && <ScannerView paused={inspection !== null || searching || !onboarded} onProduct={showProduct} onBarcode={(found) => show(found.hit, found.refresh, found.code)} onSearch={() => setSearching(true)} typedCode={typedCode} onTypedCodeHandled={() => setTypedCode(null)} />}
         {tab === 'dining' && <DiningExplorer />}
         {tab === 'log' && <SkinLogView />}
         {tab === 'profile' && <ProfileView />}

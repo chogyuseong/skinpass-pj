@@ -14,7 +14,10 @@ run_worker_first = ["/api/*"]
 #   1. npx wrangler d1 create skinpass  (출력된 database_id로 아래 블록의 주석을 해제)
 #   2. npx wrangler d1 execute skinpass --remote --file=db/schema.sql
 #      npx wrangler d1 execute skinpass --remote --file=db/seed.sql
-#   (Gemini 키는 넣지 않는다. 사진 판독은 쓰지 않기로 했으며 이유는 배포이어하기.md에 있다)
+#   3. (음식 사진, 모델을 고른 뒤에만) 모델은 src/worker/photo/registry.ts의 PROVIDERS에 끼운다(docs/photo-provider.md).
+#      vars에 PHOTO_PROVIDER = "<등록표의 이름>", PHOTO_MODEL = "<모델 이름>"을, 필요하면 PHOTO_DAILY_LIMIT = "200"(서비스 전체 하루 상한)을 적고
+#      키는 npx wrangler secret put PHOTO_API_KEY 로 넣는다. 하나라도 없거나 D1이 없으면 사진을 밖으로 보내지 않고 앱은 "준비 중"을 보인다.
+#      법률 검토(미성년자 동의, 국외 이전) 전에는 켜지 않는다(결정 docs/decisions/0006).
 # 바인딩이 없으면 내장 시드 데이터로 동작한다.
 #
 # [[d1_databases]]
@@ -30,7 +33,6 @@ enabled = true
 invocation_logs = false
 
 [vars]
-GEMINI_MODEL = "gemini-2.5-flash"
 # 아침 체크인 알림(src/worker/push/). 운영 환경을 만들 때 환경마다 새 키 쌍을 만들어 공개키와 연락처를 여기에,
 # 개인키는 npx wrangler secret put VAPID_PRIVATE_KEY 로 넣는다(배포이어하기.md "배포 순서"). 비어 있으면 알림을 보내지 않는다.
 # VAPID_PUBLIC_KEY = ""
@@ -66,7 +68,7 @@ simple = { limit = 120, period = 60 }
 # 검증용 환경: npm run build && npx wrangler deploy --env staging
 [env.staging]
 # VAPID 개인키는 npx wrangler secret put VAPID_PRIVATE_KEY --env staging 으로 넣었다(공개키와 짝).
-vars = { GEMINI_MODEL = "gemini-2.5-flash", VAPID_PUBLIC_KEY = "BNJjBRaF6wpm20_STjkOHx9KCGyR-6NoKdciCtHnOqgtZxT8tzF9wHzLXBcnUOgnhdgKMnhdSAKX84_b-b1WlVA", VAPID_SUBJECT = "https://skinpass-staging.guseong-family.workers.dev" }
+vars = { VAPID_PUBLIC_KEY = "BNJjBRaF6wpm20_STjkOHx9KCGyR-6NoKdciCtHnOqgtZxT8tzF9wHzLXBcnUOgnhdgKMnhdSAKX84_b-b1WlVA", VAPID_SUBJECT = "https://skinpass-staging.guseong-family.workers.dev" }
 
 [env.staging.triggers]
 crons = ["*/10 * * * *"]
