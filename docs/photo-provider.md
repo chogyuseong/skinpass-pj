@@ -36,7 +36,7 @@
      },
    });
    ```
-2. `src/worker/photo/registry.ts`의 `PROVIDERS`에 한 줄을 더합니다: `이름: example`.
+2. `src/worker/photo/registry.ts`의 `PROVIDERS`에 한 줄을 더합니다: `이름: example`. 이때 `tests/photoWorker.test.ts`의 "PROVIDERS는 비어 있고" 테스트가 실패하는 것이 정상입니다. 순서와 할 일 전체는 [배포 이어하기](../배포이어하기.md)의 "AI 모델을 고르면 할 일"에 있습니다.
 3. `wrangler.toml`의 해당 환경 vars에 `PHOTO_PROVIDER = "이름"`을 넣고, 필요하면 `PHOTO_MODEL`과 `PHOTO_DAILY_LIMIT`도 넣습니다. 환경끼리 설정이 이어지지 않으므로 환경마다 넣습니다.
 4. 키를 비밀값으로 넣습니다: `npx wrangler secret put PHOTO_API_KEY --env staging`. 키는 저장소에 적지 않습니다(공개 저장소입니다).
 5. 배포한 뒤 `/api/photo/status`가 `{"ready":true,"vendor":"…"}`인지 봅니다.
@@ -66,7 +66,7 @@ PHOTO_PROVIDER=이름 PHOTO_API_KEY=... PHOTO_MODEL=... node scripts/photo-eval.
 - [ ] 스테이징에서 실제 휴대폰으로 사진 찍기, 동의, 결과, 기록까지 확인
 
 ## 5. 끄기
-`PHOTO_PROVIDER`를 비우고 배포하거나 `npx wrangler secret delete PHOTO_API_KEY`로 키를 지웁니다. 앱은 "준비 중"으로 돌아가고, 이미 남긴 기록은 그대로입니다. 이미 앱을 열어 둔 사람은 최대 1시간 동안 사진 버튼이 보일 수 있지만, 눌러도 준비 중이라는 안내가 나오고 사진은 업체로 가지 않습니다.
+`PHOTO_PROVIDER`를 비우고 배포하거나 `npx wrangler secret delete PHOTO_API_KEY --env staging`으로 키를 지웁니다. 앱은 "준비 중"으로 돌아가고, 이미 남긴 기록은 그대로입니다. 이미 앱을 열어 둔 사람은 최대 1시간 동안 사진 버튼이 보일 수 있지만, 눌러도 준비 중이라는 안내가 나오고 사진은 업체로 가지 않습니다.
 
 ## 6. 하루 사용량 보기
 서버가 모델을 부르려 한 수는 `usage_events`의 `photo_call`에 날짜별로 남습니다(상한을 넘어 막힌 것도 셉니다). `scripts/ops-report.sh`가 최근 7일을 보여 줍니다.
