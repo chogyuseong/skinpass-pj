@@ -1,10 +1,11 @@
 /**
  * 처음 여는 사람에게 보이는 시작 안내. 소개 → 질문 하나 순서다.
  *
- * - 소개 단계(intro): 앱이 무엇인지 말한다. 2026-12-28부터 앱의 중심은 "유제품 쉬기 8주"라 그것을 먼저 말하고,
- *   피부 문제의 이유를 진단하는 앱이 아니라는 것도 함께 적는다. 버튼은 "시작하기" 하나다. 질문은 아직 묻지 않는다.
+ * - 소개 단계(intro): 앱이 무엇인지 말한다. "먹는 것과 내 피부를 함께 봅니다"를 먼저 말하고(2026-12-28 음식 사진, 전에는 유제품 쉬기 8주가 제목이었다),
+ *   쉬기는 원하면 해 보는 것으로 적는다. 피부 문제의 이유를 진단하는 앱이 아니라는 것도 함께 적는다.
+ *   음식 사진은 서버에 모델이 있을 때만 켜지므로 여기서는 말하지 않는다(준비되지 않은 기능을 된다고 말하지 않는다). 버튼은 "시작하기" 하나다. 질문은 아직 묻지 않는다.
  *   홈과 같은 물방울(장식)이 한 방울 받아 차오르며 맞이한다. 휴대폰 높이 667px에서도 버튼이 스크롤 없이 보이게 한다.
- * - 질문 단계: 우유 알레르기가 있거나 우유를 꼭 피해야 하는지 하나만 묻는다. 바로 앞에서 "유제품을 8주 쉬어 보고"를 읽은 사람이 "네"를 고르기 쉬워서
+ * - 질문 단계: 우유 알레르기가 있거나 우유를 꼭 피해야 하는지 하나만 묻는다. 바로 앞에서 "유제품을 8주 쉬며"를 읽은 사람이 "네"를 고르기 쉬워서
  *   (그러면 차단 모드가 켜져 쉬기 카드가 사라진다) 쉬어 보려면 "아니요"를 고르라고 늘 적어 둔다(2026-12-28 검토). "네"를 고르면 유제품 완전 차단을 켜고, 홈은 쉬기를 권하지 않는다(우유 알레르기가 있는 사람에게
  *   처음 2주에 평소대로 먹으라고 하지 않기 위해서다). "아니요"면 홈에 쉬기 카드가 보인다. 쉬기 시작은 홈에서 따로 고른다.
  *   홈 화면 설치는 여기서 권하지 않고, 기록이 2번 쌓인 뒤 홈에서 권한다(lib/install.ts).
@@ -17,17 +18,17 @@
  * 확인할 테스트: tests/onboarding.test.tsx(시작 안내 화면: 소개, 예시 체험, 바로 시작, 질문)
  */
 
-import { CalendarCheck, Coffee, Lock, type LucideIcon } from 'lucide-react';
+import { CalendarCheck, Lock, Search, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { Sheet } from '../ui/Sheet.tsx';
 import { Logo } from '../ui/Logo.tsx';
 import { LoadDrop } from '../ui/LoadDrop.tsx';
 
-// 소개의 세 줄. 앞에 작은 그림을 붙였다(2026-12-25). 2026-12-28에 유제품 쉬기 8주에 맞춰 글을 바꿨다.
+// 소개의 세 줄. 앞에 작은 그림을 붙였다(2026-12-25). 2026-12-28 음식 사진에서 찾아보기를 먼저, 쉬기를 고를 수 있는 것으로 바꿨다.
 const INTRO_POINTS: readonly [LucideIcon, string][] = [
-  [CalendarCheck, '하루 두 번 누르면 됩니다. 어제 유제품을 먹었는지, 오늘 아침 피부가 어떤지입니다'],
-  [Coffee, '카페 메뉴와 상품에서 유제품을 찾아볼 수 있습니다'],
+  [Search, '상품과 카페 메뉴에 유제품, 당류, 기름이 많은지 찾아봅니다'],
+  [CalendarCheck, '원하면 유제품을 8주 쉬며 피부 기록을 비교해 볼 수 있습니다'],
   [Lock, '기록은 이 기기에만 저장됩니다'],
 ];
 
@@ -61,7 +62,7 @@ export function WelcomeSheet({ intro, onSkipIntro }: { intro: boolean; onSkipInt
             <h2 className="min-w-0"><Logo large /></h2>
           </div>
           <div>
-            <p className="text-lg leading-relaxed">유제품을 8주 쉬어 보고, 내 피부 기록이 어떻게 달라지는지 봅니다.</p>
+            <p className="text-lg leading-relaxed">먹는 것과 내 피부를 함께 봅니다</p>
             <p className="mt-1 text-sm text-ink-secondary">피부 문제의 이유를 진단하는 앱이 아닙니다. 쉬기 전과 쉬는 동안의 내 기록을 나란히 보여 드립니다.</p>
           </div>
           <ul className="space-y-2.5 text-sm text-ink-secondary">

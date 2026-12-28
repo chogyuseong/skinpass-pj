@@ -43,8 +43,9 @@ describe('쉬기 전', () => {
   it('일반 모드에는 쉬기 카드가 있고, 안내 창에서 "오늘부터 시작하기"를 눌러야 시작된다', () => {
     onDay(5);
     mount();
+    // 2026-12-28 음식 사진: 쉬기 카드는 한 줄이 되었고, "알아보기"가 시작 창을 연다.
     const card = screen.getByRole('region', { name: '유제품 쉬기 8주' });
-    fireEvent.click(within(card).getByRole('button', { name: '시작하기' }));
+    fireEvent.click(within(card).getByRole('button', { name: '알아보기' }));
     expect(store().dairyBreak).toBeNull();
     const sheet = screen.getByRole('dialog', { name: '유제품 쉬기 8주 시작하기' });
     expect(within(sheet).getByText(/하루 먹었어도 그대로 이어 가면 됩니다/)).toBeTruthy();
@@ -60,20 +61,21 @@ describe('쉬기 전', () => {
 
   it('안내 창을 닫으면 시작하지 않는다', () => {
     mount();
-    fireEvent.click(within(screen.getByRole('region', { name: '유제품 쉬기 8주' })).getByRole('button', { name: '시작하기' }));
+    fireEvent.click(within(screen.getByRole('region', { name: '유제품 쉬기 8주' })).getByRole('button', { name: '알아보기' }));
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '닫기' }));
     expect(store().dairyBreak).toBeNull();
   });
 
+  // 2026-12-28 음식 사진: 두 버튼은 "먹기 전에 확인"(home/EatCard.tsx)으로 옮겨 이름이 바뀌었다(사진 모델이 없을 때).
   it('차단 모드에는 쉬기 카드가 없고, 체크인과 두 버튼은 있다', () => {
     useSkinPassStore.setState({ profile: strict });
     mount();
     expect(screen.queryByRole('region', { name: '유제품 쉬기 8주' })).toBeNull();
     expect(screen.getByRole('group', { name: '오늘 아침 피부는 어떤가요' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '우유 없이 고르는 법' }));
+    fireEvent.click(screen.getByRole('button', { name: '카페·외식 메뉴' }));
     expect(store().tab).toBe('dining');
     act(() => store().setTab('home'));
-    fireEvent.click(screen.getByRole('button', { name: '상품 스캔' }));
+    fireEvent.click(screen.getByRole('button', { name: '바코드로 확인' }));
     expect(store().tab).toBe('scan');
   });
 });

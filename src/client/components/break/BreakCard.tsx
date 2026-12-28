@@ -1,6 +1,7 @@
 /**
  * 홈의 유제품 쉬기 8주(2026-12-28). HomeView가 아래 조각을 위에서부터 이 순서로 놓는다.
- *   BreakIntro(쉬기 전, 일반 모드만) 또는 BreakHeader(물방울과 몇 주차·며칠째, 끝났으면 비교) → DairyQuestion → (아침 체크인) → WeekLine
+ *   쉬는 중: BreakHeader(물방울과 몇 주차·며칠째, 끝났으면 비교) → DairyQuestion → (아침 체크인) → WeekLine
+ *   쉬기 전: (먹기 전에 확인, 아침 체크인 다음에) BreakIntro(일반 모드만). 2026-12-28 음식 사진부터 한 줄 카드이고, 자세한 설명은 시작 창(StartBreakSheet)에 있다.
  * - 날짜 계산은 모두 shared/engine/dairyBreak.ts의 함수로 한다. 화면에서 날짜를 따로 더하거나 빼지 않는다.
  * - 오늘은 lib/useToday.ts에서 받는다. 켜 둔 채 자정이 지나면 질문이 새 어제로 바뀌고, 답은 화면에 그려진 날(라벨의 날)로 저장한다.
  *   저장하지 못하면(그사이 날짜가 크게 바뀐 경우) 조용히 넘기지 않고 알린다.
@@ -27,13 +28,18 @@ export function skinDays(checkins: readonly SkinCheckin[]): DayStatus[] {
   return checkins.map((c) => ({ day: dayKey(c.checkedAt), status: c.status }));
 }
 
-/** 쉬기 전(일반 모드)의 카드. 차단 모드에서는 HomeView가 그리지 않는다. */
+/**
+ * 쉬기 전(일반 모드)의 한 줄 카드. 차단 모드에서는 HomeView가 그리지 않는다.
+ * "알아보기"는 시작 창을 연다. 2주·6주, 하루 두 번, 8주 뒤 비교, 유제품 때문인지 알려 주지 않는다는 말은 모두 그 창에 있다.
+ */
 export function BreakIntro({ onStart }: { onStart: () => void }) {
   return (
-    <section aria-labelledby="break-intro-title" className="card p-4">
-      <h2 id="break-intro-title" className="text-lg font-bold">유제품 쉬기 8주</h2>
-      <p className="mt-1 text-sm text-ink-secondary">2주는 평소대로, 6주는 유제품을 쉬며 하루 두 번 눌러 기록합니다. 8주 뒤에 쉬기 전과 쉬는 동안의 내 피부 기록을 나란히 봅니다.</p>
-      <button type="button" onClick={onStart} className="btn-primary mt-3 h-12 w-full">시작하기</button>
+    <section aria-labelledby="break-intro-title" className="card flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
+      <div className="min-w-[min(100%,12rem)] flex-1">
+        <h2 id="break-intro-title" className="font-semibold">유제품 쉬기 8주</h2>
+        <p className="text-sm text-ink-secondary">원하면 유제품을 쉬며 내 피부 기록을 비교해 볼 수 있습니다</p>
+      </div>
+      <button type="button" onClick={onStart} className="btn-secondary min-h-11 shrink-0 px-4 text-sm">알아보기</button>
     </section>
   );
 }

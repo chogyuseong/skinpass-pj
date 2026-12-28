@@ -67,8 +67,9 @@ describe('시작 안내 화면', () => {
   it('처음 열면 소개를 보여 준다', () => {
     mount();
     expect(within(welcome()).getByRole('heading', { name: '스킨패스' })).toBeTruthy();
-    // 2026-12-28: 앱의 중심이 유제품 쉬기 8주로 바뀌었다. 진단하는 앱이 아니라는 것을 처음부터 말한다.
-    expect(within(welcome()).getByText('유제품을 8주 쉬어 보고, 내 피부 기록이 어떻게 달라지는지 봅니다.')).toBeTruthy();
+    // 2026-12-28: 유제품 쉬기 8주를 들였고, 같은 날 음식 사진에서 먹는 것과 피부를 함께 보는 것을 먼저 말하게 바꿨다(쉬기는 원하면). 진단하는 앱이 아니라는 것을 처음부터 말한다.
+    expect(within(welcome()).getByText('먹는 것과 내 피부를 함께 봅니다')).toBeTruthy();
+    expect(within(welcome()).getByText('원하면 유제품을 8주 쉬며 피부 기록을 비교해 볼 수 있습니다')).toBeTruthy();
     expect(within(welcome()).getByText(/피부 문제의 이유를 진단하는 앱이 아닙니다/)).toBeTruthy();
     expect(within(welcome()).getByText(/등록된 상품이 아직 적습니다/)).toBeTruthy();
     expect(within(welcome()).queryByText('우유 알레르기가 있거나 우유를 꼭 피해야 하나요?')).toBeNull();

@@ -62,12 +62,14 @@ describe('홈', () => {
     expect(store().tab).toBe('log');
   });
 
-  it('상품 스캔을 누르면 스캔 탭으로 간다', () => {
+  // 2026-12-28 음식 사진: "상품 스캔"은 먹기 전에 확인(home/EatCard.tsx)의 "바코드로 확인"이 되었다(사진 모델이 없을 때).
+  it('바코드로 확인을 누르면 스캔 탭으로 간다', () => {
     mount();
     // 첫 화면에서 베타라 상품이 적다는 것을 미리 알린다(2026-12-21 소비자 관점 검토).
     expect(screen.getByText('베타라 등록된 상품이 아직 적습니다')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '상품 스캔' }));
+    fireEvent.click(screen.getByRole('button', { name: '바코드로 확인' }));
     expect(store().tab).toBe('scan');
+    expect(store().scanMode).toBe('barcode');
   });
 
   it('최근 확인한 상품이 없으면 예시 상품을 보여 주고, 누르면 결과를 연다', () => {
