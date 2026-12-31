@@ -19,9 +19,16 @@ export const NEUTRAL_MARK = { text: 'text-ink-secondary', line: 'border-hairline
 // 축 이름은 분석 문구와 같은 말을 쓰도록 shared/types/domain.ts에서 정한다.
 export { AXIS_LABEL } from '../../shared/types/domain.ts';
 
-/** 한 항목이 상한의 얼마나 되는지를 말과 막대 색으로. 숫자는 결과 창의 "점수 자세히 보기"에만 보인다. */
-export function axisLevel(ratio: number): { label: string; bar: string } {
-  if (ratio <= 0) return { label: '없음', bar: '' };
+/**
+ * 한 항목이 상한의 얼마나 되는지를 말과 막대 색으로. 숫자는 결과 창의 "점수 자세히 보기"에만 보인다.
+ * 0점은 들어 있지 않다는 뜻이 아니다(당류는 5g보다 적으면 0점). 그래서 zero로 까닭을 받는다(2026-12-31).
+ * - some: 원재료나 영양성분표에서 찾았지만 적어서 0점 → "적음"
+ * - none: 0g 표시나 포장지 확인처럼 없다는 근거가 있음 → "없음"
+ * - unknown: 못 찾음 → "찾지 못함"
+ */
+export type ZeroReason = 'some' | 'none' | 'unknown';
+export function axisLevel(ratio: number, zero: ZeroReason = 'unknown'): { label: string; bar: string } {
+  if (ratio <= 0) return { label: { some: '적음', none: '없음', unknown: '찾지 못함' }[zero], bar: zero === 'some' ? 'bg-moderate' : '' };
   if (ratio < 0.4) return { label: '적음', bar: 'bg-moderate' };
   if (ratio < 0.7) return { label: '보통', bar: 'bg-caution' };
   return { label: '많음', bar: 'bg-high' };

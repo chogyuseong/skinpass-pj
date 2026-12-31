@@ -7,7 +7,7 @@
  * 유제품을 못 찾았으면 "없다는 뜻이 아니"라고 함께 적는다.
  * 우유 판정 글자, 차단 띠, "확인되지 않음" 안내는 글자 크기와 자리를 그대로 두고 움직임을 주지 않는다(바로 보인다).
  *
- * 배점에 출처가 없어(docs/scoring-rationale.md) 숫자가 측정값처럼 읽히지 않게, 겉에는 문장과 "없음·적음·보통·많음"만 보이고
+ * 배점에 출처가 없어(docs/scoring-rationale.md) 숫자가 측정값처럼 읽히지 않게, 겉에는 문장과 "찾지 못함·없음·적음·보통·많음"만 보이고
  * 정확한 숫자는 "점수 자세히 보기" 안에만 둔다(2026-12-21). 기록 버튼과 오늘 합계는 하루 한도가 pt라서 숫자로 남긴다.
  */
 
@@ -57,23 +57,26 @@ const FRESHNESS_TEXT: Record<Freshness, string> = {
 };
 
 // 한 축의 막대와 원재료 버튼. 버튼을 누르면 설명이 열린다.
-// milkUnknown: 차단 모드에서 우유 표시 없음이 확인되지 않은 상품. 유제품 0점을 "없음"이라고 하면 우유가 없다는 말로 읽혀 "찾지 못함"으로 적는다.
+// milkAbsent: 차단 모드에서 포장지로 우유 표시 없음을 확인한 상품. 이때만 유제품 0점을 "없음"이라고 적는다. 아니면 우유가 없다는 말로 읽혀 "찾지 못함"이다.
+// sugarGrams: 영양성분표의 당류. 0이면 당류가 없다는 근거이고, 0보다 크면 점수가 0이어도 들어 있는 것이다.
 // order: 위에서 몇 번째인지. 일반 모드에서 막대가 80ms씩 늦게 차오른다(.fill-x). 차단 모드(still)에서는 움직이지 않는다.
-function AxisRow({ axis, result, milkUnknown, order, still }: { axis: AxisKey; result: SkinLoadResult; milkUnknown: boolean; order: number; still: boolean }) {
+function AxisRow({ axis, result, milkAbsent, sugarGrams, order, still }: { axis: AxisKey; result: SkinLoadResult; milkAbsent: boolean; sugarGrams: number | null; order: number; still: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const matches = result.matches.filter((m) => m.axis === axis);
   const score = result.axes[axis];
   const selected = matches.find((m) => m.term === open);
   const ratio = score / AXIS_LIMITS[axis];
-  const level = axisLevel(ratio);
+  const zero = matches.length > 0 || (axis === 'sugar' && sugarGrams !== null && sugarGrams > 0) ? 'some'
+    : (axis === 'sugar' && sugarGrams === 0) || (axis === 'dairy' && milkAbsent) ? 'none' : 'unknown';
+  const level = axisLevel(ratio, zero);
   return (
     <li className="py-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <span>{AXIS_LABEL[axis]}</span>
-        <span className="text-sm font-semibold">{axis === 'dairy' && score === 0 && milkUnknown ? '찾지 못함' : level.label}</span>
+        <span className="text-sm font-semibold">{level.label}</span>
       </div>
       <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-brand-tint" aria-hidden="true">
-        <div className={`h-full rounded-full ${level.bar} ${still ? '' : 'fill-x'}`} style={{ width: `${ratio * 100}%`, '--d': `${order * 80}ms` } as CSSProperties} />
+        <div className={`h-full rounded-full ${level.bar} ${still ? '' : 'fill-x'}`} style={{ width: `${Math.max(ratio * 100, level.bar ? 4 : 0)}%`, '--d': `${order * 80}ms` } as CSSProperties} />
       </div>
       {matches.length > 0 && (
         <div className="mt-1 flex flex-wrap gap-x-2">
@@ -251,7 +254,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
         </div>
       )}
       <ul className="mx-5 px-0 py-1" aria-label="항목별 부하">
-        {AXIS_KEYS.map((axis, i) => <AxisRow key={`${inspection.key}-${axis}`} axis={axis} result={result} milkUnknown={verdict !== null && verdict.status !== 'absent'} order={i} still={verdict !== null} />)}
+        {AXIS_KEYS.map((axis, i) => <AxisRow key={`${inspection.key}-${axis}`} axis={axis} result={result} milkAbsent={verdict?.status === 'absent'} sugarGrams={payload.nutrition.sugarGrams} order={i} still={verdict !== null} />)}
       </ul>
       <ScoreDetails key={inspection.key} result={result} />
       {swaps.length > 0 && (

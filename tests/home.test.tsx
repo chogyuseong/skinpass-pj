@@ -185,12 +185,17 @@ describe('홈', () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
-  it('항목별 막대는 글자로도 "있음/없음"을 알리고, 숫자와 "많음/적음"은 적지 않는다', () => {
+  it('항목별 막대는 글자로도 알리고, 숫자와 "많음/적음"은 적지 않는다. 0점을 "없음"이라고 하지 않는다', () => {
     useSkinPassStore.setState({ tab: 'log', logs: [log(30, 20)] });
     mount();
     const items = within(screen.getByRole('list', { name: '오늘 항목별 부하' })).getAllByRole('listitem');
-    expect(items.map((i) => i.textContent)).toEqual(['유제품있음', '당류없음', '흰쌀·밀가루없음', '기름·지방없음']);
+    expect(items.map((i) => i.textContent)).toEqual(['유제품있음', '당류많지 않음', '흰쌀·밀가루많지 않음', '기름·지방많지 않음']);
     expect(items[0]!.querySelector('.bg-brand.fill-x')).not.toBeNull();
+    cleanup();
+    // 당류 4g인 다크초콜릿은 0점으로 기록된다. 유제품을 못 찾은 것도 일반 모드에서 "없음"이라고 하지 않는다.
+    useSkinPassStore.setState({ logs: [{ ...log(0, 0), axes: { dairy: 0, sugar: 0, carb: 0, fat: 0 } }] });
+    mount();
+    expect(screen.getByRole('list', { name: '오늘 항목별 부하' }).textContent).toBe('유제품찾지 못함당류많지 않음흰쌀·밀가루많지 않음기름·지방많지 않음');
   });
 
   it('차단 모드에서 유제품 0은 "없음" 대신 "찾지 못함"이고, 막대는 움직이지 않는다', () => {

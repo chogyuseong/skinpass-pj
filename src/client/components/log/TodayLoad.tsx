@@ -43,12 +43,13 @@ function TodayDrop({ todayKey }: { todayKey: string }) {
 
 /**
  * 오늘 항목별 부하. 막대는 위에서부터 80ms씩 늦게 차오른다(.fill-x). 차단 모드에서는 움직이지 않는다.
- * 막대 길이만으로 알리지 않도록 이름 옆에 "있음/없음"을 글로 적는다. 숫자와 "많음/적음"은 적지 않는다(배점에 출처가 없다).
- * 차단 모드의 유제품 0은 "없음" 대신 결과 창처럼 "찾지 못함"이라고 적는다. "없음"은 우유가 들어 있지 않다는 말로 읽힌다.
+ * 막대 길이만으로 알리지 않도록 이름 옆에 글로 적는다. 숫자와 "많음/적음"은 적지 않는다(배점에 출처가 없다).
+ * 0점을 "없음"이라고 적지 않는다(2026-12-31). 당류 4g인 다크초콜릿도 0점이고, 기록에는 점수만 있어 들어 있었는지 알 수 없다.
+ * 유제품은 "찾지 못함"(들어 있지 않다는 말로 읽히지 않게), 나머지는 "많지 않음"이다.
  */
-export function axisPresence(value: number, axis: string, strict: boolean): string {
+export function axisPresence(value: number, axis: string): string {
   if (value > 0) return '있음';
-  return strict && axis === 'dairy' ? '찾지 못함' : '없음';
+  return axis === 'dairy' ? '찾지 못함' : '많지 않음';
 }
 
 function TodayAxes({ todayKey }: { todayKey: string }) {
@@ -64,7 +65,7 @@ function TodayAxes({ todayKey }: { todayKey: string }) {
         <li key={axis}>
           <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs">
             <span className="font-medium text-ink-secondary">{AXIS_LABEL[axis]}</span>
-            <span className={value > 0 ? 'font-semibold text-ink' : 'text-ink-muted'}>{axisPresence(value, axis, strict)}</span>
+            <span className={value > 0 ? 'font-semibold text-ink' : 'text-ink-muted'}>{axisPresence(value, axis)}</span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-brand-tint" aria-hidden="true">
             {value > 0 && <div className={`h-full rounded-full bg-brand ${strict ? '' : 'fill-x'}`} style={{ width: `${Math.min(100, (value / budget) * 100)}%`, '--d': `${i * 80}ms` } as CSSProperties} />}

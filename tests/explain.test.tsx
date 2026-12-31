@@ -69,9 +69,33 @@ describe('결과 화면의 점수 안내', () => {
     expect(d.textContent).toContain('이 앱이 정한 어림 기준');
     // 맨 아래의 "오늘 합계 72 / 100pt"와 기록 버튼은 하루 한도가 pt라서 숫자로 남긴다.
     expect(d.textContent!.replace(/기록하면 오늘 합계.*$/, '')).not.toMatch(/72|\/ ?35|\+15|시너지/);
-    expect(within(d).getByRole('list', { name: '항목별 부하' }).textContent).toMatch(/유제품많음.*당류많음.*흰쌀·밀가루없음.*기름·지방없음/);
+    expect(within(d).getByRole('list', { name: '항목별 부하' }).textContent).toMatch(/유제품많음.*당류많음.*흰쌀·밀가루찾지 못함.*기름·지방찾지 못함/);
   });
-  test.each([[0, '없음'], [0.01, '적음'], [0.39, '적음'], [0.4, '보통'], [0.69, '보통'], [0.7, '많음'], [1, '많음']])('상한의 %f이면 %s', (ratio, label) => expect(axisLevel(ratio).label).toBe(label));
+  // 2026-12-31: 0점을 모두 "없음"이라고 적어, 설탕이 든 다크초콜릿(4g)과 바나나가 "당류 없음"으로 나왔다.
+  // "없음"은 0g 표시처럼 근거가 있을 때만, 조금이라도 찾았으면 "적음", 못 찾았으면 "찾지 못함"이다.
+  describe('0점인 항목의 말', () => {
+    const word = (p: Product, axis: string, profile = DEFAULT_PROFILE) => {
+      const row = [...within(drawer(p, { profile })).getByRole('list', { name: '항목별 부하' }).querySelectorAll('li')].find((li) => li.textContent!.startsWith(axis))!;
+      return row.querySelector('.font-semibold')!.textContent;
+    };
+    it.each([
+      ['설탕이 든 다크초콜릿(당류 4g)', {}, '적음'],
+      ['원재료에는 없고 영양성분표에 당류 1.8g', { rawIngredients: '대두', sugarG: 1.8 }, '적음'],
+      ['영양성분표에 당류 0g', { rawIngredients: '대두', sugarG: 0 }, '없음'],
+      ['0g이지만 원재료에 설탕', { sugarG: 0 }, '적음'],
+      ['당류 값을 모름', { rawIngredients: '바나나', sugarG: null }, '찾지 못함'],
+    ] as [string, Partial<Product>, string][])('%s', (_, patch, expected) => expect(word(make(patch), '당류')).toBe(expected));
+    it('못 찾은 유제품은 일반 모드에서도 "없음"이 아니다. 차단 모드에서 포장지로 확인했을 때만 "없음"이다', () => {
+      expect(word(base, '유제품')).toBe('찾지 못함');
+      cleanup();
+      expect(word(make({ verifiedOn: todayIso() }), '유제품', strict)).toBe('없음');
+    });
+    it('내장 상품: 당류가 들었는데 "없음"인 것이 없다', () => {
+      for (const p of PRODUCTS.filter((x) => (x.sugarG ?? 0) > 0)) { expect([p.name, word(p, '당류')]).not.toEqual([p.name, '없음']); cleanup(); }
+    });
+  });
+  test.each([[0.01, '적음'], [0.39, '적음'], [0.4, '보통'], [0.69, '보통'], [0.7, '많음'], [1, '많음']])('상한의 %f이면 %s', (ratio, label) => expect(axisLevel(ratio).label).toBe(label));
+  test.each([['some', '적음'], ['none', '없음'], ['unknown', '찾지 못함']] as const)('0점의 까닭이 %s이면 %s', (zero, label) => expect(axisLevel(0, zero).label).toBe(label));
   it('차단 모드에서는 우유 판정만 크게 보이고 피부 부하는 색 없이 작게 보인다', () => {
     const d = drawer(make({ milkOnLabel: null, verifiedOn: null }), { profile: strict });
     const big = [...d.querySelectorAll('.text-hero')];
