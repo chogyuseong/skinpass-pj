@@ -112,7 +112,7 @@ export function DiningExplorer() {
   return (
     <div>
       <h2 className="sr-only">카페·외식 메뉴</h2>
-      <div className="sticky top-0 z-10 space-y-3 border-b border-hairline/80 bg-canvas/90 px-5 pb-3 pt-4 backdrop-blur-md">
+      <div className="sticky top-0 z-10 space-y-3 border-b border-hairline/80 bg-canvas/90 px-5 pb-3 pt-4 backdrop-blur-md short:static">
         <label className="card flex items-center gap-2 px-4">
           <Search size={20} strokeWidth={1.5} className="text-ink-muted" aria-hidden="true" />
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={40} placeholder="브랜드나 메뉴 이름" aria-label="브랜드나 메뉴 이름" className="h-12 min-w-0 flex-1 bg-transparent outline-none" />
@@ -136,7 +136,7 @@ export function DiningExplorer() {
       {/* 어림 안내는 고정이라 읽기 영역(aria-live) 밖에 둔다. 메뉴 수가 바뀔 때마다 다시 읽지 않게 하려는 것이다. */}
       <p className="px-6 pt-3 text-sm text-ink-muted">공개된 메뉴 구성으로 어림잡은 정보입니다. 우유 성분은 매장에 확인하세요.</p>
       <p className="px-6 pb-2 text-sm text-ink-muted" aria-live="polite">메뉴 {visible.length}개</p>
-      <ul className="space-y-2 px-5 pb-6">
+      <ul className="space-y-2 px-5 pb-6 wide:grid wide:grid-cols-2 wide:items-start wide:gap-2.5 wide:space-y-0">
         {visible.map((m, i) => <MenuRow key={m.id} menu={m} order={i} open={open === m.id} onToggle={() => setOpen(open === m.id ? null : m.id)} />)}
       </ul>
       {visible.length === 0 && <p className="mx-5 card p-6 text-ink-secondary">조건에 맞는 메뉴가 없습니다. 검색어를 줄이거나 필터를 꺼 보세요.</p>}

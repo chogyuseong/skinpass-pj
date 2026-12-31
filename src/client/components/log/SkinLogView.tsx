@@ -160,65 +160,70 @@ export function SkinLogView() {
   }, [logs]);
   const groups = allGroups.slice(0, dayLimit);
   return (
-    <div className="space-y-4 px-5 py-5">
-      <TodayLoad todayKey={today} />
-      <section className="card p-5" aria-labelledby="checkin-title">
-        <h2 id="checkin-title" className="font-semibold">{isToday ? '오늘 아침 피부는 어떤가요' : `${label} 아침 피부는 어땠나요`}</h2>
-        {/* 빠뜨린 날을 채울 수 있게 최근 7일 중 날을 고른다. 체크인한 날은 이름 아래에 표시한다. */}
-        {/* 스크롤바는 숨기고(index.css의 scrollbar-none) 밀어서 넘기는 동작만 남긴다. */}
-        {/* relative: 없으면 안의 sr-only(absolute) 글자가 이 줄 밖으로 새어 나와 main이 가로로 넓어진다(390px 화면에서 375 → 630). */}
-        <div className="scrollbar-none relative -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1" role="group" aria-label="체크인할 날">
-          {days.map((key) => (
-            <button key={key} type="button" aria-pressed={day === key} onClick={() => setPicked(key === today ? null : key)}
-              className={`flex min-h-11 shrink-0 flex-col items-center justify-center rounded-full border px-4 text-sm ${day === key ? 'border-brand bg-brand font-semibold text-white' : 'border-hairline bg-surface text-ink-secondary'}`}>
-              {dayLabel(key)}
-              {checked.has(key) && <span className={`text-2xs ${day === key ? 'text-white/80' : 'text-ink-muted'}`}><span className="sr-only"> </span>체크인함</span>}
-            </button>
-          ))}
-        </div>
-        <div className="mt-3"><CheckinButtons value={status} onPick={(s) => checkIn(s, isToday ? undefined : day)} labelledBy="checkin-title" /></div>
-        {status && <p className="mt-2 text-sm text-ink-muted" role="status">{label} 체크인을 저장했습니다. 다시 누르면 바꿀 수 있습니다.</p>}
-        {/* 유제품 쉬기 중에 지난 날을 고르면 그날 유제품을 먹었는지도 묻는다(빠뜨린 날 채우기). 오늘은 홈이 묻는다. */}
-        <PastDairyQuestion day={day} todayKey={today} />
-      </section>
-      {/* 피부 사진은 체크인 바로 아래에 둔다. 사진은 이 기기(IndexedDB)에만 있다(lib/skinPhotos.ts). */}
-      <SkinPhotoCard />
-      <BreakReport todayKey={today} />
-      <Report />
-      <section aria-labelledby="log-title">
-        <div className="flex items-center justify-between pr-0">
-          <h2 id="log-title" ref={logTitle} tabIndex={-1} className="font-semibold outline-none">식단 기록</h2>
-          {/* 바코드나 메뉴로 찾을 수 없는 음식(집밥 등)도 기록을 이어갈 수 있게 한다. */}
-          <button type="button" onClick={() => setManual(true)} className="min-h-11 px-2 text-sm font-semibold underline underline-offset-4">직접 기록</button>
-        </div>
-        {groups.length === 0 && <p className="card mt-2 p-5 text-ink-secondary">아직 기록이 없습니다. 상품을 스캔하거나 메뉴를 골라 첫 식단을 남겨 보세요. 집밥처럼 찾을 수 없는 음식은 "직접 기록"으로 남깁니다.</p>}
-        {groups.map(([key, items]) => (
-          <div key={key} className="mt-3">
-            <h3 className="flex justify-between px-1 py-1 text-sm text-ink-muted"><span>{dayLabel(key)}</span><span>{items.reduce((s, l) => s + l.totalScore, 0)}pt</span></h3>
-            <ul className="card divide-y divide-hairline overflow-hidden">
-              {items.map((log) => (
-                <li key={log.id} className="flex min-h-14 items-center gap-3 pl-3">
-                  {/* 종류 그림(ui/FoodIcon.tsx). 이름으로 내장 상품·메뉴를 찾아 목록과 같은 그림을 쓴다(lib/logFood.ts). 화면 읽기에서는 숨긴다. */}
-                  <FoodIcon {...foodArt(logFoodItem(log.name))} size={36} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block">{log.portion && log.portion !== 1 ? `${log.name} · ${portionLabel(log.portion, log.name.endsWith(PHOTO_LOG_SUFFIX))}` : log.name}</span>
-                    {/* 시각을 눌러 먹은 시각을 바꾼다. 나중에 기록한 식사도 실제 시각으로 분석하기 위해서다. */}
-                    <button type="button" onClick={() => setEditing(log)} aria-label={`${log.name} 먹은 시각 바꾸기`} className="inline-flex min-h-11 items-center gap-1 text-sm text-ink-muted underline underline-offset-4">
-                      {timeLabel(log.consumedAt)}<ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
-                    </button>
-                  </span>
-                  <span className="font-semibold">{log.totalScore}</span>
-                  {/* 지운 버튼이 사라져 포커스가 body로 떨어지지 않게 "식단 기록" 제목으로 옮긴다(QA-05). */}
-                  <button type="button" onClick={() => { removeLog(log.id); logTitle.current?.focus(); }} aria-label={`${log.name} 기록 삭제`} className="grid size-11 place-items-center text-ink-muted"><Trash2 size={20} strokeWidth={1.5} /></button>
-                </li>
-              ))}
-            </ul>
+    // 넓은 화면(wide)에서는 왼쪽에 오늘과 체크인, 오른쪽에 리포트와 식단 기록을 둔다.
+    <div className="space-y-4 px-5 py-5 wide:grid wide:grid-cols-2 wide:items-start wide:gap-5 wide:space-y-0">
+      <div className="min-w-0 space-y-4">
+        <TodayLoad todayKey={today} />
+        <section className="card p-5" aria-labelledby="checkin-title">
+          <h2 id="checkin-title" className="font-semibold">{isToday ? '오늘 아침 피부는 어떤가요' : `${label} 아침 피부는 어땠나요`}</h2>
+          {/* 빠뜨린 날을 채울 수 있게 최근 7일 중 날을 고른다. 체크인한 날은 이름 아래에 표시한다. */}
+          {/* 스크롤바는 숨기고(index.css의 scrollbar-none) 밀어서 넘기는 동작만 남긴다. */}
+          {/* relative: 없으면 안의 sr-only(absolute) 글자가 이 줄 밖으로 새어 나와 main이 가로로 넓어진다(390px 화면에서 375 → 630). */}
+          <div className="scrollbar-none relative -mx-5 mt-3 flex gap-2 overflow-x-auto px-5 pb-1" role="group" aria-label="체크인할 날">
+            {days.map((key) => (
+              <button key={key} type="button" aria-pressed={day === key} onClick={() => setPicked(key === today ? null : key)}
+                className={`flex min-h-11 shrink-0 flex-col items-center justify-center rounded-full border px-4 text-sm ${day === key ? 'border-brand bg-brand font-semibold text-white' : 'border-hairline bg-surface text-ink-secondary'}`}>
+                {dayLabel(key)}
+                {checked.has(key) && <span className={`text-2xs ${day === key ? 'text-white/80' : 'text-ink-muted'}`}><span className="sr-only"> </span>체크인함</span>}
+              </button>
+            ))}
           </div>
-        ))}
-        {allGroups.length > groups.length && (
-          <button type="button" onClick={() => setDayLimit((n) => n + DAYS_PER_PAGE)} className="btn-secondary mt-3 h-12 w-full text-sm">이전 기록 더 보기</button>
-        )}
-      </section>
+          <div className="mt-3"><CheckinButtons value={status} onPick={(s) => checkIn(s, isToday ? undefined : day)} labelledBy="checkin-title" /></div>
+          {status && <p className="mt-2 text-sm text-ink-muted" role="status">{label} 체크인을 저장했습니다. 다시 누르면 바꿀 수 있습니다.</p>}
+          {/* 유제품 쉬기 중에 지난 날을 고르면 그날 유제품을 먹었는지도 묻는다(빠뜨린 날 채우기). 오늘은 홈이 묻는다. */}
+          <PastDairyQuestion day={day} todayKey={today} />
+        </section>
+        {/* 피부 사진은 체크인 바로 아래에 둔다. 사진은 이 기기(IndexedDB)에만 있다(lib/skinPhotos.ts). */}
+        <SkinPhotoCard />
+      </div>
+      <div className="min-w-0 space-y-4">
+        <BreakReport todayKey={today} />
+        <Report />
+        <section aria-labelledby="log-title">
+          <div className="flex items-center justify-between pr-0">
+            <h2 id="log-title" ref={logTitle} tabIndex={-1} className="font-semibold outline-none">식단 기록</h2>
+            {/* 바코드나 메뉴로 찾을 수 없는 음식(집밥 등)도 기록을 이어갈 수 있게 한다. */}
+            <button type="button" onClick={() => setManual(true)} className="min-h-11 px-2 text-sm font-semibold underline underline-offset-4">직접 기록</button>
+          </div>
+          {groups.length === 0 && <p className="card mt-2 p-5 text-ink-secondary">아직 기록이 없습니다. 상품을 스캔하거나 메뉴를 골라 첫 식단을 남겨 보세요. 집밥처럼 찾을 수 없는 음식은 "직접 기록"으로 남깁니다.</p>}
+          {groups.map(([key, items]) => (
+            <div key={key} className="mt-3">
+              <h3 className="flex justify-between px-1 py-1 text-sm text-ink-muted"><span>{dayLabel(key)}</span><span>{items.reduce((s, l) => s + l.totalScore, 0)}pt</span></h3>
+              <ul className="card divide-y divide-hairline overflow-hidden">
+                {items.map((log) => (
+                  <li key={log.id} className="flex min-h-14 items-center gap-3 pl-3">
+                    {/* 종류 그림(ui/FoodIcon.tsx). 이름으로 내장 상품·메뉴를 찾아 목록과 같은 그림을 쓴다(lib/logFood.ts). 화면 읽기에서는 숨긴다. */}
+                    <FoodIcon {...foodArt(logFoodItem(log.name))} size={36} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block">{log.portion && log.portion !== 1 ? `${log.name} · ${portionLabel(log.portion, log.name.endsWith(PHOTO_LOG_SUFFIX))}` : log.name}</span>
+                      {/* 시각을 눌러 먹은 시각을 바꾼다. 나중에 기록한 식사도 실제 시각으로 분석하기 위해서다. */}
+                      <button type="button" onClick={() => setEditing(log)} aria-label={`${log.name} 먹은 시각 바꾸기`} className="inline-flex min-h-11 items-center gap-1 text-sm text-ink-muted underline underline-offset-4">
+                        {timeLabel(log.consumedAt)}<ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
+                      </button>
+                    </span>
+                    <span className="font-semibold">{log.totalScore}</span>
+                    {/* 지운 버튼이 사라져 포커스가 body로 떨어지지 않게 "식단 기록" 제목으로 옮긴다(QA-05). */}
+                    <button type="button" onClick={() => { removeLog(log.id); logTitle.current?.focus(); }} aria-label={`${log.name} 기록 삭제`} className="grid size-11 place-items-center text-ink-muted"><Trash2 size={20} strokeWidth={1.5} /></button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {allGroups.length > groups.length && (
+            <button type="button" onClick={() => setDayLimit((n) => n + DAYS_PER_PAGE)} className="btn-secondary mt-3 h-12 w-full text-sm">이전 기록 더 보기</button>
+          )}
+        </section>
+      </div>
       {manual && <ManualLogSheet onClose={() => setManual(false)} />}
       {editing && <LogTimeSheet log={editing} onClose={() => setEditing(null)} />}
     </div>

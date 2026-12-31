@@ -81,46 +81,50 @@ export function ProfileView() {
     }
   }
   return (
-    <div className="space-y-4 px-5 py-5">
-      <Choices label="피부 타입" options={SKIN_TYPES} value={skinType} onChange={(v) => update({ skinType: v })} columns="grid-cols-2" />
-      <section aria-label="유제품 설정" className="card divide-y divide-hairline overflow-hidden">
-        <Switch checked={strictDairyFree} onChange={(v) => update({ strictDairyFree: v })}>
-          <span className="block font-semibold">유제품 완전 차단</span>
-          <span className="text-sm text-ink-secondary">유제품이 조금이라도 확인되면 차단합니다</span>
-        </Switch>
-        <Switch checked={strictCrossContamination} disabled={!strictDairyFree} onChange={(v) => update({ strictCrossContamination: v })}>
-          <span className="block">같은 제조시설 교차오염도 차단</span>
-          <span className="text-sm text-ink-secondary">우유를 쓰는 시설에서 만든 상품까지 차단합니다</span>
-        </Switch>
-      </section>
-      {/* 피하는 것은 유제품 설정 바로 아래에 둔다. 결과 창에서 유제품 판정 바로 아래에 알리는 것과 같은 순서다. */}
-      <AvoidSettings />
-      <Choices label="하루 피부 부하 한도" options={BUDGETS.map((b) => [b, `${b}pt`] as const)} value={dailyLoadBudget} onChange={(v) => update({ dailyLoadBudget: v })} columns="grid-cols-3" />
-      <ReminderSettings />
-      <section className="card p-5">
-        <h2 className="font-semibold">내 데이터</h2>
-        <p className="mt-1 text-sm text-ink-secondary">설정과 기록은 이 기기에만 저장됩니다. 아침 체크인 알림을 켜면 알림 주소와 받을 시각만 서버에 저장됩니다.</p>
-        <div className="mt-3"><InstallHint /></div>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          <button type="button" onClick={exportFile} className="btn-secondary min-h-11 text-sm">기록 내보내기</button>
-          <button type="button" onClick={() => fileInput.current?.click()} className="btn-secondary min-h-11 text-sm">기록 가져오기</button>
-        </div>
-        {skinPhotos > 0 && <p className="mt-2 text-sm text-ink-secondary">피부 사진은 내보내기 파일에 들어가지 않습니다.</p>}
-        <input ref={fileInput} type="file" accept="application/json,.json" aria-label="기록 파일 선택" tabIndex={-1} className="sr-only"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = '';
-            if (file) void importFile(file);
-          }} />
-        {/* 링크 둘은 한 줄에 두고, 지우기는 늘 따로 한 줄을 쓴다. 전에는 한 줄에 이어 두어 폭 402px(iPhone)에서 지우기 버튼이 링크에 붙었다(2026-12-28). */}
-        <div className="mt-2 flex flex-wrap gap-x-4">
-          <button type="button" onClick={() => setPrivacy(true)} className="min-h-11 text-sm font-semibold underline underline-offset-4">개인정보 안내</button>
-          {/* 쓰인 패키지와 글꼴의 라이선스 전문. scripts/make-licenses.mjs가 만든다(@zxing/library의 Apache-2.0, 글꼴의 OFL은 고지가 필요). */}
-          <a href="/licenses.txt" target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">오픈소스 라이선스</a>
-        </div>
-        <button type="button" onClick={() => setConfirming(true)} className="btn-secondary mt-3 min-h-11 w-full text-sm text-high">모든 기록 지우기</button>
-      </section>
-      <p className="px-1 text-xs text-ink-muted">{BRAND.disclaimer}</p>
+    <div className="space-y-4 px-5 py-5 wide:grid wide:grid-cols-2 wide:items-start wide:gap-5 wide:space-y-0">
+      <div className="min-w-0 space-y-4">
+        <Choices label="피부 타입" options={SKIN_TYPES} value={skinType} onChange={(v) => update({ skinType: v })} columns="grid-cols-2" />
+        <section aria-label="유제품 설정" className="card divide-y divide-hairline overflow-hidden">
+          <Switch checked={strictDairyFree} onChange={(v) => update({ strictDairyFree: v })}>
+            <span className="block font-semibold">유제품 완전 차단</span>
+            <span className="text-sm text-ink-secondary">유제품이 조금이라도 확인되면 차단합니다</span>
+          </Switch>
+          <Switch checked={strictCrossContamination} disabled={!strictDairyFree} onChange={(v) => update({ strictCrossContamination: v })}>
+            <span className="block">같은 제조시설 교차오염도 차단</span>
+            <span className="text-sm text-ink-secondary">우유를 쓰는 시설에서 만든 상품까지 차단합니다</span>
+          </Switch>
+        </section>
+        {/* 피하는 것은 유제품 설정 바로 아래에 둔다. 결과 창에서 유제품 판정 바로 아래에 알리는 것과 같은 순서다. */}
+        <AvoidSettings />
+        <Choices label="하루 피부 부하 한도" options={BUDGETS.map((b) => [b, `${b}pt`] as const)} value={dailyLoadBudget} onChange={(v) => update({ dailyLoadBudget: v })} columns="grid-cols-3" />
+      </div>
+      <div className="min-w-0 space-y-4">
+        <ReminderSettings />
+        <section className="card p-5">
+          <h2 className="font-semibold">내 데이터</h2>
+          <p className="mt-1 text-sm text-ink-secondary">설정과 기록은 이 기기에만 저장됩니다. 아침 체크인 알림을 켜면 알림 주소와 받을 시각만 서버에 저장됩니다.</p>
+          <div className="mt-3"><InstallHint /></div>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" onClick={exportFile} className="btn-secondary min-h-11 text-sm">기록 내보내기</button>
+            <button type="button" onClick={() => fileInput.current?.click()} className="btn-secondary min-h-11 text-sm">기록 가져오기</button>
+          </div>
+          {skinPhotos > 0 && <p className="mt-2 text-sm text-ink-secondary">피부 사진은 내보내기 파일에 들어가지 않습니다.</p>}
+          <input ref={fileInput} type="file" accept="application/json,.json" aria-label="기록 파일 선택" tabIndex={-1} className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void importFile(file);
+            }} />
+          {/* 링크 둘은 한 줄에 두고, 지우기는 늘 따로 한 줄을 쓴다. 전에는 한 줄에 이어 두어 폭 402px(iPhone)에서 지우기 버튼이 링크에 붙었다(2026-12-28). */}
+          <div className="mt-2 flex flex-wrap gap-x-4">
+            <button type="button" onClick={() => setPrivacy(true)} className="min-h-11 text-sm font-semibold underline underline-offset-4">개인정보 안내</button>
+            {/* 쓰인 패키지와 글꼴의 라이선스 전문. scripts/make-licenses.mjs가 만든다(@zxing/library의 Apache-2.0, 글꼴의 OFL은 고지가 필요). */}
+            <a href="/licenses.txt" target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">오픈소스 라이선스</a>
+          </div>
+          <button type="button" onClick={() => setConfirming(true)} className="btn-secondary mt-3 min-h-11 w-full text-sm text-high">모든 기록 지우기</button>
+        </section>
+        <p className="px-1 text-xs text-ink-muted">{BRAND.disclaimer}</p>
+      </div>
       {privacy && <PrivacySheet onClose={() => setPrivacy(false)} />}
       {confirming && (
         <Sheet label="모든 기록 지우기" onClose={() => setConfirming(false)}>

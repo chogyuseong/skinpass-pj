@@ -126,13 +126,15 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onSearch, t
   // 카메라 영역은 내용(네모 틀 176px + 위아래 여백 48px = 224px)보다 작아지지 않는다. 글자를 키워 아래 버튼이 커지면 화면이 스크롤된다(전에는 카메라 영역이 사라졌다).
   // 높이를 220px로 고정했을 때는 글자를 2배로 키우면 "카메라 켜기" 버튼이 잘렸다(2026-12-09). 그래서 최소 높이를 내용에 맞춘다.
   return (
-    <div className="flex h-full min-h-[440px] flex-col">
+    <div className="flex h-full min-h-[440px] flex-col short:min-h-0">
       <h2 className="sr-only">바코드 스캔</h2>
       <StrictStrip />
       <CheckinReminder />
-      <section aria-label="카메라" className={`relative flex min-h-min flex-1 items-center justify-center overflow-hidden py-6 ${live ? 'bg-ink text-white' : 'bg-brand-tint text-ink'}`}>
+      {/* 가로로 든 휴대폰(short)에서는 카메라 옆에 버튼을 둔다. */}
+      <div className="flex min-h-min flex-1 flex-col short:flex-row">
+      <section aria-label="카메라" className={`relative flex min-h-min flex-1 items-center justify-center overflow-hidden py-6 short:py-2 ${live ? 'bg-ink text-white' : 'bg-brand-tint text-ink'}`}>
         <video ref={videoRef} muted playsInline autoPlay className={`absolute inset-0 size-full object-cover ${live ? '' : 'hidden'}`} aria-label="카메라 화면" />
-        <div className="relative flex h-[46%] min-h-44 w-[78%] items-center justify-center py-6">
+        <div className="relative flex h-[46%] min-h-44 w-[78%] max-w-md items-center justify-center py-6 short:min-h-36 short:py-2">
           {CORNERS.map((c) => <span key={c} aria-hidden="true" className={`absolute size-7 border-current ${live ? '' : 'text-brand'} ${c}`} />)}
           {/* 카메라가 비추는 중이라는 것을 알리는 선. 찾는 중이거나 안내 글이 떠 있으면 글을 가리지 않게 숨긴다. 움직임 줄이기에서는 멈춘 선으로 보인다. */}
           {live && !busy && !message && (
@@ -152,7 +154,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onSearch, t
               // 새 기기는 권한 창이 갑자기 뜨지 않도록, 버튼을 누를 때 카메라를 켠다.
               <>
                 {/* 방패 로고는 "안전"으로 읽힐 수 있어 스캔 틀 안에는 바코드 그림을 쓴다. 모서리는 따로 정한 14px 대신 버튼과 같은 radius-control 토큰을 쓴다. */}
-                <span className="mx-auto mb-3 grid size-12 place-items-center rounded-[var(--radius-control)] bg-brand text-white" aria-hidden="true"><ScanBarcode size={24} strokeWidth={1.75} /></span>
+                <span className="mx-auto mb-3 grid size-12 place-items-center short:hidden rounded-[var(--radius-control)] bg-brand text-white" aria-hidden="true"><ScanBarcode size={24} strokeWidth={1.75} /></span>
                 <p className="font-semibold">바코드를 비추면 상품을 찾아 드립니다</p>
                 <button type="button" onClick={startCamera} className="btn-primary mt-4 min-h-12 px-6">카메라 켜기</button>
               </>
@@ -171,13 +173,14 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onSearch, t
           </div>
         </div>
       </section>
-      <div className="shrink-0 bg-surface px-4 pb-4 pt-3">
+      <div className="shrink-0 bg-surface px-4 pb-4 pt-3 short:w-72">
         {/* 카메라가 꺼져 있으면 화면 안의 "바코드를 비추면 상품을 찾아 드립니다"와 겹치므로 숨긴다. */}
         {cameraStarted && <p className="text-center text-sm text-ink-secondary">상품 바코드를 네모 안에 비춰 주세요</p>}
         <button type="button" onClick={onSearch} className="btn-secondary mt-3 h-12 w-full">이름·바코드 숫자로 찾기</button>
         <button type="button" onClick={() => setSamples(true)} className="btn-secondary mt-3 h-12 w-full text-sm">
           <ListChecks size={20} strokeWidth={1.5} aria-hidden="true" />예시 상품으로 바로 체험
         </button>
+      </div>
       </div>
       {unknown && <UnknownProductSheet barcode={unknown} onClose={() => setUnknown(null)} onSearch={() => { setUnknown(null); onSearch(); }} />}
       {samples && (

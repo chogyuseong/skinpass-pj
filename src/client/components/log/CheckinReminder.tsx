@@ -25,9 +25,9 @@ export function CheckinReminder() {
   const setTab = useSkinPassStore((s) => s.setTab);
   if (done || hidden || startedToday || !onboarded) return null;
   return (
-    <div className="flex items-center gap-2 border-b border-hairline bg-canvas pl-4 text-sm">
-      <p className="min-w-0 flex-1 py-2">오늘 아침 피부 체크인을 아직 하지 않았습니다.</p>
-      <button type="button" onClick={() => setTab('home')} className="min-h-11 shrink-0 px-2 font-semibold underline underline-offset-4">체크인하기</button>
+    <div className="flex flex-wrap items-center gap-x-2 border-b border-hairline bg-canvas pl-4 text-sm">
+      <p className="min-w-[min(100%,8rem)] flex-1 py-2">오늘 아침 피부 체크인을 아직 하지 않았습니다.</p>
+      <button type="button" onClick={() => setTab('home')} className="ml-auto min-h-11 shrink-0 px-2 font-semibold underline underline-offset-4">체크인하기</button>
       <button type="button" onClick={hide} aria-label="체크인 안내 닫기" className="grid size-11 shrink-0 place-items-center text-ink-muted"><X size={20} strokeWidth={1.5} /></button>
     </div>
   );

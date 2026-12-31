@@ -226,10 +226,10 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
     return () => window.removeEventListener('keydown', onKey);
   }, [setSearching]);
   return (
-    <div className="mx-auto flex h-dvh max-w-[480px] flex-col border-hairline bg-canvas pt-[env(safe-area-inset-top)] sm:border-x">
+    <div className="mx-auto flex h-dvh max-w-[var(--app-width)] flex-col border-hairline bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] min-[841px]:border-x">
       {/* 글자를 크게 키운 화면에서는 오른쪽 버튼들이 다음 줄로 내려간다(로고 글자가 한 글자씩 꺾이지 않게).
           내려간 줄이 360px 화면·글자 200%에서 3px 넘쳐 가로 스크롤이 생겨, 오른쪽 여백을 8px에서 2px로 줄였다(검색 버튼 칸이 44px라 아이콘은 가장자리에서 20px 떨어져 있다). */}
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-y-1 border-b border-hairline/80 bg-canvas/85 py-1 pl-5 backdrop-blur-md">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-y-1 border-b border-hairline/80 bg-canvas/85 py-1 pl-5 backdrop-blur-md short:min-h-11 short:py-0">
         <h1><Logo /></h1>
         <div className="ml-auto flex items-center gap-1 pr-0.5">
           <LoadPill />
@@ -250,13 +250,13 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
           const current = tab === key;
           return (
             <button key={key} type="button" onClick={() => setTab(key)} aria-current={current ? 'page' : undefined}
-              className={`flex h-16 flex-col items-center justify-center gap-0.5 text-[clamp(12px,0.75rem,14px)] ${current ? 'font-semibold text-ink' : 'font-medium text-ink-muted'}`}>
+              className={`flex h-16 flex-col items-center justify-center gap-0.5 short:h-12 short:flex-row short:gap-2 text-[clamp(12px,0.75rem,14px)] ${current ? 'font-semibold text-ink' : 'font-medium text-ink-muted'}`}>
               {key === 'scan'
                 // 스캔은 가장 자주 쓰는 행동이라 brand(자두색) 원으로 눈에 띄게 한다. 고르면 둘레에 brand-tint 테가 생긴다.
-                ? <span className={`-mt-1 grid size-9 place-items-center rounded-full bg-brand text-white shadow-sm transition-shadow duration-200 ${current ? 'ring-4 ring-brand-tint' : ''}`}><Icon size={18} strokeWidth={2} aria-hidden="true" /></span>
+                ? <span className={`-mt-1 grid size-9 place-items-center short:mt-0 rounded-full bg-brand text-white shadow-sm transition-shadow duration-200 ${current ? 'ring-4 ring-brand-tint' : ''}`}><Icon size={18} strokeWidth={2} aria-hidden="true" /></span>
                 // 고른 탭은 아이콘 뒤에 brand-tint 알약이 짧게 튀며 나타난다(.pop). 글자를 키워도 탭 칸을 넘지 않게 너비를 칸에 맞춘다.
                 : (
-                  <span className="relative grid h-8 w-full max-w-14 place-items-center">
+                  <span className="relative grid h-8 w-full max-w-14 place-items-center short:w-12">
                     {current && <span data-tab-pill aria-hidden="true" className="pop absolute inset-0 rounded-full bg-brand-tint" />}
                     <Icon size={22} strokeWidth={current ? 2.2 : 1.75} aria-hidden="true" className={`relative transition-colors duration-200 ${current ? 'text-brand' : ''}`} />
                   </span>

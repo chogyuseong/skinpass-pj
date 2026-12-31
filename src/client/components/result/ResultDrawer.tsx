@@ -283,13 +283,13 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
         {inspection.sourceNote && <span className="block">{inspection.sourceNote}</span>}
         <span className="block">{BRAND.disclaimer}</span>
       </p>
-      <div className="sticky bottom-0 border-t border-hairline bg-surface/95 p-4 pb-[calc(16px+env(safe-area-inset-bottom))] backdrop-blur-sm">
-        <PortionPicker value={portion} onChange={setPortion} />
-        <p className="my-2 text-center text-sm text-ink-secondary">
+      <div className="sticky bottom-0 border-t border-hairline bg-surface/95 p-4 pb-[calc(16px+env(safe-area-inset-bottom))] backdrop-blur-sm short:flex short:flex-wrap short:items-center short:gap-x-4 short:py-2">
+        <div className="short:flex-1"><PortionPicker value={portion} onChange={setPortion} /></div>
+        <p className="my-2 text-center text-sm text-ink-secondary short:order-last short:mb-0 short:mt-1 short:w-full">
           기록하면 오늘 합계 {loadToday + eaten.totalScore} / {profile.dailyLoadBudget}pt
           {loadToday + eaten.totalScore > profile.dailyLoadBudget && <b className="font-semibold text-high"> · 하루 한도를 넘습니다</b>}
         </p>
-        <button type="button" className="btn-primary h-12 w-full"
+        <button type="button" className="btn-primary h-12 w-full short:w-auto short:px-5"
           onClick={() => { onLogged(addLog({ name: payload.productName || '이름 없는 상품', ...eaten, ...(portion === 1 ? {} : { portion }) })); onClose(); }}>
           오늘 식단에 기록 (+{eaten.totalScore}pt)
         </button>

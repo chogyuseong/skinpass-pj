@@ -1,6 +1,15 @@
 @import 'tailwindcss';
 
 /*
+ * 화면 크기(2026-12-31). 앱은 --app-width(840px)까지 화면을 가득 채우며 늘고 줄고, 더 넓으면 가운데에 놓인다.
+ * wide: 폴드 펼침, 태블릿, 가로로 든 휴대폰, PC. 내용을 두 단으로 나눈다. 기준은 37.5rem(보통 600px)이고 그 아래는 한 단이다.
+ *       rem이라 브라우저 글자를 키운 사람에게는 더 넓은 화면에서만 나뉜다. px로 두면 글자 200%에서 한 단에 두세 글자씩 꺾였다.
+ * short: 가로로 든 휴대폰처럼 넓지만 낮은 화면. 위아래 고정 줄을 낮춰 내용이 보일 자리를 남긴다.
+ */
+@custom-variant wide (@media (width >= 37.5rem));
+@custom-variant short (@media (width >= 37.5rem) and (height < 500px));
+
+/*
  * 디자인 토큰. 여기에 --color-이름을 더하면 bg-이름, text-이름 클래스로 쓸 수 있다.
  * 색은 화면 여러 곳에서 쓰므로 컴포넌트에 색상 값을 직접 적지 않고 토큰을 쓴다.
  * 작은 글자에는 ink 계열을 쓴다. 등급 색은 흰 바탕·살갗빛 바탕 대비 4.5를 넘지만, 화면을 조용하게 두려고 결과 창의 막대·판정 상자와 등급 표시에만 쓴다.
@@ -43,6 +52,9 @@
   --color-drop: #f1b7d1;
   --color-drop-deep: #e58fb8;
   --color-drop-line: #622344;
+  --app-width: 840px;
+  /* 창과 알림의 너비. 넓은 화면에서도 글줄이 너무 길어지지 않게 한다. */
+  --sheet-width: 560px;
   /* 모서리: 창(sheet) > 카드 > 버튼 > 작은 표시 순으로 중요한 것일수록 둥글게. */
   --radius-sheet: 1.75rem;
   --radius-card: 1.25rem;
@@ -101,7 +113,7 @@
   .sheet {
     margin: auto auto 0;
     width: 100%;
-    max-width: 480px;
+    max-width: var(--sheet-width);
     max-height: 92dvh;
     padding: 0;
     border: 0;

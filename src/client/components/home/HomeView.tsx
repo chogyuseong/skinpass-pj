@@ -98,18 +98,21 @@ export function HomeView({ onProduct, onSearch }: { onProduct: (p: Product) => v
   const recent = useRecentProducts();
   const list = recent.hasRecent ? recent.products : SAMPLE_IDS.flatMap((id) => PRODUCTS.find((p) => p.id === id) ?? []);
   return (
-    <div className="space-y-4 px-5 pb-6 pt-3">
-      {/* 쉬는 중에는 두 질문(어제 유제품, 아침 피부)을 먼저 둔다. 390×844에서 스크롤 없이 함께 보이게 한다. 유제품 완전 차단을 켜도 진행 화면은 그대로다. */}
-      {dairyBreak && <BreakHeader b={dairyBreak} todayKey={todayKey} onRestart={() => setStarting(true)} />}
-      {dairyBreak && <DairyQuestion b={dairyBreak} todayKey={todayKey} />}
-      {!dairyBreak && <EatCard onSearch={onSearch} />}
-      <CheckinCard todayKey={todayKey} />
-      {dairyBreak && <WeekLine b={dairyBreak} todayKey={todayKey} />}
-      {dairyBreak && <EatCard onSearch={onSearch} />}
-      {/* 쉬기 전의 한 줄은 일반 모드에만 보인다. */}
-      {!dairyBreak && !profile.strictDairyFree && <BreakIntro onStart={() => setStarting(true)} />}
-      <HomeInstallHint />
-      <section aria-labelledby="list-title" className="space-y-2.5">
+    // 넓은 화면(wide)에서는 왼쪽에 할 일, 오른쪽에 상품 목록을 둔다. 읽는 순서는 한 단일 때와 같다.
+    <div className="space-y-4 px-5 pb-6 pt-3 wide:grid wide:grid-cols-2 wide:items-start wide:gap-5 wide:space-y-0">
+      <div className="min-w-0 space-y-4">
+        {/* 쉬는 중에는 두 질문(어제 유제품, 아침 피부)을 먼저 둔다. 390×844에서 스크롤 없이 함께 보이게 한다. 유제품 완전 차단을 켜도 진행 화면은 그대로다. */}
+        {dairyBreak && <BreakHeader b={dairyBreak} todayKey={todayKey} onRestart={() => setStarting(true)} />}
+        {dairyBreak && <DairyQuestion b={dairyBreak} todayKey={todayKey} />}
+        {!dairyBreak && <EatCard onSearch={onSearch} />}
+        <CheckinCard todayKey={todayKey} />
+        {dairyBreak && <WeekLine b={dairyBreak} todayKey={todayKey} />}
+        {dairyBreak && <EatCard onSearch={onSearch} />}
+        {/* 쉬기 전의 한 줄은 일반 모드에만 보인다. */}
+        {!dairyBreak && !profile.strictDairyFree && <BreakIntro onStart={() => setStarting(true)} />}
+        <HomeInstallHint />
+      </div>
+      <section aria-labelledby="list-title" className="min-w-0 space-y-2.5">
         <div className="flex items-center justify-between">
           <h2 id="list-title" className="text-sm font-bold">{recent.hasRecent ? '최근 확인한 상품' : '예시 상품으로 체험하기'}</h2>
           <span className="text-xs text-ink-muted">{list.length}개</span>
