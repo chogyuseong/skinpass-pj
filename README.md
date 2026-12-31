@@ -92,31 +92,24 @@
 ## 구조
 
 ```mermaid
-flowchart LR
+%%{init: {"flowchart": {"nodeSpacing": 20, "rankSpacing": 40}}}%%
+flowchart TB
   subgraph Device["사용자 기기"]
-    UI["React PWA"]
-    Local[("localStorage<br/>식단 · 체크인")]
-    IDB[("IndexedDB<br/>피부 사진")]
     SW["서비스 워커<br/>오프라인 · 알림"]
+    UI["React PWA"]
+    Local[("기기 저장소<br/>식단 · 체크인<br/>피부 사진")]
+    UI --> Local
   end
-  subgraph Shared["src/shared"]
-    Engine["순수 함수 엔진<br/>채점 · 판정 · 검정 · 검색"]
-    Seed["내장 상품 · 메뉴"]
-  end
+  Engine["공용 엔진 src/shared<br/>채점 · 판정<br/>검정 · 검색"]
   subgraph Edge["Cloudflare"]
-    API["Workers + Hono"]
+    API["Workers API<br/>Hono + Cron"]
     D1[("D1")]
-    Cron["Cron<br/>아침 알림"]
+    API --> D1
   end
-  UI --> Local
-  UI --> IDB
   UI --> Engine
   UI -->|"/api"| API
   API --> Engine
-  API --> D1
-  Cron --> D1
-  Cron -->|"웹 푸시"| SW
-  Engine --- Seed
+  API -.->|"웹 푸시"| SW
 ```
 
 - **앱과 서버가 같은 엔진을 씁니다.** 채점과 판정이 `src/shared` 한곳에 있어 양쪽 결과가 어긋나지 않습니다.
