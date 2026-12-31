@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 458" width="880" height="458" role="img" aria-label="스킨패스 구조" text-anchor="middle" font-family="Pretendard,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif">
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#54183c"/></marker></defs>
+<rect width="880" height="458" rx="16" fill="#fff"/>
+<rect x="24" y="24" width="400" height="270" rx="16" fill="#fdf7f2" stroke="#e8dad3" stroke-width="1.5"/><text x="44" y="53" font-size="14" font-weight="700" fill="#54183c" text-anchor="start">사용자 기기</text>
+<rect x="536" y="24" width="320" height="270" rx="16" fill="#fdf7f2" stroke="#e8dad3" stroke-width="1.5"/><text x="556" y="53" font-size="14" font-weight="700" fill="#54183c" text-anchor="start">Cloudflare</text>
+<rect x="48" y="68" width="160" height="84" rx="10" fill="#fff" stroke="#d9c7cf" stroke-width="1.5"/>
+<text x="128.0" y="95.0" font-size="16" font-weight="700" fill="#2a1720">기기 저장소</text>
+<text x="128.0" y="116.0" font-size="13" fill="#6b5560">식단 · 체크인</text>
+<text x="128.0" y="137.0" font-size="13" fill="#6b5560">피부 사진</text>
+<rect x="260" y="68" width="140" height="84" rx="10" fill="#fff" stroke="#d9c7cf" stroke-width="1.5"/>
+<text x="330.0" y="105.0" font-size="16" font-weight="700" fill="#2a1720">React PWA</text>
+<text x="330.0" y="126.0" font-size="13" fill="#6b5560">화면 · 카메라</text>
+<rect x="260" y="190" width="140" height="80" rx="10" fill="#fff" stroke="#d9c7cf" stroke-width="1.5"/>
+<text x="330.0" y="225.0" font-size="16" font-weight="700" fill="#2a1720">서비스 워커</text>
+<text x="330.0" y="246.0" font-size="13" fill="#6b5560">오프라인 · 알림</text>
+<rect x="560" y="68" width="140" height="84" rx="10" fill="#fff" stroke="#d9c7cf" stroke-width="1.5"/>
+<text x="630.0" y="105.0" font-size="16" font-weight="700" fill="#2a1720">Workers API</text>
+<text x="630.0" y="126.0" font-size="13" fill="#6b5560">Hono</text>
+<rect x="740" y="68" width="92" height="84" rx="10" fill="#fff" stroke="#d9c7cf" stroke-width="1.5"/>
+<text x="786.0" y="95.0" font-size="16" font-weight="700" fill="#2a1720">D1</text>
+<text x="786.0" y="116.0" font-size="13" fill="#6b5560">상품 · 메뉴</text>
+<text x="786.0" y="137.0" font-size="13" fill="#6b5560">익명 횟수</text>
+<rect x="560" y="190" width="140" height="80" rx="10" fill="#fff" stroke="#d9c7cf" stroke-width="1.5"/>
+<text x="630.0" y="225.0" font-size="16" font-weight="700" fill="#2a1720">Cron</text>
+<text x="630.0" y="246.0" font-size="13" fill="#6b5560">아침 알림</text>
+<rect x="230" y="350" width="420" height="84" rx="10" fill="#54183c" stroke="#54183c" stroke-width="1.5"/>
+<text x="440.0" y="377.0" font-size="16" font-weight="700" fill="#fff">공용 엔진  src/shared</text>
+<text x="440.0" y="398.0" font-size="13" fill="#f3dfe8">채점 · 유제품 판정 · 통계 검정 · 검색</text>
+<text x="440.0" y="419.0" font-size="13" fill="#f3dfe8">앱과 서버가 같은 순수 함수를 사용</text>
+<path d="M256 110 H214" fill="none" stroke="#54183c" stroke-width="1.8" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M404 110 H554" fill="none" stroke="#54183c" stroke-width="1.8" marker-end="url(#a)" marker-start="url(#a)"/>
+<text x="480" y="100" font-size="13" font-weight="600" fill="#54183c">/api</text>
+<path d="M704 110 H734" fill="none" stroke="#54183c" stroke-width="1.8" marker-end="url(#a)" marker-start="url(#a)"/>
+<path d="M556 230 H406" fill="none" stroke="#54183c" stroke-width="1.8" marker-end="url(#a)" stroke-dasharray="6 5"/>
+<text x="480" y="220" font-size="13" font-weight="600" fill="#54183c">웹 푸시</text>
+<path d="M704 230 H786 V158" fill="none" stroke="#54183c" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M330 156 V171 H234 V324 H330 V344" fill="none" stroke="#54183c" stroke-width="1.8" marker-end="url(#a)"/>
+<path d="M630 156 V171 H546 V324 H560 V344" fill="none" stroke="#54183c" stroke-width="1.8" marker-end="url(#a)"/>
+</svg>

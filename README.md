@@ -91,26 +91,7 @@
 
 ## 구조
 
-```mermaid
-%%{init: {"flowchart": {"nodeSpacing": 20, "rankSpacing": 40}}}%%
-flowchart TB
-  subgraph Device["사용자 기기"]
-    SW["서비스 워커<br/>오프라인 · 알림"]
-    UI["React PWA"]
-    Local[("기기 저장소<br/>식단 · 체크인<br/>피부 사진")]
-    UI --> Local
-  end
-  Engine["공용 엔진 src/shared<br/>채점 · 판정<br/>검정 · 검색"]
-  subgraph Edge["Cloudflare"]
-    API["Workers API<br/>Hono + Cron"]
-    D1[("D1")]
-    API --> D1
-  end
-  UI --> Engine
-  UI -->|"/api"| API
-  API --> Engine
-  API -.->|"웹 푸시"| SW
-```
+<img src="docs/images/architecture.svg" alt="구조: React PWA는 기록을 기기 저장소에 두고 /api로 Workers API와 D1을 쓴다. Cron은 서비스 워커로 아침 알림을 보낸다. 앱과 서버는 src/shared의 같은 엔진을 쓴다">
 
 - **앱과 서버가 같은 엔진을 씁니다.** 채점과 판정이 `src/shared` 한곳에 있어 양쪽 결과가 어긋나지 않습니다.
 - **서버가 없어도 핵심 기능이 돕니다.** 내장 데이터를 먼저 보여 주고 D1 정보로 갱신합니다.
