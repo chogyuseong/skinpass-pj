@@ -13,7 +13,9 @@ import { z } from 'zod';
 export type VerdictGrade = 'CLEAN' | 'MODERATE' | 'CAUTION' | 'HIGH_LOAD' | 'DAIRY_BLOCKED';
 export type SkinType = 'OILY_ACNE' | 'COMBINATION' | 'DRY_SENSITIVE' | 'NORMAL';
 export type SkinStatus = 'CLEAR' | 'OILY_CONGESTED' | 'INFLAMED_ACNE' | 'REDNESS';
-export type FranchiseCategory = 'cafe' | 'chicken' | 'bunsik' | 'bakery';
+/** 외식 메뉴의 분류. 더하면 db/schema.sql의 CHECK와 DiningExplorer.tsx의 분류 버튼도 함께 고친다. */
+export const FRANCHISE_CATEGORIES = ['cafe', 'chicken', 'bunsik', 'bakery', 'burger', 'pizza', 'meal'] as const;
+export type FranchiseCategory = (typeof FRANCHISE_CATEGORIES)[number];
 export type AxisKey = 'dairy' | 'sugar' | 'carb' | 'fat';
 export type AxisScores = Record<AxisKey, number>;
 export const AXIS_KEYS: readonly AxisKey[] = ['dairy', 'sugar', 'carb', 'fat'];
@@ -175,7 +177,7 @@ export const productSchema = z.object({
 }) satisfies z.ZodType<Product>;
 
 export const menuSchema = z.object({
-  id: z.string(), brandName: z.string(), menuName: z.string(), category: z.enum(['cafe', 'chicken', 'bunsik', 'bakery']),
+  id: z.string(), brandName: z.string(), menuName: z.string(), category: z.enum(FRANCHISE_CATEGORIES),
   dairyScore: z.number().min(0).max(35), sugarScore: z.number().min(0).max(35), carbScore: z.number().min(0).max(20), fatScore: z.number().min(0).max(20),
   totalScore: z.number().min(0).max(100), dairyStatus: z.enum(['contains', 'unverified', 'none']),
   hiddenTrapNote: nullableText, safeCustomTip: nullableText, cleanSwapMenu: nullableText, officialSourceNote: z.string(),

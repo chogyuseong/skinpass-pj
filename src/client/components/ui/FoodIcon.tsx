@@ -1,4 +1,8 @@
 /**
+ * 음식 사진(2026-12-31)과 종류 그림. 이름에 맞는 사진(lib/foodPhoto.ts)이 있으면 사진을, 없으면 아래 그림을 보인다.
+ * 사진은 그 브랜드의 제품이 아니라 같은 종류의 음식이고, 저작권이 없는 것만 쓴다(docs/사진출처.md). 앱에 들어 있어 외부로 연결하지 않는다.
+ * 사진을 받지 못하면(오프라인 등) 그림으로 돌아간다.
+ *
  * 음식 종류 그림(lib/foodKind.ts의 FoodKind). 카페·외식 목록, 홈·검색·예시 목록, 결과 창에서 이름 옆에 붙는다(2026-12-25).
  * 훑어볼 때 종류가 먼저 구분되게 40~48px로 크게 쓴다. 화면 읽기에서는 숨긴다(이름은 버튼 글자가 이미 말한다).
  *
@@ -11,7 +15,7 @@
  * 확인할 테스트: tests/foodKind.test.ts(종류 정하기), 각 화면 테스트(버튼 이름이 그대로인지)
  */
 
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { DrinkFlavor, FoodKind } from '../../lib/foodKind.ts';
 
 // 컵 띠와 포장은 물빛, 양념·크림처럼 먹는 부분은 옅은 살구빛이다. 음식에 물빛을 칠하면 먹을 것으로 보이지 않는다(2026-12-31).
@@ -153,7 +157,17 @@ const ART: Record<FoodKind, ReactNode> = {
 // 마시는 것의 기본 색(맛을 고르지 않은 때). 커피 컵은 라떼빛, 찻잔은 찻빛, 병은 흰색이다.
 const DRINK_BASE: Partial<Record<FoodKind, string>> = { coffee: LATTE, tea: TEA, drink: WHITE };
 
-export function FoodIcon({ kind, flavor, size = 44 }: { kind: FoodKind; flavor?: DrinkFlavor; size?: number }) {
+// 파일 이름이 사진의 이름이다. JS에 섞이지 않게 주소만 받는다(no-inline).
+const PHOTOS = import.meta.glob<string>('../../assets/food/*.webp', { eager: true, query: '?url&no-inline', import: 'default' });
+export const photoUrl = (key: string): string | undefined => PHOTOS[`../../assets/food/${key}.webp`];
+
+export function FoodIcon({ kind, flavor, photo, size = 44 }: { kind: FoodKind; flavor?: DrinkFlavor; photo?: string; size?: number }) {
+  const [failed, setFailed] = useState(false);
+  const url = photo && !failed ? photoUrl(photo) : undefined;
+  if (url) {
+    return <img src={url} alt="" width={size} height={size} loading="lazy" decoding="async" onError={() => setFailed(true)}
+      data-food-photo={photo} className="shrink-0 rounded-[28%] bg-brand-tint object-cover" style={{ width: size, height: size }} />;
+  }
   const drink = (flavor && FLAVOR_FILL[flavor]) ?? DRINK_BASE[kind];
   return (
     <svg viewBox="0 0 48 48" width={size} height={size} aria-hidden="true" className="shrink-0" data-food-kind={kind} data-flavor={flavor}

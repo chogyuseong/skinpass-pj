@@ -82,7 +82,7 @@ describe.each<[string, Env]>([
   });
   it('검색이 몰리면 429로 답한다(QA-16)', async () =>
     expect((await get('/api/products/search?q=a', { ...env, SEARCH_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429));
-  test.each([['', 118], ['?category=chicken', 22], ['?trapsOnly=true&category=bakery', 20], ['?q=스타벅스', 15]])('외식 %s -> %i개', async (query, count) => {
+  test.each([['', 300], ['?category=chicken', 22], ['?category=meal', 62], ['?category=burger', 77], ['?category=pizza', 20], ['?trapsOnly=true&category=bakery', 30], ['?q=스타벅스', 15]])('외식 %s -> %i개', async (query, count) => {
     const { menus } = await (await get(`/api/franchises${query}`, env)).json() as { menus: unknown[] };
     expect(menus).toHaveLength(count);
   });

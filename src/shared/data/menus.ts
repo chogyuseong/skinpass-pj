@@ -4,7 +4,7 @@
  * 넣은 기준
  * - 그 브랜드의 대표 메뉴이거나, 커피 체인의 아메리카노·카페라떼처럼 어느 매장에나 있는 메뉴만 넣었다.
  *   있는지 애매하거나, 한정·단종 가능성이 크거나, 정확한 이름이 불확실한 메뉴는 넣지 않았다.
- * - 분류는 cafe, chicken, bunsik, bakery만 쓴다(DB의 CHECK 제약). 버거·피자는 typeExamples.ts에 브랜드 없이 넣었다.
+ * - 버거·샌드위치·피자 브랜드는 officialMenus.ts, 브랜드 없는 일반 음식은 generalMenus.ts에 있다(2026-12-31).
  *
  * 점수
  * - seedHelpers.ts의 MENU_SCALE 눈금만 쓴다. 같은 종류는 브랜드가 달라도 아래 KIND의 같은 점수를 준다.

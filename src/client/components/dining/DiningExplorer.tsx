@@ -12,6 +12,8 @@ import { useEffect, useRef, useState } from 'react';
 import { FRANCHISE_MENUS } from '../../../shared/data/seedData.ts';
 import { isDairyTrap, matchByAlias, matchMenus } from '../../../shared/engine/search.ts';
 import type { FranchiseCategory, FranchiseMenu } from '../../../shared/types/domain.ts';
+import { isMilkAbsent } from '../../../shared/data/seedHelpers.ts';
+import { menuLogName } from '../../lib/logFood.ts';
 import { fetchMenus } from '../../lib/api.ts';
 import { dairyFreeOrder } from '../../lib/dairyFreeOrder.ts';
 import { menuAxes } from '../../lib/menu.ts';
@@ -24,7 +26,7 @@ import { foodArt } from '../../lib/foodKind.ts';
 import { riseIn } from '../../lib/riseIn.ts';
 import { scalePortion, type Portion } from '../../lib/portion.ts';
 
-const CATEGORIES: readonly [FranchiseCategory | null, string][] = [[null, '전체'], ['cafe', '카페'], ['chicken', '치킨'], ['bunsik', '분식'], ['bakery', '베이커리']];
+const CATEGORIES: readonly [FranchiseCategory | null, string][] = [[null, '전체'], ['meal', '식사'], ['burger', '버거·샌드위치'], ['pizza', '피자'], ['chicken', '치킨'], ['bunsik', '분식'], ['cafe', '카페'], ['bakery', '베이커리']];
 
 // order: 목록에서 몇 번째인지. 처음 8줄만 40ms씩 차례로 올라온다(lib/riseIn.ts). 차단 모드에서는 움직이지 않는다.
 function MenuRow({ menu, open, onToggle, order }: { menu: FranchiseMenu; open: boolean; onToggle: () => void; order: number }) {
@@ -33,7 +35,7 @@ function MenuRow({ menu, open, onToggle, order }: { menu: FranchiseMenu; open: b
   const focusId = useSkinPassStore((s) => s.focusMenuId);
   const ref = useRef<HTMLLIElement>(null);
   const [portion, setPortion] = useState<Portion>(1);
-  const logName = `${menu.brandName} ${menu.menuName}`;
+  const logName = menuLogName(menu);
   // 켜 둔 채 날짜가 바뀌면 "오늘 n번"을 새 오늘로 다시 센다(QA-01).
   const today = useToday();
   const todayCount = useSkinPassStore((s) => todayCountOf(s.logs, logName, keyDate(today)));
@@ -44,7 +46,8 @@ function MenuRow({ menu, open, onToggle, order }: { menu: FranchiseMenu; open: b
   const details: [string, string | null][] = [['숨은 함정', menu.hiddenTrapNote], ['주문할 때', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];
   const howTo = dairyFreeOrder(menu, profile.strictDairyFree);
   return (
-    <li ref={ref} className={`card overflow-hidden ${rise.className}`} style={rise.style}>
+    // 메뉴가 300줄이라 화면 밖의 줄은 그리지 않는다(content-visibility). 5.75rem은 접힌 줄의 대략 높이고, 한 번 그린 줄은 실제 높이를 기억한다(auto).
+    <li ref={ref} className={`card overflow-hidden [contain-intrinsic-size:auto_5.75rem] [content-visibility:auto] ${rise.className}`} style={rise.style}>
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-16 w-full flex-wrap items-center gap-x-3 gap-y-1 py-2.5 pl-3 pr-4 text-left">
         {/* 종류 그림. 비슷한 글자 줄만 이어지던 목록을 훑어볼 때 종류가 먼저 보이게 한다(2026-12-25). 화면 읽기에서는 숨긴다. */}
         <FoodIcon {...foodArt({ name: menu.menuName, category: menu.category, brand: menu.brandName })} size={44} />
@@ -77,7 +80,7 @@ function MenuRow({ menu, open, onToggle, order }: { menu: FranchiseMenu; open: b
             {details.map(([term, text]) => text && <div key={term}><dt className="font-semibold">{term}</dt><dd className="text-ink-secondary">{text}</dd></div>)}
           </dl>
           {profile.strictDairyFree && menu.cleanSwapMenu && <p className="mt-3 text-sm">대신 고를 메뉴도 우유 성분을 매장에 확인한 뒤 주문하세요.</p>}
-          {menu.dairyStatus === 'unverified' && <p className="mt-3 text-sm">우유 성분 여부가 확인되지 않은 메뉴입니다. 알레르기가 있다면 매장에 먼저 확인하세요.</p>}
+          {menu.dairyStatus === 'unverified' && !isMilkAbsent(menu) && <p className="mt-3 text-sm">우유 성분 여부가 확인되지 않은 메뉴입니다. 알레르기가 있다면 매장에 먼저 확인하세요.</p>}
           <p className="mt-3 text-xs text-ink-muted">{menu.officialSourceNote}</p>
           <div className="mt-3"><PortionPicker value={portion} onChange={setPortion} /></div>
           {/* 누를 때마다 기록이 하나씩 생긴다. 몇 번 기록됐는지 보여 줘야 한 번과 여러 번을 구분할 수 있다(tests/diningRepeatLog.test.tsx). */}
@@ -133,7 +136,7 @@ export function DiningExplorer() {
         </label>
       </div>
       {/* 어림 안내는 고정이라 읽기 영역(aria-live) 밖에 둔다. 메뉴 수가 바뀔 때마다 다시 읽지 않게 하려는 것이다. */}
-      <p className="px-6 pt-3 text-sm text-ink-muted">공개된 메뉴 구성으로 어림잡은 정보입니다. 우유 성분은 매장에 확인하세요.</p>
+      <p className="px-6 pt-3 text-sm text-ink-muted">점수는 어림잡은 값이고, 사진은 같은 종류의 음식입니다. 우유 성분은 매장에 확인하세요.</p>
       <p className="px-6 pb-2 text-sm text-ink-muted" aria-live="polite">메뉴 {visible.length}개</p>
       <ul className="space-y-2 px-5 pb-6 wide:grid wide:grid-cols-2 wide:items-start wide:gap-2.5 wide:space-y-0">
         {visible.map((m, i) => <MenuRow key={m.id} menu={m} order={i} open={open === m.id} onToggle={() => setOpen(open === m.id ? null : m.id)} />)}

@@ -4,12 +4,13 @@
 
 import { Hono } from 'hono';
 import { z } from 'zod';
+import { FRANCHISE_CATEGORIES } from '../../shared/types/domain.ts';
 import type { Env } from '../env.ts';
 import { getRepository } from '../repository/index.ts';
 
 const querySchema = z.object({
   q: z.string().max(40).default(''),
-  category: z.enum(['cafe', 'chicken', 'bunsik', 'bakery']).optional(),
+  category: z.enum(FRANCHISE_CATEGORIES).optional(),
   trapsOnly: z.enum(['true', 'false']).default('false'),
 });
 

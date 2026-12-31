@@ -9,9 +9,12 @@
  * 4. 이름의 흔한 낱말(과자류, 식사류).
  * 5. 나머지 상품 분류. 맞는 그림이 없으면 etc(기본 그림). 서버에만 있는 상품의 모르는 분류도 etc가 되어 그림이 비지 않는다.
  *
+ * 2026-12-31부터 이름에 맞는 사진(foodPhoto.ts)이 있으면 사진이 먼저 보이고, 이 그림은 사진이 없을 때 쓴다.
  * 그림은 우유 여부를 말하지 않는다. 아메리카노와 라떼는 같은 coffee이고, 우유·두유도 같은 drink다.
  * 상표 모양이나 브랜드 색을 흉내 내지 않는다(브랜드는 종류를 고르는 데만 쓴다). 확인할 테스트: tests/foodKind.test.ts
  */
+
+import { foodPhoto } from './foodPhoto.ts';
 
 export const FOOD_KINDS = ['coffee', 'tea', 'drink', 'chicken', 'bread', 'donut', 'cake', 'icecream', 'rice-cake', 'noodle', 'gimbap', 'snack', 'meal', 'etc'] as const;
 export type FoodKind = (typeof FOOD_KINDS)[number];
@@ -48,7 +51,7 @@ const STRONG_CATEGORY: Record<string, FoodKind> = {
 
 // 나머지 상품 분류. 여기도 없으면 etc. 소스·양념(sauce)과 과일(fruit)은 맞는 그림이 없어 etc다.
 const WEAK_CATEGORY: Record<string, FoodKind> = {
-  bunsik: 'meal', snack: 'snack', confectionery: 'snack', nuts: 'snack', cereal: 'snack',
+  bunsik: 'meal', burger: 'meal', pizza: 'meal', snack: 'snack', confectionery: 'snack', nuts: 'snack', cereal: 'snack',
   meat: 'meal', frozen: 'meal', meal: 'meal', seafood: 'meal', dish: 'meal', 'fast-food': 'meal', side: 'meal', protein: 'meal',
 };
 
@@ -81,9 +84,10 @@ const FLAVOR: [RegExp, DrinkFlavor][] = [
 ];
 const DRINK_KINDS: readonly FoodKind[] = ['coffee', 'tea', 'drink'];
 
-/** 그림 한 벌: 종류와 (마시는 것이면) 맛. FoodIcon에 그대로 넘긴다. */
-export function foodArt(item: { name: string; category: string; brand?: string }): { kind: FoodKind; flavor?: DrinkFlavor } {
+/** 그림 한 벌: 종류와 (마시는 것이면) 맛, 맞는 사진이 있으면 사진 이름. FoodIcon에 그대로 넘긴다. */
+export function foodArt(item: { name: string; category: string; brand?: string }): { kind: FoodKind; flavor?: DrinkFlavor; photo?: string } {
   const kind = foodKind(item);
   const flavor = DRINK_KINDS.includes(kind) ? FLAVOR.find(([re]) => re.test(item.name))?.[1] : undefined;
-  return flavor ? { kind, flavor } : { kind };
+  const photo = foodPhoto(item);
+  return { kind, ...(flavor && { flavor }), ...(photo && { photo }) };
 }

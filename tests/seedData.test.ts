@@ -3,7 +3,7 @@ import { expect, it, test } from 'vitest';
 import { buildSeedSql } from '../scripts/seedSql.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { CORE_MENU_IDS, CORE_PRODUCT_IDS, FRANCHISE_MENUS, PRODUCTS, TYPE_EXAMPLE_BRAND } from '../src/shared/data/seedData.ts';
-import { COOKED_EXAMPLE, FRESH_EXAMPLE, MENU_SCALE, TYPE_EXAMPLE } from '../src/shared/data/seedHelpers.ts';
+import { COOKED_EXAMPLE, FRESH_EXAMPLE, isMilkAbsent, MENU_SCALE, TYPE_EXAMPLE } from '../src/shared/data/seedHelpers.ts';
 import { OFF_PRODUCTS } from '../src/shared/data/offProducts.ts';
 import { TYPE_EXAMPLE_PRODUCTS } from '../src/shared/data/typeExamples.ts';
 import { analyzeFoodSkinLoad, splitIngredients, synergyFor } from '../src/shared/engine/skinLoadEngine.ts';
@@ -29,8 +29,8 @@ it('Open Food Facts에서 옮긴 상품은 바코드와 출처가 있고, 우유
 
 it('처음 넣은 상품 24개와 메뉴 24개가 그대로 있고, 전체 개수와 ID, 바코드는 고유하다', () => {
   expect([CORE_PRODUCT_IDS.length, CORE_MENU_IDS.length]).toEqual([24, 24]);
-  // 2026-12-23: 유형 예시 163개, 실제 상품 39개, 메뉴 94개를 더했다. 일부러 더하거나 뺄 때만 고친다.
-  expect([PRODUCTS.length, FRANCHISE_MENUS.length]).toEqual([226, 118]);
+  // 2026-12-23: 유형 예시 163개, 실제 상품 39개, 메뉴 94개를 더했다. 2026-12-31: 메뉴 182개(공식 알레르기 표·일반 음식)를 더했다. 일부러 더하거나 뺄 때만 고친다.
+  expect([PRODUCTS.length, FRANCHISE_MENUS.length]).toEqual([226, 300]);
   expect(new Set([...PRODUCTS, ...FRANCHISE_MENUS].map((x) => x.id)).size).toBe(PRODUCTS.length + FRANCHISE_MENUS.length);
   const barcodes = PRODUCTS.flatMap((p) => p.barcode ?? []);
   expect(new Set(barcodes).size).toBe(barcodes.length);
@@ -68,7 +68,9 @@ it('메뉴 총점은 축 합과 일치하고 함정에는 안내 3종이 있다'
   for (const m of FRANCHISE_MENUS) {
     const axes = { dairy: m.dairyScore, sugar: m.sugarScore, carb: m.carbScore, fat: m.fatScore };
     expect(m.totalScore).toBe(Math.min(100, axes.dairy + axes.sugar + axes.carb + axes.fat + synergyFor(axes)));
-    if (m.totalScore > 25 || m.hiddenTrapNote) expect([m.hiddenTrapNote, m.safeCustomTip, m.cleanSwapMenu].every(Boolean)).toBe(true);
+    // 브랜드의 알레르기 표에 우유 표시가 없는 메뉴에는 함정 설명을 붙이지 않는다("숨은 유제품 함정만"에 걸리지 않게).
+    if (isMilkAbsent(m)) expect([m.id, m.hiddenTrapNote, m.dairyScore, m.dairyStatus]).toEqual([m.id, null, 0, 'unverified']);
+    else if (m.totalScore > 25 || m.hiddenTrapNote) expect([m.hiddenTrapNote, m.safeCustomTip, m.cleanSwapMenu].every(Boolean)).toBe(true);
     if (m.dairyScore > 0) expect(m.dairyStatus).not.toBe('none');
   }
 });

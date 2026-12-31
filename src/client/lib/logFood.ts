@@ -6,6 +6,7 @@
  * 확인할 테스트: tests/foodKind.test.ts
  */
 import { FRANCHISE_MENUS, PRODUCTS } from '../../shared/data/seedData.ts';
+import { GENERAL_BRAND } from '../../shared/data/seedHelpers.ts';
 
 type FoodItem = { name: string; category: string; brand?: string };
 
@@ -13,9 +14,13 @@ let index: Map<string, FoodItem> | null = null;
 function build(): Map<string, FoodItem> {
   const map = new Map<string, FoodItem>();
   for (const p of PRODUCTS) map.set(p.name, { name: p.name, category: p.category, brand: p.brand });
-  for (const m of FRANCHISE_MENUS) map.set(`${m.brandName} ${m.menuName}`, { name: m.menuName, category: m.category, brand: m.brandName });
+  // 같은 이름의 상품이 있으면 상품이 먼저다(비빔밥). 그림은 이름으로 고르므로 어느 쪽이든 같다.
+  for (const m of FRANCHISE_MENUS) if (!map.has(menuLogName(m))) map.set(menuLogName(m), { name: m.menuName, category: m.category, brand: m.brandName });
   return map;
 }
+
+/** 메뉴를 기록할 때의 이름. 브랜드가 없는 음식은 "일반 음식 비빔밥"이 아니라 "비빔밥"으로 남긴다. */
+export const menuLogName = (m: { brandName: string; menuName: string }) => (m.brandName === GENERAL_BRAND ? m.menuName : `${m.brandName} ${m.menuName}`);
 
 export function logFoodItem(logName: string): FoodItem {
   index ??= build();

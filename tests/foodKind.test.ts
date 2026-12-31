@@ -3,7 +3,7 @@
 // 함께 볼 코드: src/client/lib/foodKind.ts, src/client/components/ui/FoodIcon.tsx
 import { describe, expect, it } from 'vitest';
 import { FOOD_KINDS, foodArt, foodKind } from '../src/client/lib/foodKind.ts';
-import { logFoodItem } from '../src/client/lib/logFood.ts';
+import { logFoodItem, menuLogName } from '../src/client/lib/logFood.ts';
 import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
 
 describe('종류 정하기', () => {
@@ -76,14 +76,16 @@ describe('마시는 것의 맛 색', () => {
     expect(flavor('초코 우유', 'dairy')).toBe(flavor('초코 두유', 'plant-milk'));
   });
   it('마시는 것이 아니면 맛 색을 고르지 않는다(딸기 케이크는 케이크 그림 그대로)', () => {
-    expect(foodArt({ name: '딸기 생크림 케이크', category: 'bakery' })).toEqual({ kind: 'cake' });
+    expect(foodArt({ name: '딸기 생크림 케이크', category: 'bakery' })).toMatchObject({ kind: 'cake' });
   });
 });
 
 describe('피부 로그의 그림은 목록과 같다(이름으로 내장 상품·메뉴를 찾는다)', () => {
   it('모든 메뉴: 기록 이름 "브랜드 메뉴"로 찾은 그림이 목록의 그림과 같다', () => {
     for (const m of FRANCHISE_MENUS) {
-      expect(foodArt(logFoodItem(`${m.brandName} ${m.menuName}`))).toEqual(foodArt({ name: m.menuName, category: m.category, brand: m.brandName }));
+      const [log, list] = [foodArt(logFoodItem(menuLogName(m))), foodArt({ name: m.menuName, category: m.category, brand: m.brandName })];
+      // 사진이 있으면 화면에는 사진만 보인다. 일반 음식은 같은 이름의 상품이 먼저 잡혀 종류가 다를 수 있다(초코칩 쿠키).
+      expect(log.photo ?? log).toEqual(list.photo ?? list);
     }
   });
   it('모든 상품: 기록 이름(상품 이름)으로 찾은 그림이 목록의 그림과 같다', () => {

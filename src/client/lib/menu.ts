@@ -2,6 +2,7 @@
  * 외식 메뉴의 등급과 우유 확인 여부. 점수가 낮아도 우유가 없다는 뜻은 아니므로 따로 판단한다.
  */
 
+import { isMilkAbsent } from '../../shared/data/seedHelpers.ts';
 import { gradeFromTotal } from '../../shared/engine/skinLoadEngine.ts';
 import type { AxisScores, FranchiseMenu, SkinProfile, VerdictGrade } from '../../shared/types/domain.ts';
 
@@ -16,8 +17,9 @@ export function menuGrade(m: FranchiseMenu, profile: SkinProfile): VerdictGrade 
  * - 차단 모드: 외식 메뉴는 포장지로 확인할 수 없으므로, 우유가 있다고 알려진 것 말고는 모두 확인되지 않음이다.
  * - 일반 모드: 우유 여부를 모르는 메뉴가 "많이 든 것 없음"(2026-12-28 전에는 "부담 낮음")으로 보이면 안전하다고 읽힌다. 그 경우만 확인되지 않음으로 보인다.
  *   (우유를 빼고도 보통 이상이면 "당류 많음"처럼 그 항목은 그대로 의미가 있으므로 보여 준다. 표시는 ui/ScorePill.tsx의 MenuPill)
- * 확인할 테스트: tests/client.test.tsx의 "우유 미확인 메뉴"
+ *   브랜드의 알레르기 정보에 우유 표시가 없는 메뉴(isMilkAbsent)는 모르는 것이 아니므로 일반 모드에서는 많이 든 성분을 보인다. 차단 모드에서는 그대로 확인되지 않음이다.
+ * 확인할 테스트: tests/client.test.tsx의 "우유 미확인 메뉴", tests/moreMenus.test.tsx
  */
 export const needsDairyCheck = (m: FranchiseMenu, profile: SkinProfile) => profile.strictDairyFree
   ? m.dairyStatus !== 'contains'
-  : m.dairyStatus === 'unverified' && gradeFromTotal(m.totalScore) === 'CLEAN';
+  : m.dairyStatus === 'unverified' && !isMilkAbsent(m) && gradeFromTotal(m.totalScore) === 'CLEAN';

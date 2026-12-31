@@ -22,7 +22,9 @@ import type { FranchiseMenu, Product } from '../types/domain.ts';
 import { OFF, RETAIL, RETAIL_OFF, TYPE_EXAMPLE, TYPE_EXAMPLE_BRAND, menu, product } from './seedHelpers.ts';
 import { TYPE_EXAMPLE_PRODUCTS } from './typeExamples.ts';
 import { OFF_PRODUCTS } from './offProducts.ts';
+import { GENERAL_MENUS } from './generalMenus.ts';
 import { MORE_MENUS } from './menus.ts';
+import { OFFICIAL_MENUS } from './officialMenus.ts';
 
 // 여러 테스트가 이 모듈에서 불러온다. 정의는 seedHelpers.ts에 있다.
 export { TYPE_EXAMPLE_BRAND };
@@ -90,7 +92,7 @@ const CORE_MENUS: readonly FranchiseMenu[] = [
  * 테스트가 이 두 이름을 가짜로 바꾸므로 이름과 자리를 유지한다.
  */
 export const PRODUCTS: readonly Product[] = [...CORE_PRODUCTS, ...TYPE_EXAMPLE_PRODUCTS, ...OFF_PRODUCTS];
-export const FRANCHISE_MENUS: readonly FranchiseMenu[] = [...CORE_MENUS, ...MORE_MENUS];
+export const FRANCHISE_MENUS: readonly FranchiseMenu[] = [...CORE_MENUS, ...MORE_MENUS, ...OFFICIAL_MENUS, ...GENERAL_MENUS];
 /** 처음 넣은 항목의 ID. 점수 고정 검사가 이 항목들만 본다. */
 export const CORE_PRODUCT_IDS: readonly string[] = CORE_PRODUCTS.map((p) => p.id);
 export const CORE_MENU_IDS: readonly string[] = CORE_MENUS.map((m) => m.id);

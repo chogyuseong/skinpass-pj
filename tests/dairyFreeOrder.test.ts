@@ -7,11 +7,11 @@ import { FRANCHISE_MENUS } from '../src/shared/data/seedData.ts';
 const menu = (brand: string, name: string) => FRANCHISE_MENUS.find((m) => m.brandName === brand && m.menuName === name)!;
 
 describe('dairyFreeOrder', () => {
-  it('내장 메뉴 중 유제품이 든 67개를 주문 36개, 대신 고르기 31개로 나눈다', () => {
+  it('내장 메뉴 중 유제품이 든 139개를 주문 45개, 대신 고르기 94개로 나눈다', () => {
     const results = FRANCHISE_MENUS.filter((m) => m.dairyStatus === 'contains').map((m) => dairyFreeOrder(m, false));
-    expect(results).toHaveLength(67);
-    expect(results.filter((r) => r?.kind === 'order')).toHaveLength(36);
-    expect(results.filter((r) => r?.kind === 'swap')).toHaveLength(31);
+    expect(results).toHaveLength(139);
+    expect(results.filter((r) => r?.kind === 'order')).toHaveLength(45);
+    expect(results.filter((r) => r?.kind === 'swap')).toHaveLength(94);
   });
 
   it('스타벅스 카페 라떼는 팁 그대로 우유 없이 주문', () => {
@@ -30,9 +30,9 @@ describe('dairyFreeOrder', () => {
     expect(dairyFreeOrder(menu('스타벅스', '아메리카노'), false)).toBeNull();
     for (const m of FRANCHISE_MENUS.filter((x) => x.dairyStatus !== 'contains')) expect([m.id, dairyFreeOrder(m, false)]).toEqual([m.id, null]);
   });
-  it('유제품 완전 차단 모드에서는 67개 모두 대신 고르기다(같은 기구로 우유가 섞일 수 있어 우유 없이 주문을 권하지 않는다)', () => {
+  it('유제품 완전 차단 모드에서는 139개 모두 대신 고르기다(같은 기구로 우유가 섞일 수 있어 우유 없이 주문을 권하지 않는다)', () => {
     const results = FRANCHISE_MENUS.filter((m) => m.dairyStatus === 'contains').map((m) => ({ m, r: dairyFreeOrder(m, true) }));
-    expect(results).toHaveLength(67);
+    expect(results).toHaveLength(139);
     for (const { m, r } of results) expect([m.id, r]).toEqual([m.id, { kind: 'swap', text: m.cleanSwapMenu }]);
     expect(dairyFreeOrder(menu('스타벅스', '아메리카노'), true)).toBeNull();
   });

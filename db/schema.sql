@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS franchise_menus (
   id TEXT PRIMARY KEY,
   brand_name TEXT NOT NULL,
   menu_name TEXT NOT NULL,
-  category TEXT NOT NULL CHECK (category IN ('cafe', 'chicken', 'bunsik', 'bakery')),
+  category TEXT NOT NULL CHECK (category IN ('cafe', 'chicken', 'bunsik', 'bakery', 'burger', 'pizza', 'meal')),
   dairy_score INTEGER NOT NULL CHECK (dairy_score BETWEEN 0 AND 35),
   sugar_score INTEGER NOT NULL CHECK (sugar_score BETWEEN 0 AND 35),
   carb_score INTEGER NOT NULL CHECK (carb_score BETWEEN 0 AND 20),

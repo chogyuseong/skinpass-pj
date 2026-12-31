@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Coffee, House, NotebookPen, ScanLine, Search, User, X } from 'lucide-react';
 import { type CSSProperties, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FRANCHISE_MENUS, PRODUCTS } from '../../../shared/data/seedData.ts';
+import { GENERAL_BRAND } from '../../../shared/data/seedHelpers.ts';
 import { isEan, normalizeBarcode } from '../../../shared/engine/barcode.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import { isInitials, matchByAlias, matchMenus, matchMenusByInitials, matchProducts, matchProductsByInitials } from '../../../shared/engine/search.ts';
@@ -110,7 +111,9 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
     // 서버의 답이 있으면 그것을 앞에 두고, 내장 정보에서 찾은 것 중 서버 답에 없는 것만 덧붙인다(서버에 닿지 못했을 때를 위해서다).
     ? withAliases(remote ? merge(remote, byInitials ? local : []) : local, PRODUCTS)
     : recent.products;
-  const menus = !trimmed ? [] : byInitials ? matchMenusByInitials(allMenus, trimmed) : withAliases(matchMenus(allMenus, { q: trimmed, category: null, trapsOnly: false }), allMenus);
+  const foundMenus = !trimmed ? [] : byInitials ? matchMenusByInitials(allMenus, trimmed) : withAliases(matchMenus(allMenus, { q: trimmed, category: null, trapsOnly: false }), allMenus);
+  // 브랜드 없는 음식은 유형 예시 상품과 이름이 같은 것이 많다(비빔밥). 원재료까지 보이는 상품만 남긴다.
+  const menus = foundMenus.filter((m) => m.brandName !== GENERAL_BRAND || !products.some((p) => p.name === m.menuName));
   const row = 'flex min-h-14 w-full flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-4 py-2 text-left hover:bg-canvas';
   return (
     <Sheet label="상품과 메뉴 검색" top onClose={onClose}>

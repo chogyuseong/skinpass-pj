@@ -9,7 +9,7 @@
  * - 유제품 완전 차단 모드(strict)에서는 늘 대신 고를 메뉴만 돌려준다. 두유로 바꿔도 같은 기구를 써서 우유가 섞일 수 있어 "우유 없이 주문"을 앞에 권하지 않는다.
  *   펼친 설명의 "주문할 때"에는 팁이 그대로 남는다.
  * - 메뉴 정보는 공개된 구성으로 어림잡은 것이다. 목록 위에 "우유 성분은 매장에 확인하세요"를 함께 둔다.
- * 확인할 테스트: tests/dairyFreeOrder.test.ts(내장 메뉴 67개 = order 36 + swap 31)
+ * 확인할 테스트: tests/dairyFreeOrder.test.ts(내장 메뉴 139개 = order 45 + swap 94)
  */
 
 import type { FranchiseMenu } from '../../shared/types/domain.ts';

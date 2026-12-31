@@ -50,6 +50,19 @@ export const product = (seed: Seed): Product => ({
 
 export const MENU_SOURCE = '공개된 메뉴 구성을 바탕으로 한 추정치입니다. 알레르기가 있다면 매장에 확인하세요.';
 
+/** 특정 식당이 아닌 음식의 브랜드 자리에 쓴다(generalMenus.ts). */
+export const GENERAL_BRAND = '일반 음식';
+export const GENERAL_SOURCE = '특정 식당이 아닌, 보통 이렇게 만든다고 보고 어림잡은 정보입니다. 식당마다 재료가 다르니 알레르기가 있다면 매장에 확인하세요.';
+
+/** 브랜드 홈페이지의 알레르기 정보에서 우유가 어떻게 적혀 있는지(officialMenus.ts) */
+export type MilkMark = 'milk' | 'maybe' | 'absent';
+export const MENU_CHECKED_ON = '2026-12-31';
+const ABSENT = '우유 표시가 없습니다';
+export const officialSource = (brand: string, mark: MilkMark): string =>
+  `${brand} 홈페이지의 알레르기 정보(${MENU_CHECKED_ON} 확인)에 ${{ milk: '우유가 표시되어 있습니다', maybe: '우유가 들어 있을 가능성이 있다고 표시되어 있습니다', absent: ABSENT }[mark]}. 재료가 바뀌거나 같은 주방에서 섞일 수 있으니 알레르기가 있다면 매장에 확인하세요. 점수는 추정치입니다.`;
+/** 브랜드의 알레르기 정보에 우유 표시가 없는 메뉴. "유제품 없음"이라는 뜻은 아니므로 dairyStatus는 unverified다. */
+export const isMilkAbsent = (m: Pick<FranchiseMenu, 'officialSourceNote'>): boolean => m.officialSourceNote.includes(ABSENT);
+
 /**
  * 외식 메뉴 점수의 눈금. 새 기준을 만들지 않고 엔진의 배점(dairyTaxonomy.ts, skinLoadEngine.ts)과 처음 24개 메뉴에서 쓴 값만 쓴다.
  * - 유제품: 0 없음, 10 미량이거나 들어가는지 불확실, 13 버터·치즈가 앞쪽(미량 10 × 앞 5개 1.3), 22 우유 원료, 29 우유가 주재료(22 × 1.3)

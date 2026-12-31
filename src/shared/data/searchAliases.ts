@@ -13,6 +13,8 @@
  */
 
 import { MORE_MENU_ALIASES, TYPE_EXAMPLE_ALIASES } from './moreAliases.ts';
+import { GENERAL_MENU_ALIASES } from './generalMenus.ts';
+import { OFFICIAL_MENU_ALIASES } from './officialMenus.ts';
 import { OFF_ALIASES } from './offProducts.ts';
 
 export const SEARCH_ALIASES: Readonly<Record<string, readonly string[]>> = {
@@ -69,6 +71,8 @@ export const SEARCH_ALIASES: Readonly<Record<string, readonly string[]>> = {
   // 유형 예시와 더한 메뉴(moreAliases.ts)
   ...TYPE_EXAMPLE_ALIASES,
   ...MORE_MENU_ALIASES,
+  ...OFFICIAL_MENU_ALIASES,
+  ...GENERAL_MENU_ALIASES,
   // 실제 상품(offProducts.ts)
   ...OFF_ALIASES,
 };

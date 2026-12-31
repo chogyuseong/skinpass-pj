@@ -622,7 +622,7 @@ describe('화면', () => {
       expect(within(li).queryByText('우유 없이 주문')).toBeNull();
       expect(within(li).queryByText('대신 고르기')).toBeNull();
     }
-    expect(screen.getByText('공개된 메뉴 구성으로 어림잡은 정보입니다. 우유 성분은 매장에 확인하세요.')).toBeTruthy();
+    expect(screen.getByText('점수는 어림잡은 값이고, 사진은 같은 종류의 음식입니다. 우유 성분은 매장에 확인하세요.')).toBeTruthy();
     // 펼친 설명의 "안전하게 주문하기"는 "주문할 때"로 바뀌었다.
     fireEvent.click(within(latte).getByRole('button', { name: /^카페 라떼/ }));
     expect(within(latte).getByText('주문할 때')).toBeTruthy();
