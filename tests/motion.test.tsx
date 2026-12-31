@@ -31,12 +31,16 @@ describe('탭', () => {
     act(() => store().setTab('dining'));
     expect(screen.getByRole('main').className).toContain('view-in');
   });
-  it('고른 탭에만 알약 표시가 있고, 탭 이름은 그대로다', () => {
+  it('고른 탭 표시는 하나이고 고른 칸으로 옮겨 가며, 탭 이름은 그대로다', () => {
     mount();
     const nav = screen.getByRole('navigation', { name: '주 메뉴' });
-    const home = within(nav).getByRole('button', { name: '홈' });
-    expect(home.querySelector('[data-tab-pill]')).not.toBeNull();
-    expect(within(nav).getByRole('button', { name: '프로필' }).querySelector('[data-tab-pill]')).toBeNull();
+    const pills = () => [...nav.querySelectorAll<HTMLElement>('[data-tab-pill]')].map((p) => [p.dataset.tabPill, p.style.getPropertyValue('--tab')]);
+    expect(pills()).toEqual([['home', '0']]);
+    fireEvent.click(within(nav).getByRole('button', { name: '프로필' }));
+    expect(pills()).toEqual([['profile', '4']]);
+    expect(screen.getByRole('main').style.getPropertyValue('--dir')).toBe('1');
+    fireEvent.click(within(nav).getByRole('button', { name: '홈' }));
+    expect(screen.getByRole('main').style.getPropertyValue('--dir')).toBe('-1');
   });
 });
 

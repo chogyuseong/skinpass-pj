@@ -2,7 +2,7 @@
  * 물방울. 피부 로그 맨 위(log/TodayLoad.tsx)에서는 오늘 피부 부하가 하루 한도의 얼마인지를 물이 차오른 높이로 보인다(원 그래프를 대신한다, 2026-12-25).
  * 2026-12-28부터 홈에서는 유제품 쉬기의 "56일 중 답한 날"을 같은 방울로 보인다(break/BreakCard.tsx). 그때는 label로 이름을 준다.
  *
- * - 맑은 유리 같은 방울 윤곽 안에 장밋빛 물(--color-drop, drop-deep)이 차 있고, 물결 두 겹이 서로 다른 속도로 출렁인다.
+ * - 맑은 유리 같은 방울 윤곽 안에 물빛 물(--color-drop, drop-deep)이 차 있고, 물결 두 겹이 서로 다른 속도로 출렁인다.
  *   방울 전체는 천천히 숨 쉬듯 커졌다 작아진다. 물빛은 늘 같고 등급 색으로 물들지 않는다. 상태는 높이와 이름(글자)으로 알린다.
  * - 기록해서 부하가 늘면(오늘 기록 수 count가 늘었을 때) 방울 하나가 떨어지고, 물결이 한 번 크게 일고, 수위가 부드럽게 오른다(data-drip="true").
  *   서버 정보로 점수만 고쳐져 부하가 는 때는 방울도 스크롤도 없이 수위만 바뀐다. 되돌리거나 지워 부하가 줄면 방울 없이 조용히 내려간다. 날짜가 바뀌었거나 처음 그릴 때(다른 탭에서 기록하고 온 때)도 떨어지지 않는다.
@@ -15,6 +15,7 @@
  * 확인할 테스트: tests/loadDrop.test.tsx, tests/home.test.tsx
  */
 
+import { canMove } from '../../lib/motion.ts';
 import { useEffect, useId, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { dropLevel } from '../../lib/dropLevel.ts';
 import { loadStatus } from '../../lib/loadStatus.ts';
@@ -121,17 +122,23 @@ export function LoadDrop({ load, budget, dayKey, count, decorative = false, size
     const timer = setTimeout(() => setSeen((s) => (s.n === n ? { ...s, hold: false } : s)), still ? 0 : wait + 400);
     return () => clearTimeout(timer);
   }, [n, drip, hold]);
+  // 손가락으로 건드리면 물방울이 말랑하게 출렁인다. 뜻이 없는 장난이라 화면 읽기에는 알리지 않는다.
+  const wobble = () => {
+    if (!canMove()) return;
+    root.current?.querySelector('.drop-squash')?.animate(
+      [{ transform: 'none' }, { transform: 'scale(1.1, 0.88)' }, { transform: 'scale(0.94, 1.07)' }, { transform: 'scale(1.03, 0.97)' }, { transform: 'none' }], { duration: 820, easing: 'ease-in-out' });
+  };
   const y = hold ? seen.fromY : surfaceY(level);
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   return (
     <div ref={root} {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label ?? `오늘 피부 부하 ${status.label}` })}
-      data-drip={seen.drip ? 'true' : 'false'} data-heavy={heavy ? 'true' : 'false'} className="load-drop relative" style={{ width: size, height: Math.round((size * 220) / 200) }}>
+      data-drip={seen.drip ? 'true' : 'false'} data-heavy={heavy ? 'true' : 'false'} onPointerDown={wobble} className="load-drop relative" style={{ width: size, height: Math.round((size * 220) / 200) }}>
       {/* 바닥의 옅은 그림자. 방울이 숨 쉴 때 반대로 줄었다 커진다. */}
       <div className="drop-shadow-blob" aria-hidden="true" />
       {/* 한도를 넘으면 이 겹이 아래로 조금 퍼진다(data-heavy). 숨 쉬는 움직임은 안쪽 겹이 맡아 서로 덮어쓰지 않는다. */}
       <div className="drop-squash">
         <div className="drop-body">
-          {/* 빈 유리: 가운데는 밝고 가장자리와 아래로 갈수록 아주 옅은 장밋빛. 비어 있어도 맑은 방울로 보이게 한다. */}
+          {/* 빈 유리: 가운데는 밝고 가장자리와 아래로 갈수록 아주 옅은 물빛. 비어 있어도 맑은 방울로 보이게 한다. */}
           <svg viewBox="0 0 200 220" className="drop-layer" aria-hidden="true">
             <defs>
               <radialGradient id={`${id}-glass`} cx="0.42" cy="0.55" r="0.68">

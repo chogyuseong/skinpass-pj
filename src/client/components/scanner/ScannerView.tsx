@@ -132,7 +132,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onSearch, t
       <CheckinReminder />
       {/* 가로로 든 휴대폰(short)에서는 카메라 옆에 버튼을 둔다. */}
       <div className="flex min-h-min flex-1 flex-col short:flex-row">
-      <section aria-label="카메라" className={`relative flex min-h-min flex-1 items-center justify-center overflow-hidden py-6 short:py-2 ${live ? 'bg-ink text-white' : 'bg-brand-tint text-ink'}`}>
+      <section aria-label="카메라" className={`relative flex min-h-min flex-1 items-center justify-center overflow-hidden py-6 short:py-2 ${live ? 'bg-ink text-white' : 'bg-sky text-ink'}`}>
         <video ref={videoRef} muted playsInline autoPlay className={`absolute inset-0 size-full object-cover ${live ? '' : 'hidden'}`} aria-label="카메라 화면" />
         <div className="relative flex h-[46%] min-h-44 w-[78%] max-w-md items-center justify-center py-6 short:min-h-36 short:py-2">
           {CORNERS.map((c) => <span key={c} aria-hidden="true" className={`absolute size-7 border-current ${live ? '' : 'text-brand'} ${c}`} />)}

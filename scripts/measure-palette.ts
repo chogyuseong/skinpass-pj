@@ -4,7 +4,8 @@
  *
  * 왜 재는가(2026-12-25, 사용자가 "과학적으로 측정해서 정하라"고 함):
  * - 한국인 볼 피부색 실측값의 색상각(OKLCH)은 평균 50.4도로 caution(49도)과 거의 같다. 살구·산호를 진하게 쓰면 경고색으로 읽힌다.
- *   그래서 피부색 색상각은 채도 0.02 이하의 바탕(canvas, page)에만 쓰고, 브랜드와 물방울은 장밋빛(약 350도)으로 둔다.
+ *   그래서 처음에는 피부색 색상각을 옅은 바탕에만 쓰고 브랜드를 장밋빛(약 350도)으로 두었다. 2026-12-31에 스킨케어 판매 페이지를 재서
+ *   바탕·글자·버튼은 무채색, 색은 물방울에만(잰 중앙값인 243도 근처) 쓰는 것으로 바꿨다(docs/색상근거.md).
  * - 브랜드와 물방울이 판정 색(clean·moderate·caution·high)과 헷갈리면 "먹어도 된다/안 된다"로 읽힐 수 있다.
  *   색상각 차이와, 네 가지 색각(보통·적색약·녹색약·청황색약, Machado 2009 모의 심도 1.0)에서의 CIEDE2000 색차로 잰다.
  * - 글자 대비는 WCAG 2.x 상대 휘도 대비로 잰다.
@@ -132,13 +133,17 @@ export function readTokens(css = readFileSync(new URL('../src/client/index.css',
   return tokens;
 }
 
-/** 한국인 볼 피부색 실측 평균의 OKLCH 색상각(도). 바탕색은 이 근처의 아주 옅은 색이다. */
-export const SKIN_HUE = 50.4;
+/** 바탕·글자·버튼의 채도 상한(OKLCH C). 바탕에 색이 돌면 판정 색의 옅은 바탕과 헷갈린다. */
+export const NEUTRAL_CHROMA = 0.01;
+
+/** 민감·장벽 케어 브랜드 여섯 곳의 파랑 계열 색상각 중앙값(OKLCH, docs/색상근거.md). 물방울은 이 근처의 옅은 색이다. */
+export const ACCENT_HUE = 243;
 
 /** 지켜야 할 대비 조합 [글자, 바탕, 최소 대비] */
 export const CONTRAST_PAIRS: [string, string, number][] = [
   ...['ink', 'ink-secondary', 'ink-muted', ...GRADES].flatMap((fg) => ['surface', 'canvas', 'brand-tint'].map((bg): [string, string, number] => [fg, bg, 4.5])),
   ...GRADES.map((g): [string, string, number] => [g, `${g}-tint`, 4.5]),
+  ...['ink', 'ink-secondary', 'ink-muted', 'high'].map((fg): [string, string, number] => [fg, 'sky', 4.5]),
   ['white', 'brand', 4.5],
   ['drop-line', 'canvas', 3],
 ];
@@ -149,17 +154,17 @@ export interface Check { name: string; value: string; limit: string; ok: boolean
 export function measure(tokens: Record<string, string> = readTokens()): Check[] {
   const color = (name: string) => (name === 'white' ? '#ffffff' : tokens[name] ?? '');
   const checks: Check[] = [];
-  for (const [name, minDelta] of [['brand', 20], ['drop', 20], ['drop-deep', 20], ['drop-line', 15]] as const) {
-    const hue = oklch(color(name))[2];
-    const nearest = Math.min(...GRADES.map((g) => hueDistance(hue, oklch(color(g))[2])));
-    checks.push({ name: `${name} 등급 색과 색상각 차이`, value: `${nearest.toFixed(1)}도`, limit: '30도 이상', ok: nearest >= 30 });
+  for (const [name, minDelta] of [['brand', 20], ['drop', 25], ['drop-deep', 25], ['drop-line', 15]] as const) {
     const d = minGradeDelta(color(name), tokens);
     checks.push({ name: `${name} 등급 색과 CIEDE2000(네 색각 최소)`, value: `${d.delta.toFixed(1)} (${d.grade}, ${d.vision})`, limit: `${minDelta} 이상`, ok: d.delta >= minDelta });
   }
-  for (const name of ['canvas', 'page']) {
-    const [, c, h] = oklch(color(name));
-    checks.push({ name: `${name} 피부색 색상각과의 차이`, value: `${hueDistance(h, SKIN_HUE).toFixed(1)}도 (H ${h.toFixed(1)})`, limit: '10도 안', ok: hueDistance(h, SKIN_HUE) <= 10 });
-    checks.push({ name: `${name} 채도(OKLCH C)`, value: c.toFixed(4), limit: '0.02 이하', ok: c <= 0.02 });
+  for (const name of ['sky', 'drop', 'drop-deep']) {
+    const off = hueDistance(oklch(color(name))[2], ACCENT_HUE);
+    checks.push({ name: `${name} 잰 하늘색(${ACCENT_HUE}도)과의 차이`, value: `${off.toFixed(1)}도`, limit: '10도 안', ok: off <= 10 });
+  }
+  for (const name of ['canvas', 'page', 'brand', 'brand-tint', 'ink', 'hairline']) {
+    const [, c] = oklch(color(name));
+    checks.push({ name: `${name} 채도(OKLCH C)`, value: c.toFixed(4), limit: `${NEUTRAL_CHROMA} 이하`, ok: c <= NEUTRAL_CHROMA });
   }
   for (const [fg, bg, min] of CONTRAST_PAIRS) {
     const r = contrast(color(fg), color(bg));

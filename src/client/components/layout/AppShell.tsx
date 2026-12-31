@@ -4,7 +4,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { Coffee, House, NotebookPen, ScanLine, Search, User, X } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { type CSSProperties, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FRANCHISE_MENUS, PRODUCTS } from '../../../shared/data/seedData.ts';
 import { isEan, normalizeBarcode } from '../../../shared/engine/barcode.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
@@ -26,7 +26,7 @@ import { loadStatus } from '../../lib/loadStatus.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
 import { useRecentProducts } from '../../lib/useRecentProducts.ts';
 
-// 시안(skinpass.html)처럼 스캔을 가운데의 둥근 brand(자두색) 원으로 둔다. 시안에 없던 프로필은 설정(유제품 차단, 알림, 기록 내보내기)이 있어 남긴다.
+// 시안(skinpass.html)처럼 스캔을 가운데의 둥근 brand 색 원으로 둔다. 시안에 없던 프로필은 설정(유제품 차단, 알림, 기록 내보내기)이 있어 남긴다.
 const TABS = [
   { key: 'home', label: '홈', Icon: House },
   { key: 'dining', label: '카페·외식', Icon: Coffee },
@@ -215,6 +215,29 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
     const removed = lastFocused.current !== null && !lastFocused.current.isConnected;
     if (lost && removed && !document.querySelector('dialog[open]')) mainRef.current?.focus({ preventScroll: true });
   }, [tab, onboarded]);
+  // 고른 탭이 전보다 오른쪽이면 1, 왼쪽이면 -1. 본문이 그쪽에서 밀려 들어온다.
+  const [slide, setSlide] = useState({ tab, dir: 0 });
+  if (slide.tab !== tab) {
+    const at = (key: TabKey) => TABS.findIndex((t) => t.key === key);
+    setSlide({ tab, dir: Math.sign(at(tab) - at(slide.tab)) });
+  }
+  // 아래로 읽는 동안 탭바를 조금 줄인다(index.css의 .dock). 스크롤마다 다시 그리지 않도록 표시만 바꾼다.
+  const dock = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    let last = main.scrollTop;
+    const set = (on: boolean) => { if (dock.current) dock.current.dataset.compact = String(on); };
+    set(false);
+    const onScroll = () => {
+      const y = main.scrollTop;
+      if (Math.abs(y - last) < 8) return;
+      set(y > last && y > 40);
+      last = y;
+    };
+    main.addEventListener('scroll', onScroll, { passive: true });
+    return () => main.removeEventListener('scroll', onScroll);
+  }, [tab]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -226,10 +249,10 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
     return () => window.removeEventListener('keydown', onKey);
   }, [setSearching]);
   return (
-    <div className="mx-auto flex h-dvh max-w-[var(--app-width)] flex-col border-hairline bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] min-[841px]:border-x">
+    <div data-tab={tab} className="app-shell relative mx-auto flex h-dvh overflow-hidden max-w-[var(--app-width)] flex-col border-hairline bg-canvas pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] pt-[env(safe-area-inset-top)] min-[841px]:border-x">
       {/* 글자를 크게 키운 화면에서는 오른쪽 버튼들이 다음 줄로 내려간다(로고 글자가 한 글자씩 꺾이지 않게).
           내려간 줄이 360px 화면·글자 200%에서 3px 넘쳐 가로 스크롤이 생겨, 오른쪽 여백을 8px에서 2px로 줄였다(검색 버튼 칸이 44px라 아이콘은 가장자리에서 20px 떨어져 있다). */}
-      <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-y-1 border-b border-hairline/80 bg-canvas/85 py-1 pl-5 backdrop-blur-md short:min-h-11 short:py-0">
+      <header className="app-header flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-y-1 py-1 pl-5 short:min-h-11 short:py-0">
         <h1><Logo /></h1>
         <div className="ml-auto flex items-center gap-1 pr-0.5">
           <LoadPill />
@@ -240,24 +263,23 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
       </header>
       <ImportantNotice />
       {/* 알림이 떠 있는 동안 아래를 비워, 알림이 화면 아래쪽 버튼을 덮지 않게 한다(알림 높이 44px + 간격 16px). */}
-      {/* 탭을 바꾸면 main이 새로 그려지며 .view-in으로 살짝 올라온다(220ms). 키프레임이 처음 모습만 적혀 있어 끝나면 transform이 남지 않는다.
+      {/* 탭을 바꾸면 main이 새로 그려지며 .view-in으로 고른 탭 쪽에서 밀려 들어온다(--dir). 키프레임이 처음 모습만 적혀 있어 끝나면 transform이 남지 않는다.
           그래서 카페·외식의 sticky 검색줄과 알림(fixed)의 자리가 움직임이 끝난 뒤 그대로다.
           relative: 안쪽의 sr-only(absolute) 글이 main 안에 머물게 한다. 없으면 그 글이 문서 높이를 늘려 낮은 화면에서 앱 전체가 밀려 올라갔다(홈의 체크인 안내, 2026-12-25). */}
-      <main key={tab} ref={mainRef} tabIndex={-1} className={`view-in relative min-h-0 outline-none flex-1 overflow-y-auto overscroll-contain ${toast ? 'pb-16' : ''}`}>{children}</main>
+      <main key={tab} ref={mainRef} tabIndex={-1} style={{ '--dir': slide.dir } as CSSProperties} className={`view-in relative min-h-0 outline-none flex-1 overflow-y-auto overscroll-contain ${toast ? 'pb-[calc(var(--dock)+3.75rem)]' : 'pb-[var(--dock)]'}`}>{children}</main>
       {/* 메뉴 이름은 12px(글자 단계의 가장 작은 칸)에서 시작해 14px까지만 커진다. 다섯 칸에 나눠 담아야 해서, 글자를 크게 키운 화면에서 그대로 키우면 서로 겹친다. */}
-      <nav aria-label="주 메뉴" className="grid shrink-0 grid-cols-5 border-t border-hairline bg-surface/90 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
+      <nav ref={dock} aria-label="주 메뉴" className="dock glass absolute inset-x-3 bottom-[var(--dock-gap)] z-20 mx-auto grid max-w-[30rem] grid-cols-5 rounded-full p-1">
+        <span data-tab-pill={tab} aria-hidden="true" className="dock-pill" style={{ '--tab': TABS.findIndex((t) => t.key === tab) } as CSSProperties}><span key={tab} className="dock-gel" /></span>
         {TABS.map(({ key, label, Icon }) => {
           const current = tab === key;
           return (
             <button key={key} type="button" onClick={() => setTab(key)} aria-current={current ? 'page' : undefined}
-              className={`flex h-16 flex-col items-center justify-center gap-0.5 short:h-12 short:flex-row short:gap-2 text-[clamp(12px,0.75rem,14px)] ${current ? 'font-semibold text-ink' : 'font-medium text-ink-muted'}`}>
+              className={`relative flex h-15 min-w-0 flex-col items-center justify-center gap-0.5 rounded-full short:h-10 short:flex-row short:gap-2 text-[clamp(12px,0.75rem,14px)] ${current ? 'font-semibold text-ink' : 'font-medium text-ink-secondary'}`}>
               {key === 'scan'
-                // 스캔은 가장 자주 쓰는 행동이라 brand(자두색) 원으로 눈에 띄게 한다. 고르면 둘레에 brand-tint 테가 생긴다.
-                ? <span className={`-mt-1 grid size-9 place-items-center short:mt-0 rounded-full bg-brand text-white shadow-sm transition-shadow duration-200 ${current ? 'ring-4 ring-brand-tint' : ''}`}><Icon size={18} strokeWidth={2} aria-hidden="true" /></span>
-                // 고른 탭은 아이콘 뒤에 brand-tint 알약이 짧게 튀며 나타난다(.pop). 글자를 키워도 탭 칸을 넘지 않게 너비를 칸에 맞춘다.
+                // 스캔은 가장 자주 쓰는 행동이라 brand 색 원으로 눈에 띄게 한다. 고른 표시(.dock-pill)는 다른 탭과 같다.
+                ? <span className={`grid aspect-square w-8 max-w-full place-items-center rounded-full bg-brand text-white shadow-sm`}><Icon size={18} strokeWidth={2} aria-hidden="true" /></span>
                 : (
-                  <span className="relative grid h-8 w-full max-w-14 place-items-center short:w-12">
-                    {current && <span data-tab-pill aria-hidden="true" className="pop absolute inset-0 rounded-full bg-brand-tint" />}
+                  <span className="relative grid h-8 place-items-center">
                     <Icon size={22} strokeWidth={current ? 2.2 : 1.75} aria-hidden="true" className={`relative transition-colors duration-200 ${current ? 'text-brand' : ''}`} />
                   </span>
                 )}

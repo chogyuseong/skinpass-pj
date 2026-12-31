@@ -27,12 +27,12 @@ export function Toast() {
     const timer = setTimeout(dismiss, 5000);
     return () => clearTimeout(timer);
   }, [toast, dismiss]);
-  // 하단 메뉴(3.5rem) 바로 위에 1rem 띄워 둔다. px로 적으면 글자를 키운 화면에서 커진 메뉴와 겹친다.
+  // 떠 있는 탭바(--dock) 바로 위에 띄워 둔다. px로 적으면 글자를 키운 화면에서 커진 메뉴와 겹친다.
   return (
-    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 mx-auto max-w-[var(--sheet-width)] px-4">
+    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--dock)+0.25rem)] z-20 mx-auto max-w-[var(--sheet-width)] px-4">
       {toast && (
         // 알림마다 새로 그려(key) 아래에서 짧게 올라온다(.rise-in). 이어서 다른 알림이 와도 다시 움직여 바뀐 것을 알 수 있다.
-        <div key={toast.id} className="rise-in pointer-events-auto flex items-center justify-between rounded-[var(--radius-control)] bg-ink pl-4 text-sm text-white shadow-lg">
+        <div key={toast.id} className="rise-in pointer-events-auto flex items-center justify-between rounded-[var(--radius-button)] bg-ink pl-4 text-sm text-white shadow-lg">
           <span className="py-3">{toast.message}</span>
           {toast.undo && (
             <button type="button" className="min-h-11 shrink-0 whitespace-nowrap px-4 font-semibold underline underline-offset-4" onClick={() => { toast.undo?.(); dismiss(); }}>

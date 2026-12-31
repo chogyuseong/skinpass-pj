@@ -10,6 +10,7 @@
  * 확인할 테스트: tests/photoFlow.test.tsx, tests/client.test.tsx
  */
 
+import { Segments, segment } from '../ui/Segments.tsx';
 import { Camera, ScanBarcode } from 'lucide-react';
 import { useState } from 'react';
 import type { Product } from '../../../shared/types/domain.ts';
@@ -41,18 +42,18 @@ export function ScanTab({ paused, onProduct, onBarcode, onSearch, onInspect, typ
   }
   if (typedCode && picked !== 'barcode') setPicked('barcode');
   const mode: ScanMode = picked ?? (status.ready ? 'photo' : 'barcode');
-  const choice = (m: ScanMode) => `flex min-h-11 flex-1 items-center justify-center gap-2 px-3 text-sm ${mode === m ? 'bg-brand font-semibold text-white' : 'bg-surface'}`;
+  const choice = (m: ScanMode) => `flex min-h-11 flex-1 items-center justify-center gap-2 px-3 text-sm ${segment(mode === m)}`;
   return (
     <div className="flex h-full flex-col" onPointerDownCapture={() => { if (!picked) setPicked(mode); }} onKeyDownCapture={() => { if (!picked) setPicked(mode); }}>
       <div className="shrink-0 bg-surface px-4 py-3">
-        <div role="group" aria-label="찾는 방법" className="flex flex-wrap gap-px overflow-hidden rounded-[var(--radius-control)] border border-hairline bg-hairline">
+        <Segments role="group" aria-label="찾는 방법" className="flex flex-wrap">
           <button type="button" aria-pressed={mode === 'photo'} onClick={() => setPicked('photo')} className={choice('photo')}>
             <Camera size={18} strokeWidth={2} aria-hidden="true" />음식 사진
           </button>
           <button type="button" aria-pressed={mode === 'barcode'} onClick={() => setPicked('barcode')} className={choice('barcode')}>
             <ScanBarcode size={18} strokeWidth={2} aria-hidden="true" />바코드
           </button>
-        </div>
+        </Segments>
       </div>
       {mode === 'photo'
         ? <PhotoView status={status} paused={paused} onBarcode={() => setPicked('barcode')} onSearch={onSearch} onInspect={onInspect} />

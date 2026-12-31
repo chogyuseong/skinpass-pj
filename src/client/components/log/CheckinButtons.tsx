@@ -29,7 +29,7 @@ export function CheckinButtons({ value, onPick, labelledBy }: { value: SkinStatu
         const on = value === s;
         return (
           <button key={s} type="button" aria-pressed={on} onClick={() => onPick(s)}
-            className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-[var(--radius-control)] border px-0.5 py-2 text-sm transition-colors duration-150 active:scale-[0.97] ${on ? 'pop border-brand bg-brand font-semibold text-white' : 'border-hairline bg-surface text-ink-secondary hover:border-brand/30'}`}>
+            className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-[var(--radius-control)] border px-0.5 py-2 text-sm ${on ? 'pop border-brand bg-brand font-semibold text-white' : 'border-hairline bg-surface text-ink-secondary hover:border-brand/30'}`}>
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               {ICONS[s].map((d) => <path key={d} d={d} />)}
             </svg>

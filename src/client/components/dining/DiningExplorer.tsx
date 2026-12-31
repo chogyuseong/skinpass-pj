@@ -5,6 +5,7 @@
  * 이 줄은 펼침 버튼 밖에 둔다. 버튼 안에 두면 "아메리카노"처럼 대신 고를 메뉴 이름이 버튼의 이름이 되어 화면 읽기가 헷갈린다.
  */
 
+import { SwitchMark } from '../ui/SwitchMark.tsx';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -112,7 +113,7 @@ export function DiningExplorer() {
   return (
     <div>
       <h2 className="sr-only">카페·외식 메뉴</h2>
-      <div className="sticky top-0 z-10 space-y-3 border-b border-hairline/80 bg-canvas/90 px-5 pb-3 pt-4 backdrop-blur-md short:static">
+      <div className="sticky top-0 z-10 space-y-3 bg-canvas/90 px-5 pb-3 pt-4 backdrop-blur-md short:static">
         <label className="card flex items-center gap-2 px-4">
           <Search size={20} strokeWidth={1.5} className="text-ink-muted" aria-hidden="true" />
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={40} placeholder="브랜드나 메뉴 이름" aria-label="브랜드나 메뉴 이름" className="h-12 min-w-0 flex-1 bg-transparent outline-none" />
@@ -128,9 +129,7 @@ export function DiningExplorer() {
         <label className="relative flex min-h-11 cursor-pointer items-center justify-between gap-4 px-1 text-sm">
           숨은 유제품 함정만
           <input type="checkbox" checked={trapsOnly} onChange={(e) => setTrapsOnly(e.target.checked)} className="peer absolute inset-0 size-full cursor-pointer opacity-0" />
-          <span aria-hidden="true" className={`h-6 w-11 shrink-0 rounded-full border p-0.5 transition-colors duration-200 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand ${trapsOnly ? 'border-brand bg-brand' : 'border-ink-muted bg-surface'}`}>
-            <span className={`block size-[18px] rounded-full transition-transform duration-200 ease-out ${trapsOnly ? 'translate-x-5 bg-surface' : 'bg-ink-muted'}`} />
-          </span>
+          <SwitchMark on={trapsOnly} className="peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand" />
         </label>
       </div>
       {/* 어림 안내는 고정이라 읽기 영역(aria-live) 밖에 둔다. 메뉴 수가 바뀔 때마다 다시 읽지 않게 하려는 것이다. */}

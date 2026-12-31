@@ -3,9 +3,9 @@
  * 훑어볼 때 종류가 먼저 구분되게 40~48px로 크게 쓴다. 화면 읽기에서는 숨긴다(이름은 버튼 글자가 이미 말한다).
  *
  * 한 벌로 보이게 하는 규칙
- * - 바탕은 모두 같은 brand-tint 원, 윤곽선은 모두 drop-line(자두색) 같은 굵기(2.2, 48칸 기준).
- * - 칠하는 색은 장밋빛(drop, drop-deep)과 음식다운 옅은 색(크림·버터·밀빛·라떼·찻빛) 가운데 두세 가지.
- *   등급 색(초록·파랑·주황·빨강)과 헷갈리지 않게 진한 초록·주황·빨강은 쓰지 않는다. 떡볶이 양념도 장밋빛이다.
+ * - 바탕은 모두 같은 brand-tint 원, 윤곽선은 모두 drop-line 같은 굵기(2.2, 48칸 기준).
+ * - 칠하는 색은 포장의 물빛(drop)과 음식다운 옅은 색(살구·크림·버터·밀빛·라떼·찻빛) 가운데 두세 가지.
+ *   등급 색(초록·파랑·주황·빨강)과 헷갈리지 않게 진한 초록·주황·빨강은 쓰지 않는다. 떡볶이 양념도 옅은 살구빛이다.
  * - 그림은 우유 여부를 말하지 않는다(커피와 라떼는 같은 그림). 상표 모양이나 브랜드 색을 흉내 내지 않는다.
  * - 마시는 것은 이름에 맛이 드러나면 컵·병 안의 색만 맛 색으로 바꾼다(flavor). 그 색도 우유 여부와 상관없다.
  * 확인할 테스트: tests/foodKind.test.ts(종류 정하기), 각 화면 테스트(버튼 이름이 그대로인지)
@@ -14,8 +14,10 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { DrinkFlavor, FoodKind } from '../../lib/foodKind.ts';
 
-const ROSE = 'var(--color-drop)';
-const ROSE_DEEP = 'var(--color-drop-deep)';
+// 컵 띠와 포장은 물빛, 양념·크림처럼 먹는 부분은 옅은 살구빛이다. 음식에 물빛을 칠하면 먹을 것으로 보이지 않는다(2026-12-31).
+const PACK = 'var(--color-drop)';
+const SAUCE = '#f4c4ae';
+const SAUCE_DEEP = '#e3a088';
 const CREAM = '#fff4e2';
 const BUTTER = '#f6dc98';
 const WHEAT = '#eec897';
@@ -34,7 +36,7 @@ const ART: Record<FoodKind, ReactNode> = {
   coffee: (
     <>
       <path d="M15.5 19.5h17l-1.9 16.2a3 3 0 0 1-3 2.6h-7.2a3 3 0 0 1-3-2.6z" fill="var(--food-drink)" />
-      <path d="M16.6 25.5h14.8l-.8 6.5H17.4z" fill={ROSE} />
+      <path d="M16.6 25.5h14.8l-.8 6.5H17.4z" fill={PACK} />
       <path d="M13.5 16.3a1.5 1.5 0 0 1 1.5-1.5h18a1.5 1.5 0 0 1 1.5 1.5v3.2h-21z" fill={WHITE} />
       <path d="M26 14.8l1.5-5" />
     </>
@@ -44,14 +46,14 @@ const ART: Record<FoodKind, ReactNode> = {
       <path d="M13 20h18v9.5a7.5 7.5 0 0 1-7.5 7.5h-3A7.5 7.5 0 0 1 13 29.5z" fill="var(--food-drink)" />
       <path d="M31 22.5h2a3.8 3.8 0 0 1 0 7.6h-2.3" fill="none" />
       <path d="M22 20v-6.5" fill="none" />
-      <rect x="19" y="10" width="6" height="5" rx="1" fill={ROSE} />
+      <rect x="19" y="10" width="6" height="5" rx="1" fill={PACK} />
       <path d="M18 26c2 1.2 6 1.2 8 0" fill="none" />
     </>
   ),
   drink: (
     <>
       <path d="M19 11.5h10l1.2 4.5v19.5a2.5 2.5 0 0 1-2.5 2.5h-7.4a2.5 2.5 0 0 1-2.5-2.5V16z" fill="var(--food-drink)" />
-      <path d="M17.8 21h12.4v9H17.8z" fill={ROSE} />
+      <path d="M17.8 21h12.4v9H17.8z" fill={PACK} />
       <path d="M20.5 8.5h7v3h-7z" fill={BUTTER} />
     </>
   ),
@@ -74,7 +76,7 @@ const ART: Record<FoodKind, ReactNode> = {
   donut: (
     <>
       <circle cx="24" cy="24.5" r="12.5" fill={WHEAT} />
-      <path d="M13.8 22.5c1-5.4 5.4-9 10.2-9s9.4 3.6 10.3 9c-1.5 1.8-3 .6-4.3 1.9c-1.3 1.3-.4 3.4-2.4 3.9c-1.9.4-2.6-1.4-3.6-1.4s-1.7 1.8-3.6 1.4c-2-.5-1.1-2.6-2.4-3.9c-1.3-1.3-2.8-.1-4.2-1.9z" fill={ROSE} />
+      <path d="M13.8 22.5c1-5.4 5.4-9 10.2-9s9.4 3.6 10.3 9c-1.5 1.8-3 .6-4.3 1.9c-1.3 1.3-.4 3.4-2.4 3.9c-1.9.4-2.6-1.4-3.6-1.4s-1.7 1.8-3.6 1.4c-2-.5-1.1-2.6-2.4-3.9c-1.3-1.3-2.8-.1-4.2-1.9z" fill={SAUCE} />
       <circle cx="24" cy="24.5" r="4" fill="var(--color-brand-tint)" />
       <path d="M19 17.5l1.4.8M28 17l-.6 1.4M30.5 21.5l1.3-.3" stroke={WHITE} strokeWidth="1.6" />
     </>
@@ -82,23 +84,23 @@ const ART: Record<FoodKind, ReactNode> = {
   cake: (
     <>
       <path d="M12.5 26.5L34 19.5v15a2 2 0 0 1-2 2H14.5a2 2 0 0 1-2-2z" fill={CREAM} />
-      <path d="M12.5 26.5L34 19.5v5.2L12.5 31.5z" fill={ROSE} />
+      <path d="M12.5 26.5L34 19.5v5.2L12.5 31.5z" fill={SAUCE} />
       <path d="M12.5 26.5L27 14.5l7 5" fill={CREAM} />
-      <circle cx="27.5" cy="11.8" r="3" fill={ROSE_DEEP} />
+      <circle cx="27.5" cy="11.8" r="3" fill={SAUCE_DEEP} />
     </>
   ),
   icecream: (
     <>
       <path d="M17.5 24.5h13L24 39.5z" fill={WHEAT} />
       <path d="M20 28l7 3.5M19.5 31.5l5 2.6" fill="none" />
-      <path d="M16.5 23.5a7.5 7.5 0 0 1 15 0c0 1.2-.8 1.8-1.8 1.4c-1-.4-1.6 1.4-2.8 1.4s-1.6-1.6-2.9-1.6s-1.7 1.6-2.9 1.6s-1.8-1.8-2.8-1.4c-1 .4-1.8-.2-1.8-1.4z" fill={ROSE} />
+      <path d="M16.5 23.5a7.5 7.5 0 0 1 15 0c0 1.2-.8 1.8-1.8 1.4c-1-.4-1.6 1.4-2.8 1.4s-1.6-1.6-2.9-1.6s-1.7 1.6-2.9 1.6s-1.8-1.8-2.8-1.4c-1 .4-1.8-.2-1.8-1.4z" fill={SAUCE} />
       <path d="M20.5 18.5a4 4 0 0 1 2.6-2" stroke={WHITE} strokeWidth="1.6" fill="none" />
     </>
   ),
   'rice-cake': (
     <>
       <path d="M10.5 25h27a13.5 11 0 0 1-27 0z" fill={WHITE} />
-      <path d="M13 25h22c-.6 3.6-5 6.5-11 6.5S13.6 28.6 13 25z" fill={ROSE_DEEP} />
+      <path d="M13 25h22c-.6 3.6-5 6.5-11 6.5S13.6 28.6 13 25z" fill={SAUCE_DEEP} />
       <rect x="15" y="18" width="9" height="4.6" rx="2.3" transform="rotate(-12 19.5 20.3)" fill={CREAM} />
       <rect x="24" y="17.5" width="9" height="4.6" rx="2.3" transform="rotate(14 28.5 19.8)" fill={CREAM} />
     </>
@@ -109,7 +111,7 @@ const ART: Record<FoodKind, ReactNode> = {
       <path d="M31 9.5l-4.5 13M35 10.5l-6.5 12" fill="none" />
       <path d="M10.5 23.5h27a13.5 12 0 0 1-27 0z" fill={WHITE} />
       <path d="M13.5 23.5h21c-.4 1.6-1.6 3-3.4 3.6H17c-1.8-.6-3-2-3.5-3.6z" fill={BUTTER} />
-      <path d="M17 31c4.2 1.8 9.8 1.8 14 0" fill="none" stroke={ROSE_DEEP} />
+      <path d="M17 31c4.2 1.8 9.8 1.8 14 0" fill="none" stroke={SAUCE_DEEP} />
     </>
   ),
   gimbap: (
@@ -117,24 +119,24 @@ const ART: Record<FoodKind, ReactNode> = {
       <circle cx="17.5" cy="26" r="8" fill={SEAWEED} />
       <circle cx="17.5" cy="26" r="5.8" fill={WHITE} stroke="none" />
       <circle cx="16" cy="25" r="1.5" fill={BUTTER} stroke="none" />
-      <circle cx="19.2" cy="27.4" r="1.5" fill={ROSE_DEEP} stroke="none" />
+      <circle cx="19.2" cy="27.4" r="1.5" fill={SAUCE_DEEP} stroke="none" />
       <circle cx="31" cy="21.5" r="8" fill={SEAWEED} />
       <circle cx="31" cy="21.5" r="5.8" fill={WHITE} stroke="none" />
-      <circle cx="29.6" cy="22.6" r="1.5" fill={ROSE_DEEP} stroke="none" />
+      <circle cx="29.6" cy="22.6" r="1.5" fill={SAUCE_DEEP} stroke="none" />
       <circle cx="32.6" cy="20.4" r="1.5" fill={BUTTER} stroke="none" />
     </>
   ),
   snack: (
     <>
       <path d="M15.5 12h17l-1.5 3.5 1.5 3.5v15.5l-1.5 3.5h-14L15.5 34.5V19l1.5-3.5z" fill={BUTTER} />
-      <circle cx="24" cy="26.5" r="5" fill={ROSE} />
+      <circle cx="24" cy="26.5" r="5" fill={PACK} />
       <path d="M15.5 18.5h17" fill="none" />
     </>
   ),
   meal: (
     <>
       <path d="M17 21.5c0-4 3.2-6.5 7-6.5s7 2.5 7 6.5" fill={WHITE} />
-      <path d="M10.5 22h27a13.5 12 0 0 1-27 0z" fill={ROSE} />
+      <path d="M10.5 22h27a13.5 12 0 0 1-27 0z" fill={SAUCE} />
       <path d="M15 27c2 1 4 1.5 9 1.5" fill="none" stroke={WHITE} strokeWidth="1.8" />
       <path d="M19 11c-1-1.4 1-2.6 0-4M24.5 11.5c-1-1.4 1-2.6 0-4" fill="none" strokeWidth="1.6" />
     </>
