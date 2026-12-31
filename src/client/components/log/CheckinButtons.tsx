@@ -23,13 +23,13 @@ const ICONS: Record<SkinStatus, string[]> = {
 
 export function CheckinButtons({ value, onPick, labelledBy }: { value: SkinStatus | undefined; onPick: (s: SkinStatus) => void; labelledBy: string }) {
   return (
-    // 글자를 키운 화면에서는 칸이 4rem보다 좁아지지 않도록 두 줄로 내려간다(rem이라 글자 크기를 따라 커진다).
-    <div role="group" aria-labelledby={labelledBy} className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,4rem),1fr))] gap-2">
+    // 넷이 한 줄에 들어가지 않으면(320px 화면, 키운 글자) 둘씩 두 줄로 놓는다. 전에는 셋과 하나로 나뉘었다(2026-12-31). rem이라 글자 크기를 따른다.
+    <div className="@container"><div role="group" aria-labelledby={labelledBy} className="grid grid-cols-2 gap-2 @min-[16.5rem]:grid-cols-4">
       {STATUSES.map((s) => {
         const on = value === s;
         return (
           <button key={s} type="button" aria-pressed={on} onClick={() => onPick(s)}
-            className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-[var(--radius-control)] border px-1 py-2 text-sm transition-colors duration-150 active:scale-[0.97] ${on ? 'pop border-brand bg-brand font-semibold text-white' : 'border-hairline bg-surface text-ink-secondary hover:border-brand/30'}`}>
+            className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-[var(--radius-control)] border px-0.5 py-2 text-sm transition-colors duration-150 active:scale-[0.97] ${on ? 'pop border-brand bg-brand font-semibold text-white' : 'border-hairline bg-surface text-ink-secondary hover:border-brand/30'}`}>
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               {ICONS[s].map((d) => <path key={d} d={d} />)}
             </svg>
@@ -37,6 +37,6 @@ export function CheckinButtons({ value, onPick, labelledBy }: { value: SkinStatu
           </button>
         );
       })}
-    </div>
+    </div></div>
   );
 }

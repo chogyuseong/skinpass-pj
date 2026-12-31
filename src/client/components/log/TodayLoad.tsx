@@ -24,7 +24,7 @@ function TodayDrop({ todayKey }: { todayKey: string }) {
   const load = todayLoad(logs, keyDate(todayKey));
   // 오늘 기록 수. 기록이 늘 때만 물방울이 방울을 떨어뜨린다(서버 정보로 점수만 고쳐진 때와 구분). 0pt 음식을 기록해도 안내 글이 바뀐다.
   const count = logs.filter((l) => dayKey(l.consumedAt) === todayKey).length;
-  const status = loadStatus(load, budget);
+  const status = loadStatus(load, budget, count > 0);
   // 칼로리는 사진으로 기록한 음식에만 있다(바코드·메뉴·직접 기록에는 없다). 그래서 몇 개의 합인지 함께 적는다.
   const kcal = todayKcal(logs, keyDate(todayKey));
   const date = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(keyDate(todayKey));

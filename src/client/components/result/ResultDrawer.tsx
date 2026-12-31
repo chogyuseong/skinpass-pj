@@ -20,7 +20,7 @@ import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, type Pers
 import { AXIS_KEYS, type AxisKey, type ExtractedFoodPayload, type Product, type SkinLoadResult } from '../../../shared/types/domain.ts';
 import { AXIS_LABEL, CLEAN_MARK, DAIRY_BLOCKED_MARK, axisLevel } from '../../lib/format.ts';
 import { FINDING_MARK, finding, productHasDairy } from '../../lib/findings.ts';
-import { otherAxesLine, reasonLine } from '../../lib/reason.ts';
+import { evidenceLine, otherAxesLine, reasonLine } from '../../lib/reason.ts';
 import { foodArt } from '../../lib/foodKind.ts';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
 import { AvoidNotice } from '../ui/AvoidNotice.tsx';
@@ -171,6 +171,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
     : { label: reasonLine(result), summary: '많이 든 성분을 보여 드립니다. 건강한 식품인지 알려 주는 결과가 아닙니다.', ...FINDING_MARK[finding(result.axes, hasDairy).tone] };
   // 고른 양만큼 곱한 점수. 기록과 오늘 합계에 쓴다(결과 화면의 등급은 1개 기준).
   const eaten = scalePortion(result, portion);
+  const evidence = verdict ? null : evidenceLine(result);
   // 대체품은 현재 설정으로 다시 채점해 CLEAN만 보여준다.
   const swaps = cleanOnly(inspection.alternatives, profile);
   return (
@@ -198,6 +199,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
           {!verdict && !hasDairy && <p className="mt-2 font-semibold">유제품은 찾지 못했습니다. 없다는 뜻이 아니니 포장지의 알레르기 표시를 확인하세요.</p>}
           {/* 유제품이 조금 들어 큰 문장이 다른 항목만 말하면(신라면 블랙: 흰쌀·밀가루가 많습니다) 유제품이 든 사실이 묻힌다. 문장에 이미 있으면 되풀이하지 않는다. */}
           {!verdict && hasDairy && !g.label.includes('유제품') && <p className="mt-2 font-semibold">유제품이 들어 있습니다.</p>}
+          {evidence && <p className="mt-2">찾은 원재료: <b className="font-semibold">{evidence}</b></p>}
           <p className={`${verdict ? 'mt-1' : 'mt-2'} text-sm text-ink-secondary`}>{g.summary}</p>
           {/* 차단 모드: 우유 판정과 겹치지 않게 유제품을 뺀 세 항목만 색 없이 작게 보인다(lib/reason.ts의 otherAxesLine). */}
           {verdict && <p className="mt-3 border-t border-hairline pt-3 text-sm text-ink-secondary">{otherAxesLine(result)}</p>}

@@ -23,8 +23,8 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); Reflec
 
 const mount = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, networkMode: 'always' } } })}><App /></QueryClientProvider>);
 const welcome = () => screen.getByRole('dialog', { name: '스킨패스 시작하기' });
-// 2026-12-28부터 소개의 버튼은 "시작하기" 하나다(전에는 "예시 상품으로 체험하기"와 "바로 시작하기").
-const skipIntro = () => fireEvent.click(within(welcome()).getByRole('button', { name: '시작하기' }));
+// 2026-12-28부터 소개의 버튼은 하나다(2026-12-31부터 이름은 "다음")(전에는 "예시 상품으로 체험하기"와 "바로 시작하기").
+const skipIntro = () => fireEvent.click(within(welcome()).getByRole('button', { name: '다음' }));
 
 describe('시작 안내 저장', () => {
   it('새로 설치한 기기는 시작 안내가 필요하다', () => expect(readOnboarded(undefined)).toBe(false));
@@ -79,7 +79,7 @@ describe('시작 안내 화면', () => {
   it('소개에는 예시 체험이 없다', () => {
     mount();
     expect(within(welcome()).queryByRole('button', { name: '예시 상품으로 체험하기' })).toBeNull();
-    expect(within(welcome()).getAllByRole('button').map((b) => b.textContent)).toEqual(['시작하기']);
+    expect(within(welcome()).getAllByRole('button').map((b) => b.textContent)).toEqual(['다음']);
   });
 
   // 2026-12-28 검토: "유제품을 8주 쉬어 보고"를 읽은 사람이 "네"를 고르면 차단 모드가 켜져 쉬기 카드가 사라졌다.
@@ -131,7 +131,7 @@ describe('시작 안내 화면', () => {
     expect(getUserMedia).not.toHaveBeenCalled();
   });
 
-  it('시작하기를 눌러 창이 다시 만들어져도 시작 안내를 마친 것이 아니다', () => {
+  it('다음을 눌러 창이 다시 만들어져도 시작 안내를 마친 것이 아니다', () => {
     mount();
     skipIntro();
     expect(store().onboarded).toBe(false);

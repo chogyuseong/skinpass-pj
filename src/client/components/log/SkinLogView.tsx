@@ -8,7 +8,7 @@
  */
 
 import { ChevronDown, Trash2, X } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { MIN_CHECKINS, MIN_GROUP_SIZE, analyzeCorrelation } from '../../../shared/engine/correlationEngine.ts';
 import type { ConsumptionLog } from '../../../shared/types/domain.ts';
 import { dayKey, dayLabel, timeLabel } from '../../lib/format.ts';
@@ -33,8 +33,15 @@ const DAYS_PER_PAGE = 14;
 function Report() {
   const logs = useSkinPassStore((s) => s.logs);
   const checkins = useSkinPassStore((s) => s.checkins);
-  const [preview, setPreview] = useState(false);
+  // 홈의 "예시 리포트"·"리포트 보기"로 열었으면 리포트로 바로 내려간다(store의 openReport).
+  const opened = useSkinPassStore((s) => s.reportOpen);
+  const [preview, setPreview] = useState(opened === 'preview');
   const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (!opened) return;
+    titleRef.current?.scrollIntoView?.({ block: 'start' });
+    titleRef.current?.focus({ preventScroll: true });
+  }, [opened]);
   const report = useMemo(() => {
     const data = preview ? buildPreview() : { logs, checkins };
     return analyzeCorrelation(data.logs, data.checkins);
@@ -42,7 +49,7 @@ function Report() {
   const done = MIN_CHECKINS - report.remainingCheckins;
   return (
     <section className="card p-5" aria-labelledby="report-title">
-      <h2 id="report-title" ref={titleRef} tabIndex={-1} className="font-semibold outline-none">내 피부 트리거 리포트</h2>
+      <h2 id="report-title" ref={titleRef} tabIndex={-1} className="scroll-mt-5 font-semibold outline-none">내 피부 트리거 리포트</h2>
       {preview && (
         <p className="mt-3 flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-caution-line bg-caution-tint pl-3 text-sm">
           예시 데이터로 만든 화면입니다

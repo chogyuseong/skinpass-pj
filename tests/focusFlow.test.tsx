@@ -57,7 +57,7 @@ describe('시작 안내를 마칠 때', () => {
     useSkinPassStore.setState({ onboarded: false });
     mount();
     const welcome = () => screen.getByRole('dialog', { name: '스킨패스 시작하기' });
-    press(within(welcome()).getByRole('button', { name: '시작하기' }));
+    press(within(welcome()).getByRole('button', { name: '다음' }));
     press(within(welcome()).getByRole('button', { name: '아니요' }));
     press(within(welcome()).getByRole('button', { name: /시작/ }));
     expect(store().onboarded).toBe(true);

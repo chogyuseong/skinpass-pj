@@ -56,7 +56,7 @@ export function TriggerChart({ insights }: { insights: readonly AxisInsight[] })
         ))}
       </svg>
       <p className="min-h-10 text-sm text-ink-secondary" aria-hidden="true">
-        {selected && `${AXIS_LABEL[selected.axis]}: 많이 먹은 날 ${selected.highTotal}번 중 ${selected.highFlares}번, 적게 먹은 날 ${selected.lowTotal}번 중 ${selected.lowFlares}번 트러블`}
+        {!selected ? '항목을 누르면 트러블 횟수를 볼 수 있습니다' : `${AXIS_LABEL[selected.axis]}: 많이 먹은 날 ${selected.highTotal}번 중 ${selected.highFlares}번, 적게 먹은 날 ${selected.lowTotal}번 중 ${selected.lowFlares}번 트러블`}
       </p>
       <details className="text-sm">
         <summary className="flex min-h-11 cursor-pointer items-center underline underline-offset-4">표로 보기</summary>

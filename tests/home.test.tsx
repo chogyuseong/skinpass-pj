@@ -205,6 +205,9 @@ describe('홈', () => {
 
   it('부하 상태의 기준: 80% 넘으면 가까움, 100% 넘으면 넘음', () => {
     expect(loadStatus(80, 100).label).toBe('한도까지 여유');
+    // 기록이 없으면 여유라고 하지 않는다. 0pt 음식을 기록한 것은 기록이 있는 것이다.
+    expect(loadStatus(0, 100, false).label).toBe('아직 기록 없음');
+    expect(loadStatus(0, 100, true).label).toBe('한도까지 여유');
     expect(loadStatus(81, 100).label).toBe('한도에 가까움');
     expect(loadStatus(100, 100).label).toBe('한도에 가까움');
     expect(loadStatus(101, 100).label).toBe('한도를 넘음');

@@ -85,7 +85,7 @@ function usePauseOffscreen(root: RefObject<HTMLDivElement | null>) {
 // count: 오늘 기록 수. 기록 수가 늘면서 부하가 늘었을 때만 방울을 떨어뜨린다. 서버 정보로 점수가 고쳐져 부하만 는 때는 수위만 조용히 바꾼다.
 //        주지 않으면(소개 화면, 테스트) 부하가 늘 때 떨어뜨린다.
 export function LoadDrop({ load, budget, dayKey, count, decorative = false, size = 184, label }: { load: number; budget: number; dayKey: string; count?: number; decorative?: boolean; size?: number; label?: string }) {
-  const status = loadStatus(load, budget);
+  const status = loadStatus(load, budget, count !== 0);
   const level = dropLevel(load, budget);
   const heavy = load > budget;
   // 지난번에 그린 부하, 기록 수와 날짜. 바뀐 그 그리기에서 방울을 떨어뜨릴지 정한다(그리는 중에 상태를 맞추는 React의 방식).

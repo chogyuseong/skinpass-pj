@@ -137,7 +137,7 @@ describe('시작 안내', () => {
     }
     expect(within(welcome()).getByText('먹기 전에 무엇이 들었는지 찾아보고, 아침 피부를 기록합니다. 피부 문제의 이유를 진단하는 앱이 아닙니다.')).toBeTruthy();
     expect(welcome().textContent).not.toContain('사진');
-    fireEvent.click(within(welcome()).getByRole('button', { name: '시작하기' }));
+    fireEvent.click(within(welcome()).getByRole('button', { name: '다음' }));
     expect(welcome().textContent).not.toContain('사진');
   });
 });

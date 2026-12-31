@@ -1,7 +1,7 @@
 // 결과 창 판정 상자의 이유 한 줄(2026-12-25 살아 움직이는 화면). 등급 바로 아래에 왜 그 등급인지 한 줄로 보인다.
 // 함께 볼 코드: src/client/lib/reason.ts, src/client/components/result/ResultDrawer.tsx(차단 모드에서는 보이지 않는다)
 import { describe, expect, it } from 'vitest';
-import { otherAxesLine, reasonLine } from '../src/client/lib/reason.ts';
+import { evidenceLine, otherAxesLine, reasonLine } from '../src/client/lib/reason.ts';
 import type { AxisScores, SkinLoadResult } from '../src/shared/types/domain.ts';
 
 // 상한(AXIS_LIMITS): 유제품 35, 당류 35, 흰쌀·밀가루 20, 기름·지방 20
@@ -28,6 +28,24 @@ describe('이유 한 줄', () => {
   it('모두 0.4 아래면 많이 든 항목을 찾지 못했다고 말한다', () => {
     expect(reasonLine(result({ dairy: 0, sugar: 13, carb: 7, fat: 7 }))).toBe('많이 든 항목을 찾지 못했습니다');
     expect(reasonLine(result({ dairy: 0, sugar: 0, carb: 0, fat: 0 }))).toBe('많이 든 항목을 찾지 못했습니다');
+  });
+});
+
+describe('찾은 원재료', () => {
+  const match = (axis: 'dairy' | 'sugar' | 'carb' | 'fat', term: string) => ({ axis, term, explanation: '' }) as SkinLoadResult['matches'][number];
+  const line = (axes: AxisScores, matches: SkinLoadResult['matches']) => evidenceLine({ axes, matches });
+  it('큰 문장이 말한 항목의 원재료만 적고, 많으면 셋까지 적는다', () => {
+    expect(line({ dairy: 29, sugar: 10, carb: 0, fat: 0 }, [match('dairy', '버터'), match('dairy', '탈지분유'), match('sugar', '설탕')])).toBe('버터, 탈지분유');
+    expect(line({ dairy: 35, sugar: 0, carb: 0, fat: 0 }, ['버터', '치즈', '유청', '크림'].map((t) => match('dairy', t)))).toBe('버터, 치즈, 유청 외 1개');
+  });
+  it('유제품이 조금 들었으면 다른 항목이 많아도 유제품을 먼저 적는다', () => {
+    expect(line({ dairy: 10, sugar: 0, carb: 20, fat: 0 }, [match('carb', '소맥분'), match('dairy', '유당')])).toBe('유당, 소맥분');
+  });
+  it('알레르기 표시가 근거이면 콜론이 겹치지 않게 뒤에 적는다', () => {
+    expect(line({ dairy: 15, sugar: 0, carb: 0, fat: 0 }, [match('dairy', '알레르기 표시: 우유 함유')])).toBe('우유 함유(알레르기 표시)');
+  });
+  it('원재료 근거가 없으면(영양성분표만 있을 때) 보이지 않는다', () => {
+    expect(line({ dairy: 0, sugar: 35, carb: 0, fat: 0 }, [])).toBeNull();
   });
 });
 

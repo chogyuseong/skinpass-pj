@@ -15,16 +15,18 @@ import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { PortionPicker } from '../ui/PortionPicker.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 
-export function ManualLogSheet({ onClose, onSaved, barcode, initialSelected = [] }: {
+export function ManualLogSheet({ onClose, onSaved, barcode, initialSelected = [], initialName = '' }: {
   onClose: () => void;
   /** 기록한 뒤 부른다. 없으면 onClose를 부른다. */
   onSaved?: () => void;
   /** 등록되지 않은 바코드에서 열었을 때 그 바코드 */
   barcode?: string;
   initialSelected?: readonly AxisKey[];
+  /** 검색에서 찾지 못해 열었을 때 그 검색어 */
+  initialName?: string;
 }) {
   const addLog = useSkinPassStore((s) => s.addLog);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName);
   const [selected, setSelected] = useState<AxisKey[]>([...initialSelected]);
   const [portion, setPortion] = useState<Portion>(1);
   const [missing, setMissing] = useState(false);

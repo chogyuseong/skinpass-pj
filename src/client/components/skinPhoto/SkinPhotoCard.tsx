@@ -62,7 +62,7 @@ export function SkinPhotoCard() {
             <p className="mt-1 text-sm text-ink-secondary">일주일에 한 번 같은 각도로 찍어 두면 나란히 비교할 수 있습니다. 사진은 이 기기에만 저장됩니다.</p>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" disabled={photos === null} onClick={() => setOpen('capture')} className="btn-primary min-h-12 flex-1 basis-[min(100%,9rem)] px-4">사진 찍기</button>
+            <button type="button" disabled={photos === null} onClick={() => setOpen('capture')} className="btn-secondary min-h-12 flex-1 basis-[min(100%,9rem)] px-4">사진 찍기</button>
             {photos && photos.length > 0 && <button type="button" onClick={() => setOpen('compare')} className="btn-secondary min-h-12 flex-1 basis-[min(100%,9rem)] px-4">{photos.length >= 2 ? '비교하기' : '사진 보기'}</button>}
           </div>
         </>

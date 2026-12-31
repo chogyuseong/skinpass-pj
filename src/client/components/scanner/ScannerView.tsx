@@ -15,8 +15,7 @@ import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import type { Product } from '../../../shared/types/domain.ts';
 import { ApiError, lookupBarcode, type BarcodeResult } from '../../lib/api.ts';
 import { track } from '../../lib/usage.ts';
-import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
-import { keyDate, useToday } from '../../lib/useToday.ts';
+import { useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { ResultPill } from '../ui/ScorePill.tsx';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
 import { foodArt } from '../../lib/foodKind.ts';
@@ -26,31 +25,19 @@ import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import { CheckinReminder } from '../log/CheckinReminder.tsx';
 import { UnknownProductSheet } from './UnknownProductSheet.tsx';
 import { useCamera } from './useCamera.ts';
-import { loadStatus } from '../../lib/loadStatus.ts';
 
 // 예시 상품. 여기 적힌 순서로 보인다.
 // 예시 상품. 홈(home/HomeView.tsx)의 목록도 최근 확인한 상품이 없으면 이것을 보여 준다.
 export const SAMPLE_IDS = ['p-shin-black', 'p-type-banana-milk', 'p-dark-choco', 'p-maxim-mocha', 'p-honey-butter', 'p-maeil-soy'];
 
-export function LoadStrip() {
-  const logs = useSkinPassStore((s) => s.logs);
-  const profile = useSkinPassStore((s) => s.profile);
-  // 켜 둔 채 날짜가 바뀌면 새 오늘로 센다(QA-01).
-  const load = todayLoad(logs, keyDate(useToday()));
-  const ratio = load / profile.dailyLoadBudget;
-  const status = loadStatus(load, profile.dailyLoadBudget);
-  return (
-    <div className="bg-surface px-4 pb-3 pt-2">
-      <div className="flex items-center justify-between gap-3">
-        {/* 상태 점은 제목줄·홈과 같다(lib/loadStatus.ts의 dot). */}
-        <p className="inline-flex items-center gap-1.5 text-sm"><span className={`size-2 shrink-0 rounded-full ${status.dot}`} aria-hidden="true" />오늘 피부 부하 <b className="font-bold">{status.label}</b></p>
-        <span className="shrink-0 rounded-[var(--radius-chip)] bg-brand-tint px-2 py-0.5 text-xs font-semibold text-brand">{profile.strictDairyFree ? '유제품 완전 차단' : '피부 관리'}</span>
-      </div>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-brand-tint" role="progressbar" aria-label="오늘 피부 부하" aria-valuemin={0} aria-valuemax={profile.dailyLoadBudget} aria-valuenow={Math.min(load, profile.dailyLoadBudget)} aria-valuetext={status.label}>
-        <div className={`fill-x h-full rounded-full ${status.bar}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
-      </div>
-    </div>
-  );
+/**
+ * 유제품 완전 차단이 켜져 있음을 알리는 한 줄. 일반 모드에서는 보이지 않는다.
+ * 전에는 오늘 부하와 막대도 있었지만 제목줄의 표시(AppShell의 LoadPill)와 같은 말이라 뺐다(2026-12-31 점검).
+ */
+function StrictStrip() {
+  const strict = useSkinPassStore((s) => s.profile.strictDairyFree);
+  if (!strict) return null;
+  return <p className="bg-surface px-4 pb-3 text-sm font-semibold text-brand">유제품 완전 차단으로 확인합니다</p>;
 }
 
 // 카메라 화면의 네 모서리 표시
@@ -141,7 +128,7 @@ export function ScannerView({ paused, onProduct, onBarcode: onFound, onSearch, t
   return (
     <div className="flex h-full min-h-[440px] flex-col">
       <h2 className="sr-only">바코드 스캔</h2>
-      <LoadStrip />
+      <StrictStrip />
       <CheckinReminder />
       <section aria-label="카메라" className={`relative flex min-h-min flex-1 items-center justify-center overflow-hidden py-6 ${live ? 'bg-ink text-white' : 'bg-brand-tint text-ink'}`}>
         <video ref={videoRef} muted playsInline autoPlay className={`absolute inset-0 size-full object-cover ${live ? '' : 'hidden'}`} aria-label="카메라 화면" />

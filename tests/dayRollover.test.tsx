@@ -122,7 +122,7 @@ describe('홈과 안내의 날짜 넘김', () => {
     vi.setSystemTime(at(23, 8));
     act(() => { window.dispatchEvent(new Event('focus')); });
     expect(screen.getByText('12월 23일 수요일')).toBeTruthy();
-    expect(screen.getByRole('img', { name: '오늘 피부 부하 한도까지 여유' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '오늘 피부 부하 아직 기록 없음' })).toBeTruthy();
   });
 
   // 체크인 안내("체크인하기")는 스캔 화면에만 있다. 홈은 2026-12-25부터 체크인 버튼을 직접 보인다.

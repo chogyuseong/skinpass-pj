@@ -11,6 +11,7 @@ import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import { isInitials, matchByAlias, matchMenus, matchMenusByInitials, matchProducts, matchProductsByInitials } from '../../../shared/engine/search.ts';
 import type { Product } from '../../../shared/types/domain.ts';
 import { fetchMenus, searchProducts } from '../../lib/api.ts';
+import { dayKey } from '../../lib/format.ts';
 import { track } from '../../lib/usage.ts';
 import { todayLoad, useSkinPassStore, type TabKey } from '../../store/useSkinPassStore.ts';
 import { MenuPill, ResultPill } from '../ui/ScorePill.tsx';
@@ -20,6 +21,7 @@ import { ListVerdictNote } from '../ui/ListVerdictNote.tsx';
 import { Logo } from '../ui/Logo.tsx';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
 import { foodArt } from '../../lib/foodKind.ts';
+import { ManualLogSheet } from '../log/ManualLogSheet.tsx';
 import { loadStatus } from '../../lib/loadStatus.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
 import { useRecentProducts } from '../../lib/useRecentProducts.ts';
@@ -44,7 +46,8 @@ function LoadPill() {
   const load = useSkinPassStore((s) => todayLoad(s.logs, keyDate(today)));
   const budget = useSkinPassStore((s) => s.profile.dailyLoadBudget);
   const setTab = useSkinPassStore((s) => s.setTab);
-  const status = loadStatus(load, budget);
+  const recorded = useSkinPassStore((s) => s.logs.some((l) => dayKey(l.consumedAt) === today));
+  const status = loadStatus(load, budget, recorded);
   if (onHome) return null;
   return (
     <button type="button" onClick={() => setTab('log')} aria-label={`오늘 피부 부하 ${status.label}. 피부 로그 보기`}
@@ -54,8 +57,12 @@ function LoadPill() {
   );
 }
 
+/** 빈 검색 창에서 눌러 볼 검색어. 이름, 초성, 메뉴로 모두 찾을 수 있다는 것을 보여 준다. */
+const EXAMPLES = ['라떼', '신라면', 'ㅅㄹㅁ', '떡볶이'];
+
 /**
  * 검색 창. 이름으로 찾고, 바코드 숫자를 넣으면 그 바코드로 조회한다(카메라를 쓸 수 없는 사람을 위한 길).
+ * 찾지 못했을 때는 바코드 스캔과 직접 기록으로 이어 준다(2026-12-31 점검). 등록된 상품이 적어 자주 만나는 화면이라 막다른 길이 되면 안 된다.
  * 서버에서 확인하지 못했을 때는 "없다"고 하지 않고 확인하지 못했다고 알린다.
  */
 function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; onProduct: (p: Product) => void; onBarcode: (code: string) => void }) {
@@ -64,6 +71,9 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
   // 서버에만 있는 상품도 최근 목록에 넣는다(QA-02, lib/useRecentProducts.ts). 못 불러온 항목만 빠진다.
   const recent = useRecentProducts();
   const setTab = useSkinPassStore((s) => s.setTab);
+  const openScan = useSkinPassStore((s) => s.openScan);
+  const [manual, setManual] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
   const trimmed = query.trim();
   // 첫소리만 넣은 검색어("ㅅㄹㅁ")는 내장 상품과 메뉴에서 찾는다. 서버도 같은 규칙으로 찾아 최신 정보를 돌려준다(shared/engine/search.ts).
   const byInitials = isInitials(trimmed);
@@ -106,7 +116,7 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
     <Sheet label="상품과 메뉴 검색" top onClose={onClose}>
       <div className="sticky top-0 flex items-center gap-2 border-b border-hairline bg-surface px-4">
         <Search size={20} strokeWidth={1.5} className="text-ink-muted" aria-hidden="true" />
-        <input autoFocus type="text" data-autofocus role="searchbox" enterKeyHint="search" autoComplete="off" maxLength={40} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="상품·메뉴 이름 또는 바코드 숫자" aria-label="상품·메뉴 이름 또는 바코드 숫자"
+        <input ref={input} autoFocus type="text" data-autofocus role="searchbox" enterKeyHint="search" autoComplete="off" maxLength={40} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="상품·메뉴 이름 또는 바코드 숫자" aria-label="상품·메뉴 이름 또는 바코드 숫자"
           className="h-14 min-w-0 flex-1 bg-transparent outline-none" />
         <button type="button" onClick={onClose} aria-label="검색 닫기" className="-mr-3 grid size-11 place-items-center"><X size={20} strokeWidth={1.5} /></button>
       </div>
@@ -150,9 +160,24 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
             : byInitials ? '초성으로는 기기에 저장된 상품과 메뉴만 찾습니다. 이름을 입력해 보세요.'
             : waiting ? '찾는 중입니다.'
             : unchecked ? '기기에 저장된 상품에는 없습니다. 연결 상태를 확인한 뒤 다시 시도해 주세요.'
-            : '찾는 상품이 없습니다. 검색어를 줄이거나 바코드를 비춰 보세요.'}
+            : '찾는 상품이 없습니다. 검색어를 줄여 보거나, 아래 방법으로 이어가세요.'}
         </p>
       )}
+      {!trimmed && products.length === 0 && (
+        <div role="group" aria-label="검색 예시" className="-mt-4 flex flex-wrap gap-2 px-4 pb-6">
+          {/* 누르면 버튼이 사라지므로 포커스를 입력 칸으로 옮긴다(QA-05와 같은 이유). */}
+          {EXAMPLES.map((word) => (
+            <button key={word} type="button" onClick={() => { setQuery(word); input.current?.focus(); }} className="min-h-11 rounded-full border border-hairline px-4 text-sm font-medium">{word}</button>
+          ))}
+        </div>
+      )}
+      {searchable && !waiting && products.length + menus.length === 0 && (
+        <div className="-mt-4 flex flex-wrap gap-2 px-4 pb-6">
+          <button type="button" onClick={() => { onClose(); openScan('barcode'); }} className="btn-primary min-h-12 flex-1 basis-[min(100%,9rem)] px-4">바코드 스캔</button>
+          <button type="button" onClick={() => setManual(true)} className="btn-secondary min-h-12 flex-1 basis-[min(100%,9rem)] px-4">직접 기록</button>
+        </div>
+      )}
+      {manual && <ManualLogSheet initialName={byInitials ? '' : trimmed} onClose={() => setManual(false)} onSaved={() => { setManual(false); onClose(); }} />}
     </Sheet>
   );
 }

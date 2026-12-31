@@ -1,7 +1,7 @@
 /**
  * 앱의 상태와 기기 저장(localStorage). 로그인이 없으므로 사용자의 기록은 여기에만 있다.
  *
- * 저장하는 값은 partialize에 적힌 16개뿐이다. 탭, 스캔 갈래(scanMode), 알림은 저장하지 않는다.
+ * 저장하는 값은 partialize에 적힌 16개뿐이다. 탭, 스캔 갈래(scanMode), 리포트 바로 열기(reportOpen), 알림은 저장하지 않는다.
  * onboarded(시작 안내를 마쳤는지), requests·requestsCheckedOn(등록 요청한 바코드, lib/requestWatch.ts), reminderHour(아침 알림 시각, lib/push.ts), cameraStarted(카메라를 켠 적이 있는지), onboardedOn(시작 안내를 마친 날),
  * labelChecks(등록되지 않은 바코드에 사용자가 포장지에서 본 우유 표시), installHintDismissed(홈의 설치 권유를 닫았는지),
  * photoConsent(음식 사진을 어느 업체로 보내는 데 동의했는지)는 기록이 아니라 기기의 상태라서 내보내기 파일(Saved)에는 넣지 않는다.
@@ -78,6 +78,10 @@ interface State {
   setPhotoConsent(vendor: string): void;
   /** 스캔 탭의 갈래. 저장하지 않는다. null이면 화면이 정한다(모델이 있으면 사진, 없으면 바코드). */
   scanMode: ScanMode | null;
+  /** 홈에서 트리거 리포트를 바로 연 상태. preview면 예시 기록으로 보인다. 저장하지 않으며 탭을 옮기면 null이 된다. */
+  reportOpen: 'mine' | 'preview' | null;
+  /** 피부 로그를 열고 트리거 리포트로 내려간다. */
+  openReport(which: 'mine' | 'preview'): void;
   /** 스캔 탭을 열고 갈래를 정한다. setTab('scan')은 갈래를 null로 둔다. */
   openScan(mode: ScanMode): void;
   /** 처음 여는 사람에게 묻는 시작 안내를 마쳤는지(components/onboarding/WelcomeSheet.tsx) */
@@ -384,14 +388,16 @@ export const useSkinPassStore = create<State>()(
       installHintDismissed: false,
       photoConsent: null,
       scanMode: null,
+      reportOpen: null,
       tab: 'home',
       focusMenuId: null,
       toast: null,
       notice: null,
       checkinReminderHidden: false,
       hideCheckinReminder: () => set({ checkinReminderHidden: true }),
-      setTab: (tab, focusMenuId = null) => set({ tab, focusMenuId, scanMode: null }),
-      openScan: (mode) => set({ tab: 'scan', focusMenuId: null, scanMode: mode }),
+      setTab: (tab, focusMenuId = null) => set({ tab, focusMenuId, scanMode: null, reportOpen: null }),
+      openScan: (mode) => set({ tab: 'scan', focusMenuId: null, scanMode: mode, reportOpen: null }),
+      openReport: (which) => set({ tab: 'log', focusMenuId: null, scanMode: null, reportOpen: which }),
       // ── 동작 ── 저장할 값을 바꾸는 동작은 반드시 pullOtherTab()으로 시작한다.
       updateProfile: (patch) => { pullOtherTab(); set((s) => ({ profile: { ...s.profile, ...patch } })); },
       setReminderHour: (hour) => { pullOtherTab(); set({ reminderHour: hour }); },
@@ -506,7 +512,7 @@ export const useSkinPassStore = create<State>()(
       resetAll: () => {
         lastOwn = null;
         try { localStorage.removeItem(DAMAGED_KEY); localStorage.removeItem(OPEN_KEY); } catch { /* 저장소를 쓸 수 없으면 지울 것도 없다 */ }
-        set({ ...EMPTY, onboarded: false, cameraStarted: false, onboardedOn: null, requests: [], requestsCheckedOn: null, reminderHour: null, labelChecks: [], installHintDismissed: false, photoConsent: null, scanMode: null, checkinReminderHidden: false, toast: null, notice: null });
+        set({ ...EMPTY, onboarded: false, cameraStarted: false, onboardedOn: null, requests: [], requestsCheckedOn: null, reminderHour: null, labelChecks: [], installHintDismissed: false, photoConsent: null, scanMode: null, reportOpen: null, checkinReminderHidden: false, toast: null, notice: null });
       },
     }),
     {

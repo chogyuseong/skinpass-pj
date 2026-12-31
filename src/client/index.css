@@ -159,8 +159,8 @@
   .rise-in { animation: rise-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: calc(min(var(--i, 0), 8) * 40ms); }
   /* 왼쪽에서 차오르는 막대. 너비는 style로 정하고 scaleX로만 움직인다. 늦추려면 style의 --d(예: 80ms). */
   .fill-x { transform-origin: left center; animation: fill-x 700ms cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: var(--d, 0ms); }
-  /* 고른 버튼이 한 번 짧게 튄다. */
-  .pop { animation: pop 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+  /* 고른 버튼이 살짝 커지며 제자리에 멈춘다. 튀어 오르지 않는다. */
+  .pop { animation: pop 220ms cubic-bezier(0.22, 1, 0.36, 1); }
   /* 펼친 설명(카페·외식 메뉴)이 살짝 내려오며 나타난다. */
   .expand-in { animation: expand-in 180ms cubic-bezier(0.22, 1, 0.36, 1); }
   /* 스캔 틀 안을 오르내리는 선. 카메라가 켜져 있고 찾는 중이 아닐 때만 보인다(ScannerView). 선을 담은 상자가 자기 높이만큼 오르내린다. */

@@ -20,7 +20,7 @@ export function EatCard({ onSearch }: { onSearch: () => void }) {
   const row = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-2';
   return (
     <section aria-labelledby="eat-title" className="card space-y-2 p-4">
-      <h2 id="eat-title" className="mb-1 font-semibold">먹기 전에 확인</h2>
+      <h2 id="eat-title" className="mb-2 text-lg font-bold">먹기 전에 확인</h2>
       {ready ? (
         <>
           <button type="button" onClick={() => openScan('photo')} className="btn-primary min-h-12 w-full px-3">

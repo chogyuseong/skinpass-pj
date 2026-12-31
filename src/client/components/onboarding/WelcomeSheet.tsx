@@ -3,7 +3,7 @@
  *
  * - 소개 단계(intro): 앱이 무엇인지 말한다. "먹는 것과 내 피부를 함께 봅니다"를 먼저 말하고(2026-12-28 음식 사진, 전에는 유제품 쉬기 8주가 제목이었다),
  *   쉬기는 원하면 해 보는 것으로 적는다. 피부 문제의 이유를 진단하는 앱이 아니라는 것도 함께 적는다.
- *   음식 사진은 서버에 모델이 있을 때만 켜지므로 여기서는 말하지 않는다(준비되지 않은 기능을 된다고 말하지 않는다). 버튼은 "시작하기" 하나다. 질문은 아직 묻지 않는다.
+ *   음식 사진은 서버에 모델이 있을 때만 켜지므로 여기서는 말하지 않는다(준비되지 않은 기능을 된다고 말하지 않는다). 버튼은 "다음" 하나다(질문 창의 "시작하기"와 구분, 2026-12-31). 질문은 아직 묻지 않는다.
  *   홈과 같은 물방울(장식)이 한 방울 받아 차오르며 맞이한다. 휴대폰 높이 667px에서도 버튼이 스크롤 없이 보이게 한다.
  * - 질문 단계: 우유 알레르기가 있거나 우유를 꼭 피해야 하는지 하나만 묻는다. 바로 앞에서 "유제품을 8주 쉬며"를 읽은 사람이 "네"를 고르기 쉬워서
  *   (그러면 차단 모드가 켜져 쉬기 카드가 사라진다) 쉬어 보려면 "아니요"를 고르라고 늘 적어 둔다(2026-12-28 검토). "네"를 고르면 유제품 완전 차단을 켜고, 홈은 쉬기를 권하지 않는다(우유 알레르기가 있는 사람에게
@@ -51,7 +51,7 @@ export function WelcomeSheet({ intro, onSkipIntro }: { intro: boolean; onSkipInt
     if (dairy === null) return setMissing(true);
     finish({ strictDairyFree: dairy });
   }
-  // 두 단계는 key로 구분한다. 같은 창을 계속 쓰면 소개의 '시작하기'를 누른 뒤 포커스가 body로 떨어진다(showModal은 창을 열 때만 포커스를 옮긴다).
+  // 두 단계는 key로 구분한다. 같은 창을 계속 쓰면 소개의 '다음'을 누른 뒤 포커스가 body로 떨어진다(showModal은 창을 열 때만 포커스를 옮긴다).
   if (intro) {
     return (
       <Sheet key="intro" label="스킨패스 시작하기" onClose={() => finish({})}>
@@ -75,7 +75,7 @@ export function WelcomeSheet({ intro, onSkipIntro }: { intro: boolean; onSkipInt
           </ul>
           {/* 처음 찍은 상품이 없을 때 앱이 고장 났다고 여기지 않도록 먼저 알린다. */}
           <p className="rounded-[var(--radius-control)] border border-hairline bg-canvas px-3 py-2.5 text-sm"><b className="font-semibold">베타라 등록된 상품이 아직 적습니다.</b> 없는 상품은 등록을 요청하거나 직접 기록할 수 있습니다.</p>
-          <button type="button" onClick={onSkipIntro} className="btn-primary h-12 w-full">시작하기</button>
+          <button type="button" onClick={onSkipIntro} className="btn-primary h-12 w-full">다음</button>
         </div>
       </Sheet>
     );

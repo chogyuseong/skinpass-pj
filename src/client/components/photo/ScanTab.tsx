@@ -44,7 +44,7 @@ export function ScanTab({ paused, onProduct, onBarcode, onSearch, onInspect, typ
   const choice = (m: ScanMode) => `flex min-h-11 flex-1 items-center justify-center gap-2 px-3 text-sm ${mode === m ? 'bg-brand font-semibold text-white' : 'bg-surface'}`;
   return (
     <div className="flex h-full flex-col" onPointerDownCapture={() => { if (!picked) setPicked(mode); }} onKeyDownCapture={() => { if (!picked) setPicked(mode); }}>
-      <div className="shrink-0 bg-surface px-4 pt-3">
+      <div className="shrink-0 bg-surface px-4 py-3">
         <div role="group" aria-label="찾는 방법" className="flex flex-wrap gap-px overflow-hidden rounded-[var(--radius-control)] border border-hairline bg-hairline">
           <button type="button" aria-pressed={mode === 'photo'} onClick={() => setPicked('photo')} className={choice('photo')}>
             <Camera size={18} strokeWidth={2} aria-hidden="true" />음식 사진

@@ -31,6 +31,21 @@ export function reasonLine(result: Pick<SkinLoadResult, 'axes'>): string {
   return '많이 든 항목을 찾지 못했습니다';
 }
 
+/**
+ * 큰 문장이 말한 항목의 근거가 된 원재료: "버터, 탈지분유, 설탕 외 1개". 근거가 원재료가 아니라 영양성분표이면 null.
+ * 문장만 보고는 왜 그런지 알려면 아래 막대까지 내려가야 했다(2026-12-31 점검). 차단 모드에서는 쓰지 않는다(판정 이유를 따로 보인다).
+ */
+export function evidenceLine(result: Pick<SkinLoadResult, 'axes' | 'matches'>, max = 3): string | null {
+  const ratio = (k: AxisKey) => result.axes[k] / AXIS_LIMITS[k];
+  const many = AXIS_KEYS.filter((k) => ratio(k) >= 0.7);
+  const named = many.length > 0 ? many : AXIS_KEYS.filter((k) => ratio(k) >= 0.4);
+  // 유제품은 조금만 들어도 넣는다. 빼면 원재료 목록만 본 사람이 유제품이 없다고 여긴다.
+  const keys = AXIS_KEYS.filter((k) => named.includes(k) || (k === 'dairy' && result.axes.dairy > 0));
+  const terms = [...new Set(keys.flatMap((k) => result.matches.filter((m) => m.axis === k).map((m) => m.term.replace(/^알레르기 표시: (.+)$/, '$1(알레르기 표시)'))))];
+  if (terms.length === 0) return null;
+  return terms.slice(0, max).join(', ') + (terms.length > max ? ` 외 ${terms.length - max}개` : '');
+}
+
 const OTHERS = AXIS_KEYS.filter((k) => k !== 'dairy');
 
 /**

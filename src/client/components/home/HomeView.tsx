@@ -21,7 +21,7 @@
 import { ChevronRight } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { PRODUCTS } from '../../../shared/data/seedData.ts';
-import { analyzeCorrelation } from '../../../shared/engine/correlationEngine.ts';
+import { MIN_CHECKINS, analyzeCorrelation } from '../../../shared/engine/correlationEngine.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import type { Product } from '../../../shared/types/domain.ts';
 import { dayKey } from '../../lib/format.ts';
@@ -66,6 +66,7 @@ function CheckinCard({ todayKey }: { todayKey: string }) {
   const resting = useSkinPassStore((s) => s.dairyBreak !== null);
   const checkins = useSkinPassStore((s) => s.checkins);
   const checkIn = useSkinPassStore((s) => s.checkIn);
+  const openReport = useSkinPassStore((s) => s.openReport);
   const status = checkins.find((c) => dayKey(c.checkedAt) === todayKey)?.status;
   const remaining = useMemo(() => analyzeCorrelation(logs, checkins).remainingCheckins, [logs, checkins]);
   return (
@@ -75,6 +76,13 @@ function CheckinCard({ todayKey }: { todayKey: string }) {
       <p role="status" className={status ? 'mt-3 text-sm text-ink-secondary' : 'sr-only'}>
         {status && <>체크인을 저장했습니다.{!resting && remaining > 0 && ` ${remaining}번 더 하면 분석을 시작합니다.`}</>}
       </p>
+      {/* 체크인을 왜 하는지와 그 끝에 무엇이 나오는지 알린다(2026-12-31 점검). 쉬는 중에는 8주 비교가 목적이라 보이지 않는다. */}
+      {!resting && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 text-sm text-ink-secondary">
+          <span>{remaining > 0 ? `${MIN_CHECKINS}번 모이면 먹은 것과 비교합니다` : '먹은 것과 비교한 결과가 있습니다'}</span>
+          <button type="button" onClick={() => openReport(remaining > 0 ? 'preview' : 'mine')} className="min-h-11 font-semibold text-ink underline underline-offset-4">{remaining > 0 ? '예시 리포트' : '리포트 보기'}</button>
+        </div>
+      )}
     </section>
   );
 }
