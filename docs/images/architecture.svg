@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 458" width="880" height="458" role="img" aria-label="스킨패스 구조" text-anchor="middle" font-family="Pretendard,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 590" width="880" height="590" role="img" aria-label="스킨패스 구조" text-anchor="middle" font-family="Pretendard,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif">
 <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#17181a"/></marker></defs>
-<rect width="880" height="458" rx="16" fill="#fff"/>
+<rect width="880" height="590" rx="16" fill="#fff"/>
 <rect x="24" y="24" width="400" height="270" rx="16" fill="#f8f9fa" stroke="#e3e5e7" stroke-width="1.5"/><text x="44" y="53" font-size="14" font-weight="700" fill="#17181a" text-anchor="start">사용자 기기</text>
 <rect x="536" y="24" width="320" height="270" rx="16" fill="#f8f9fa" stroke="#e3e5e7" stroke-width="1.5"/><text x="556" y="53" font-size="14" font-weight="700" fill="#17181a" text-anchor="start">Cloudflare</text>
 <rect x="48" y="68" width="160" height="84" rx="10" fill="#fff" stroke="#c3c7cb" stroke-width="1.5"/>
@@ -25,8 +25,8 @@
 <text x="630.0" y="246.0" font-size="13" fill="#4b4d50">아침 알림</text>
 <rect x="230" y="350" width="420" height="84" rx="10" fill="#17181a" stroke="#17181a" stroke-width="1.5"/>
 <text x="440.0" y="377.0" font-size="16" font-weight="700" fill="#fff">공용 엔진  src/shared</text>
-<text x="440.0" y="398.0" font-size="13" fill="#f3dfe8">채점 · 유제품 판정 · 통계 검정 · 검색</text>
-<text x="440.0" y="419.0" font-size="13" fill="#f3dfe8">앱과 서버가 같은 순수 함수를 사용</text>
+<text x="440.0" y="398.0" font-size="13" fill="#d5e9fc">채점 · 유제품 판정 · 통계 검정 · 검색</text>
+<text x="440.0" y="419.0" font-size="13" fill="#d5e9fc">앱과 서버가 같은 순수 함수를 사용</text>
 <path d="M256 110 H214" fill="none" stroke="#17181a" stroke-width="1.8" marker-end="url(#a)" marker-start="url(#a)"/>
 <path d="M404 110 H554" fill="none" stroke="#17181a" stroke-width="1.8" marker-end="url(#a)" marker-start="url(#a)"/>
 <text x="480" y="100" font-size="13" font-weight="600" fill="#17181a">/api</text>
@@ -36,4 +36,14 @@
 <path d="M704 230 H786 V158" fill="none" stroke="#17181a" stroke-width="1.8" marker-end="url(#a)"/>
 <path d="M330 156 V171 H234 V324 H330 V344" fill="none" stroke="#17181a" stroke-width="1.8" marker-end="url(#a)"/>
 <path d="M630 156 V171 H546 V324 H560 V344" fill="none" stroke="#17181a" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="24" y="462" width="832" height="104" rx="16" fill="#f8f9fa" stroke="#e3e5e7" stroke-width="1.5"/><text x="44" y="488" font-size="14" font-weight="700" fill="#17181a" text-anchor="start">검사와 배포</text>
+<rect x="40" y="498" width="140" height="54" rx="10" fill="#fff" stroke="#c3c7cb" stroke-width="1.5"/><text x="110.0" y="521" font-size="15" font-weight="700" fill="#17181a">main 푸시</text><text x="110.0" y="541" font-size="13" fill="#4b4d50">GitHub</text>
+<rect x="205" y="498" width="140" height="54" rx="10" fill="#fff" stroke="#c3c7cb" stroke-width="1.5"/><text x="275.0" y="521" font-size="15" font-weight="700" fill="#17181a">자동 검사</text><text x="275.0" y="541" font-size="13" fill="#4b4d50">GitHub Actions</text>
+<path d="M183 525 H201" fill="none" stroke="#17181a" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="370" y="498" width="140" height="54" rx="10" fill="#fff" stroke="#c3c7cb" stroke-width="1.5"/><text x="440.0" y="521" font-size="15" font-weight="700" fill="#17181a">배포 스크립트</text><text x="440.0" y="541" font-size="13" fill="#4b4d50">사람이 실행</text>
+<path d="M348 525 H366" fill="none" stroke="#17181a" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="535" y="498" width="140" height="54" rx="10" fill="#fff" stroke="#c3c7cb" stroke-width="1.5"/><text x="605.0" y="521" font-size="15" font-weight="700" fill="#17181a">D1 백업 · 변경</text><text x="605.0" y="541" font-size="13" fill="#4b4d50">마이그레이션</text>
+<path d="M513 525 H531" fill="none" stroke="#17181a" stroke-width="1.8" marker-end="url(#a)"/>
+<rect x="700" y="498" width="140" height="54" rx="10" fill="#fff" stroke="#c3c7cb" stroke-width="1.5"/><text x="770.0" y="521" font-size="15" font-weight="700" fill="#17181a">Workers 배포</text><text x="770.0" y="541" font-size="13" fill="#4b4d50">배포 뒤 확인</text>
+<path d="M678 525 H696" fill="none" stroke="#17181a" stroke-width="1.8" marker-end="url(#a)"/>
 </svg>

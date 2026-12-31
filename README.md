@@ -11,7 +11,7 @@
 ![React](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers%20%2B%20D1-F38020?logo=cloudflare&logoColor=white)
 
-[**데모 열기**](https://skinpass-staging.guseong-family.workers.dev) · [설계 결정](docs/decisions) · [개발 안내](docs/개발안내.md) · [QA 보고서](QA_REPORT.md)
+[**데모 열기**](https://skinpass-staging.guseong-family.workers.dev) · [아키텍처](#아키텍처) · [설계 결정](docs/decisions) · [개발 안내](docs/개발안내.md) · [QA 보고서](QA_REPORT.md)
 
 </div>
 
@@ -89,13 +89,33 @@
 
 음식 사진에서 모델의 역할은 이름, 재료, 영양 범위를 정해진 형식으로 답하는 것까지입니다. 유제품 판정과 점수는 테스트할 수 있는 순수 함수가 맡습니다. 모델은 `PhotoProvider` 인터페이스로 분리해, 업체를 바꿔도 판정 규칙이 바뀌지 않습니다. → [결정 0006](docs/decisions/0006-사진-중심과-모델자리.md) · [모델 붙이는 법](docs/photo-provider.md)
 
-## 구조
+## 아키텍처
 
-<img src="docs/images/architecture.svg" alt="구조: React PWA는 기록을 기기 저장소에 두고 /api로 Workers API와 D1을 쓴다. Cron은 서비스 워커로 아침 알림을 보낸다. 앱과 서버는 src/shared의 같은 엔진을 쓴다">
+<img src="docs/images/architecture.svg" alt="아키텍처: React PWA는 기록을 기기 저장소에 두고 /api로 Workers API와 D1을 쓴다. Cron은 서비스 워커로 아침 알림을 보낸다. 앱과 서버는 src/shared의 같은 엔진을 쓴다. 배포는 main 푸시, 자동 검사, 배포 스크립트, D1 백업과 변경, Workers 배포 순서다">
 
-- **앱과 서버가 같은 엔진을 씁니다.** 채점과 판정이 `src/shared` 한곳에 있어 양쪽 결과가 어긋나지 않습니다.
-- **서버가 없어도 핵심 기능이 돕니다.** 내장 데이터를 먼저 보여 주고 D1 정보로 갱신합니다.
-- **오래된 판정을 캐시하지 않습니다.** 서비스 워커는 화면 파일만 저장하고 API 응답은 저장하지 않습니다.
+### 바코드를 비추면 일어나는 일
+
+1. **읽기** 기기 안에서 ZXing이 카메라 영상의 바코드를 읽습니다. 영상은 서버로 보내지 않습니다.
+2. **찾기** 앱에 내장된 상품이면 서버를 기다리지 않고 바로 결과를 엽니다. 없으면 `/api/products/barcode`로 D1에서 찾습니다. 등록되지 않은 상품(404)과 연결 실패는 다른 안내로 나눕니다.
+3. **채점** `src/shared`의 엔진이 원재료와 영양성분으로 네 항목을 채점합니다. 유제품 완전 차단 모드에서는 우유 판정을 따로 합니다.
+4. **갱신** 내장 정보로 연 결과는 뒤에서 D1의 최신 정보를 받아 비교합니다. 날짜가 같으면 유제품이 있는 쪽을 따릅니다. 그사이 기록했다면 기록의 점수도 고칩니다.
+5. **기록** 먹은 음식은 기기 저장소에만 남고, 트리거 리포트도 기기에서 계산합니다.
+
+### 이렇게 만든 이유
+
+| 선택 | 이유 | 감수한 점 |
+|---|---|---|
+| 채점·판정을 `src/shared`의 순수 함수로 | 앱과 서버의 결과가 어긋나지 않고, 화면 없이 테스트할 수 있음 | 판정 규칙을 고치면 앱도 다시 배포해야 함 |
+| 기록은 기기 저장소에, 계정 없음 | 피부와 식단 기록을 서버에 두지 않아 유출 위험을 줄임([결정 0003](docs/decisions/0003-기록은-기기에만.md)) | 기기를 바꾸면 직접 내보내고 가져와야 함 |
+| 기본 데이터를 앱에 내장 | 서버나 연결에 문제가 있어도 핵심 기능이 동작함 | 앱이 커지고, 내장 정보와 서버 정보를 비교하는 규칙이 필요함 |
+| Cloudflare Workers + D1 | 화면 파일, API, DB, 예약 실행을 한곳에서 배포함. 같은 출처라 CORS를 열지 않음 | Cloudflare의 실행 환경에 맞춰야 함 |
+| 서비스 워커는 화면 파일만 저장 | 오래된 판정이 캐시에서 나오지 않음 | 연결이 없으면 내장된 상품만 찾을 수 있음 |
+
+### 검사와 배포
+
+`main`에 푸시하면 GitHub Actions가 타입 검사, 테스트, 빌드, 의존성 취약점을 확인합니다. 배포는 사람이 [`scripts/deploy-staging.sh`](scripts/deploy-staging.sh)를 실행합니다. 이 스크립트는 자동 검사를 통과한 커밋인지 확인하고, D1을 백업한 뒤 DB 변경과 Workers 배포를 차례로 하고, 배포된 화면과 API까지 확인합니다. 지금은 스테이징 환경만 있습니다.
+
+### 기술
 
 | 영역 | 기술 |
 |---|---|
