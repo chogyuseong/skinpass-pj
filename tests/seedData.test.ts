@@ -64,13 +64,14 @@ it('우유 표시가 있는 컵누들은 차단되고 대체품으로 추천되�
 it('함정 상품은 모두 유제품으로 차단된다', () => {
   for (const p of PRODUCTS.filter((x) => x.cleanAlternativeIds.length > 0)) expect([p.name, analyze(p).grade]).toEqual([p.name, 'DAIRY_BLOCKED']);
 });
-it('메뉴 총점은 축 합과 일치하고 함정에는 안내 3종이 있다', () => {
+// 대신 고를 메뉴는 마땅한 것이 없으면 비워 둔다(2027-01-01, QA-24). 그 규칙은 tests/menuSwaps.test.ts가 모든 메뉴에서 검사한다.
+it('메뉴 총점은 축 합과 일치하고 함정에는 함정 설명과 주문 팁이 있다', () => {
   for (const m of FRANCHISE_MENUS) {
     const axes = { dairy: m.dairyScore, sugar: m.sugarScore, carb: m.carbScore, fat: m.fatScore };
     expect(m.totalScore).toBe(Math.min(100, axes.dairy + axes.sugar + axes.carb + axes.fat + synergyFor(axes)));
     // 브랜드의 알레르기 표에 우유 표시가 없는 메뉴에는 함정 설명을 붙이지 않는다("숨은 유제품 함정만"에 걸리지 않게).
     if (isMilkAbsent(m)) expect([m.id, m.hiddenTrapNote, m.dairyScore, m.dairyStatus]).toEqual([m.id, null, 0, 'unverified']);
-    else if (m.totalScore > 25 || m.hiddenTrapNote) expect([m.hiddenTrapNote, m.safeCustomTip, m.cleanSwapMenu].every(Boolean)).toBe(true);
+    else if (m.totalScore > 25 || m.hiddenTrapNote) expect([m.id, [m.hiddenTrapNote, m.safeCustomTip].every(Boolean)]).toEqual([m.id, true]);
     if (m.dairyScore > 0) expect(m.dairyStatus).not.toBe('none');
   }
 });
@@ -135,7 +136,6 @@ it('db/seed.sql은 시드 데이터와 일치한다', () =>
 
 // ── 2026-12-23에 더한 유형 예시와 메뉴 ──
 const STRICT = { ...DEFAULT_PROFILE, strictDairyFree: true };
-const coreMenu = (id: string) => CORE_MENU_IDS.includes(id);
 
 it('유형 예시에는 바코드, 지어낸 영양 수치, 실제 브랜드가 없다', () => {
   expect(TYPE_EXAMPLE_PRODUCTS.length).toBeGreaterThan(100);
@@ -188,9 +188,9 @@ it('대체품은 우유로 차단되는 항목에만 있고, 자기 자신이나
   const blockedWithout = TYPE_EXAMPLE_PRODUCTS.filter((p) => analyze(p).grade === 'DAIRY_BLOCKED' && p.cleanAlternativeIds.length === 0).map((p) => p.id);
   expect(blockedWithout).toEqual(['p-type-tonkatsu-sauce']);
 });
-it('새로 더한 메뉴의 "대신 고를 메뉴"는 우유가 없다고 표시한 종류이거나 매장에 확인하라는 말이 있다', () => {
-  const noDairy = ['아메리카노', '콜드브루', '무가당 티', '블랙티 당도 0%'];
-  for (const m of FRANCHISE_MENUS.filter((x) => !coreMenu(x.id) && x.cleanSwapMenu)) {
+it('"대신 고를 메뉴"는 우유가 없다고 표시한 메뉴이거나 매장에 확인하라는 말이 있다(처음 24개도 같다, 2027-01-01)', () => {
+  const noDairy = FRANCHISE_MENUS.filter((x) => x.dairyStatus === 'none').map((x) => x.menuName);
+  for (const m of FRANCHISE_MENUS.filter((x) => x.cleanSwapMenu)) {
     expect([m.id, noDairy.includes(m.cleanSwapMenu!) || m.cleanSwapMenu!.includes('매장에 확인')]).toEqual([m.id, true]);
   }
 });

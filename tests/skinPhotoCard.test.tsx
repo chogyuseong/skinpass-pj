@@ -119,6 +119,8 @@ describe('찍기 창', () => {
     expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ video: expect.objectContaining({ facingMode: { ideal: 'user' } }) }));
     expect(zxingLoaded.count).toBe(0);
     expect(within(capture()).getByText(/얼굴만 타원 안에 들어오게/)).toBeTruthy();
+    // 카메라가 켜졌을 때만 얼굴 타원을 그린다(QA-29).
+    expect(capture().querySelector('[data-face-guide]')).toBeTruthy();
   });
 
   it('찍어서 저장하면 오늘 날짜로 저장되고 저장했다고 알린다', async () => {
@@ -236,6 +238,12 @@ describe('찍기 창', () => {
     expect(within(capture()).getByText('카메라 권한이 꺼져 있습니다')).toBeTruthy();
     const input = within(capture()).getByLabelText('피부 사진 선택');
     expect(input.getAttribute('capture')).toBe('user');
+    // QA-29(2027-01-01): 카메라가 꺼져 있으면 얼굴 타원을 그리지 않는다(안내 글을 가로질렀다). 어두운 바탕 위 "사진 고르기"는 밝은 단추다.
+    expect(capture().querySelector('[data-face-guide]')).toBeNull();
+    expect(within(capture()).queryByText(/타원/)).toBeNull();
+    const pick = within(capture()).getByRole('button', { name: '사진 고르기' });
+    expect(pick.className).toContain('btn-secondary');
+    expect(pick.className).not.toContain('btn-primary');
     await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] } }); await new Promise((r) => setTimeout(r, 10)); });
     expect(within(capture()).getByRole('img', { name: '찍은 피부 사진 미리 보기' })).toBeTruthy();
   });

@@ -3,6 +3,7 @@
  * 분석 준비 막대와 리포트 막대는 차오르며 나타나고(.fill-x), 식단 기록에는 목록과 같은 종류 그림이 붙는다(2026-12-25).
  *
  * 지난 기록 고치기(고객 불편 분석 4번): 체크인은 최근 7일 중 날을 골라 넣고, 식단 기록은 시각을 눌러 바꾼다.
+ * 식단 기록 줄: 직접 기록의 "잘 모르겠음"은 점수 대신 "모름"을 보인다(QA-25). 예시 리포트의 문장은 "예시 기록에서는"으로 시작한다(QA-30).
  * 유제품 쉬기 중이면 고른 지난 날의 유제품 질문과 주별 요약·비교·그만두기(break/BreakReport.tsx)가 체크인 아래에 온다(2026-12-28).
  * 기간과 검증은 store의 BACKFILL_DAYS, setLogTime, checkIn이 정한다. 확인할 테스트: tests/logging.test.tsx
  */
@@ -44,7 +45,8 @@ function Report() {
   }, [opened]);
   const report = useMemo(() => {
     const data = preview ? buildPreview() : { logs, checkins };
-    return analyzeCorrelation(data.logs, data.checkins);
+    // 예시 기록이면 "내 기록에서는" 대신 "예시 기록에서는"이라고 말한다(QA-30).
+    return analyzeCorrelation(data.logs, data.checkins, { example: preview });
   }, [preview, logs, checkins]);
   const done = MIN_CHECKINS - report.remainingCheckins;
   return (
@@ -198,20 +200,23 @@ export function SkinLogView() {
           {groups.length === 0 && <p className="card mt-2 p-5 text-ink-secondary">아직 기록이 없습니다. 상품을 스캔하거나 메뉴를 골라 첫 식단을 남겨 보세요. 집밥처럼 찾을 수 없는 음식은 "직접 기록"으로 남깁니다.</p>}
           {groups.map(([key, items]) => (
             <div key={key} className="mt-3">
-              <h3 className="flex justify-between px-1 py-1 text-sm text-ink-muted"><span>{dayLabel(key)}</span><span>{items.reduce((s, l) => s + l.totalScore, 0)}pt</span></h3>
+              <h3 className="flex justify-between px-1 py-1 text-sm text-ink-muted"><span>{dayLabel(key)}</span><span>{items.every((l) => l.unknown) ? '모름' : `${items.reduce((s, l) => s + l.totalScore, 0)}pt`}</span></h3>
               <ul className="card divide-y divide-hairline overflow-hidden">
                 {items.map((log) => (
-                  <li key={log.id} className="flex min-h-14 items-center gap-3 pl-3">
+                  // py-2: 위아래 여백이 없어 두 줄 이름이 카드 위쪽 선에 붙었다(QA-28, 2027-01-01).
+                  // flex-wrap과 이름 칸의 최소 너비: 320px·글자 200%에서 이름 칸이 한 글자 폭으로 줄어 세로로 늘어섰다. 좁으면 점수와 지우기가 아랫줄 오른쪽으로 내려간다.
+                  <li key={log.id} className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-1 py-2 pl-3">
                     {/* 종류 그림(ui/FoodIcon.tsx). 이름으로 내장 상품·메뉴를 찾아 목록과 같은 그림을 쓴다(lib/logFood.ts). 화면 읽기에서는 숨긴다. */}
                     <FoodIcon {...foodArt(logFoodItem(log.name))} size={36} />
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-[min(100%,5rem)] flex-1">
                       <span className="block">{log.portion && log.portion !== 1 ? `${log.name} · ${portionLabel(log.portion, log.name.endsWith(PHOTO_LOG_SUFFIX))}` : log.name}</span>
                       {/* 시각을 눌러 먹은 시각을 바꾼다. 나중에 기록한 식사도 실제 시각으로 분석하기 위해서다. */}
                       <button type="button" onClick={() => setEditing(log)} aria-label={`${log.name} 먹은 시각 바꾸기`} className="inline-flex min-h-11 items-center gap-1 text-sm text-ink-muted underline underline-offset-4">
                         {timeLabel(log.consumedAt)}<ChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
                       </button>
                     </span>
-                    <span className="font-semibold">{log.totalScore}</span>
+                    {/* "잘 모르겠음"으로 남긴 직접 기록은 0 대신 "모름"을 보인다(QA-25). 점수가 0이라 그날 합계에도 더해지지 않는다. */}
+                    <span className="ml-auto shrink-0 whitespace-nowrap font-semibold">{log.unknown ? '모름' : log.totalScore}</span>
                     {/* 지운 버튼이 사라져 포커스가 body로 떨어지지 않게 "식단 기록" 제목으로 옮긴다(QA-05). */}
                     <button type="button" onClick={() => { removeLog(log.id); logTitle.current?.focus(); }} aria-label={`${log.name} 기록 삭제`} className="grid size-11 place-items-center text-ink-muted"><Trash2 size={20} strokeWidth={1.5} /></button>
                   </li>

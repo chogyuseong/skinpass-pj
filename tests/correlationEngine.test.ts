@@ -162,3 +162,36 @@ describe('우연을 거른다', () => {
     expect(performance.now() - started).toBeLessThan(2000);
   });
 });
+
+// QA-25(2027-01-01): "잘 모르겠음"으로 남긴 직접 기록은 없는 기록처럼 뺀다. 0점으로 세면 적게 먹은 날로 잘못 셈이 된다.
+describe('모르는 기록(QA-25)', () => {
+  const unknown = (hours: number): ConsumptionLog => ({ ...log(hours, {}), id: `u${hours}`, unknown: true });
+  it('구간에 모르는 기록만 있으면 기록이 없는 것과 같다', () => {
+    expect(averageLoadInWindow([unknown(-30)], at(0))).toBeNull();
+    expect(averageLoadInWindow([unknown(-30), log(-40, { sugar: 10 })], at(0))).toEqual({ dairy: 0, sugar: 5, carb: 0, fat: 0 });
+  });
+  it('모르는 기록을 더해도 분석 결과는 그 기록이 없을 때와 같다', () => {
+    const { logs, checkins } = build([...times(12, [{ dairy: 30 }, 'INFLAMED_ACNE']), ...times(12, [{}, 'CLEAR'])]);
+    // 맑은 날 앞에는 모르는 기록만 있는 체크인도 더한다. 0점으로 셌다면 맑은 날 표본이 늘어난다.
+    const extraCheckins = [check(30_000, 'CLEAR'), check(30_200, 'CLEAR')];
+    const extraLogs = [unknown(30_000 - 48), unknown(30_200 - 48), unknown(-48)];
+    expect(analyzeCorrelation([...logs, ...extraLogs], [...checkins, ...extraCheckins])).toEqual(analyzeCorrelation(logs, [...checkins, ...extraCheckins]));
+  });
+  it('필드가 없는 예전 기록은 지금과 똑같이 센다', () => {
+    const plain = log(-30, { dairy: 20 });
+    expect(averageLoadInWindow([plain], at(0))?.dairy).toBe(10);
+  });
+});
+
+// QA-30(2027-01-01): 예시 리포트에서도 "내 기록에서는"이라고 말했다.
+describe('예시 리포트의 문장(QA-30)', () => {
+  const pairs = [...times(9, [{ dairy: 30 }, 'INFLAMED_ACNE']), ...times(3, [{ dairy: 30 }, 'CLEAR']), ...times(3, [{}, 'INFLAMED_ACNE']), ...times(9, [{}, 'CLEAR'])] as [Partial<AxisScores>, SkinStatus][];
+  it('예시 기록이면 "예시 기록에서는"으로 시작한다', () => {
+    const { logs, checkins } = build(pairs);
+    expect(analyzeCorrelation(logs, checkins, { example: true }).topTrigger?.message).toBe('예시 기록에서는 유제품을 많이 먹은 날의 1~3일 뒤에 트러블이 더 잦았습니다(12번 중 9번, 적게 먹은 날은 12번 중 3번)');
+  });
+  it('진짜 기록은 "내 기록에서는" 그대로다', () => {
+    const { logs, checkins } = build(pairs);
+    expect(analyzeCorrelation(logs, checkins).topTrigger?.message.startsWith('내 기록에서는')).toBe(true);
+  });
+});

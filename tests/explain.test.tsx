@@ -96,13 +96,32 @@ describe('결과 화면의 점수 안내', () => {
   });
   test.each([[0.01, '적음'], [0.39, '적음'], [0.4, '보통'], [0.69, '보통'], [0.7, '많음'], [1, '많음']])('상한의 %f이면 %s', (ratio, label) => expect(axisLevel(ratio).label).toBe(label));
   test.each([['some', '적음'], ['none', '없음'], ['unknown', '찾지 못함']] as const)('0점의 까닭이 %s이면 %s', (zero, label) => expect(axisLevel(0, zero).label).toBe(label));
+  // QA-18, QA-19(2027-01-01): 뒤쪽에만 있는 흰쌀·밀가루는 양을 모르니 "많음"과 빨간 막대 대신 "들어 있음"과 회색 막대, 점수 없는 앞쪽 기름은 "앞쪽에 있음"이다.
+  it('뒤쪽에만 있으면 들어 있음, 점수 없는 앞쪽 기름은 앞쪽에 있음', () => {
+    expect(axisLevel(0.7, 'some', 'later')).toEqual({ label: '들어 있음', bar: 'bg-ink-muted' });
+    expect(axisLevel(0.4, 'some', 'later')).toEqual({ label: '들어 있음', bar: 'bg-ink-muted' });
+    expect(axisLevel(0, 'some', 'front')).toEqual({ label: '앞쪽에 있음', bar: '' });
+    expect(axisLevel(0.5, 'some', 'front')).toEqual({ label: '보통', bar: 'bg-caution' });
+  });
+  it('게맛살과 마요네즈의 막대: 말과 막대 색이 어긋나지 않는다', () => {
+    const rows = (id: string) => Object.fromEntries(within(within(drawer(PRODUCTS.find((x) => x.id === id)!)).getByRole('list', { name: '항목별 부하' })).getAllByRole('listitem')
+      .map((li) => [li.firstElementChild!.firstElementChild!.textContent, [li.firstElementChild!.lastElementChild!.textContent, li.querySelector('[aria-hidden] > div')!.className.match(/bg-[a-z-]+/)?.[0] ?? '']]));
+    expect(rows('p-type-crab-stick')['흰쌀·밀가루']).toEqual(['들어 있음', 'bg-ink-muted']);
+    cleanup();
+    expect(rows('p-type-mayonnaise')['기름·지방']).toEqual(['앞쪽에 있음', '']);
+    cleanup();
+    const d = drawer(PRODUCTS.find((x) => x.id === 'p-type-crab-stick')!);
+    expect(d.querySelector('.text-hero')!.textContent).toBe('흰쌀·밀가루가 들어 있습니다');
+    expect(d.textContent).not.toContain('많습니다');
+  });
   it('차단 모드에서는 우유 판정만 크게 보이고 피부 부하는 색 없이 작게 보인다', () => {
     const d = drawer(make({ milkOnLabel: null, verifiedOn: null }), { profile: strict });
     const big = [...d.querySelectorAll('.text-hero')];
     expect(big.map((e) => e.textContent)).toEqual(['확인되지 않음']);
     expect(d.querySelector('.text-clean, .border-clean-line')).toBeNull();
     // 판정 아래에는 등급 대신 유제품을 뺀 세 항목을 색 없이 작게 보인다(lib/reason.ts의 otherAxesLine).
-    expect(within(d).getByText('당류, 흰쌀·밀가루, 기름·지방은 많지 않습니다').className).toContain('text-ink-secondary');
+    // 다크초콜릿 85%는 카카오버터가 두 번째다. 0점을 "많지 않습니다"라고 단정하지 않고 앞쪽 기름은 사실만 말한다(QA-18, 2027-01-01).
+    expect(within(d).getByText('당류, 흰쌀·밀가루에서 많이 든 것을 찾지 못했습니다. 기름이 앞쪽에 있습니다(카카오버터)').className).toContain('text-ink-secondary');
     expect(d.textContent).not.toMatch(/부담 (낮음|높음)/);
     // 유제품 0점을 "없음"이라고 하면 우유가 없다는 말로 읽힌다.
     expect(within(d).getByRole('list', { name: '항목별 부하' }).textContent).toMatch(/^유제품찾지 못함/);

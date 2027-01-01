@@ -18,7 +18,7 @@
 import { canMove } from '../../lib/motion.ts';
 import { useEffect, useId, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { dropLevel } from '../../lib/dropLevel.ts';
-import { loadStatus } from '../../lib/loadStatus.ts';
+import { loadStatus, overBudget } from '../../lib/loadStatus.ts';
 
 // 그림 칸(viewBox 200×220) 안의 방울. 꼭대기 (100, 8), 바닥 206.
 const DROP_PATH = 'M100 8 C127 47 166 92 166 140 C166 177 136 206 100 206 C64 206 34 177 34 140 C34 92 73 47 100 8 Z';
@@ -88,7 +88,8 @@ function usePauseOffscreen(root: RefObject<HTMLDivElement | null>) {
 export function LoadDrop({ load, budget, dayKey, count, decorative = false, size = 184, label }: { load: number; budget: number; dayKey: string; count?: number; decorative?: boolean; size?: number; label?: string }) {
   const status = loadStatus(load, budget, count !== 0);
   const level = dropLevel(load, budget);
-  const heavy = load > budget;
+  // 묵직해지는 기준은 글자("한도를 넘음")와 같다. 꼭 채운 때는 묵직하지 않다(QA-27).
+  const heavy = overBudget(load, budget);
   // 지난번에 그린 부하, 기록 수와 날짜. 바뀐 그 그리기에서 방울을 떨어뜨릴지 정한다(그리는 중에 상태를 맞추는 React의 방식).
   // n은 방울이 떨어질 때마다 늘어, 연달아 기록해도 방울과 물결이 처음부터 다시 움직이게 한다.
   // hold: 방울이 떨어지는 동안 수면을 지난 높이(fromY)에 붙잡아 둔다. 방울이 닿으면 놓아 수위가 오르고 물결이 크게 인다.

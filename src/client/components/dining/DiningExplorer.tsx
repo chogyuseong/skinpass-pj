@@ -3,6 +3,8 @@
  * 줄마다 종류 그림(ui/FoodIcon.tsx)이 붙고, 처음 8줄은 차례로 올라오며, 펼친 설명은 180ms에 나타난다(2026-12-25).
  * 유제품이 든 메뉴는 펼치지 않아도 줄 아래에 "우유 없이 주문" 또는 "대신 고르기"가 보인다(lib/dairyFreeOrder.ts, 2026-12-28).
  * 이 줄은 펼침 버튼 밖에 둔다. 버튼 안에 두면 "아메리카노"처럼 대신 고를 메뉴 이름이 버튼의 이름이 되어 화면 읽기가 헷갈린다.
+ * 같은 매장에서 바꿀 메뉴가 없으면 그렇다고 적는다(2027-01-01, QA-24).
+ * 펼친 칸 맨 위에는 내가 피하는 것 알림이 있다(MenuAvoidNotice.tsx, QA-22). 검색은 초성도 받는다(QA-23).
  */
 
 import { SwitchMark } from '../ui/SwitchMark.tsx';
@@ -10,13 +12,14 @@ import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Search } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { FRANCHISE_MENUS } from '../../../shared/data/seedData.ts';
-import { isDairyTrap, matchByAlias, matchMenus } from '../../../shared/engine/search.ts';
+import { isDairyTrap, isInitials, matchByAlias, matchMenus, matchMenusByInitials } from '../../../shared/engine/search.ts';
 import type { FranchiseCategory, FranchiseMenu } from '../../../shared/types/domain.ts';
 import { isMilkAbsent } from '../../../shared/data/seedHelpers.ts';
 import { menuLogName } from '../../lib/logFood.ts';
 import { fetchMenus } from '../../lib/api.ts';
 import { dairyFreeOrder } from '../../lib/dairyFreeOrder.ts';
-import { menuAxes } from '../../lib/menu.ts';
+import { inBundledOrder, menuAxes } from '../../lib/menu.ts';
+import { MenuAvoidNotice } from './MenuAvoidNotice.tsx';
 import { todayCountOf, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
 import { MenuPill } from '../ui/ScorePill.tsx';
@@ -43,7 +46,8 @@ function MenuRow({ menu, open, onToggle, order }: { menu: FranchiseMenu; open: b
   useEffect(() => { if (focusId === menu.id) ref.current?.scrollIntoView?.({ block: 'center' }); }, [focusId, menu.id]);
   const rise = riseIn(order, profile.strictDairyFree);
   // "안전하게"는 우유 알레르기에 안전하다는 말로 읽혀 "주문할 때"로 바꿨다(2026-12-28).
-  const details: [string, string | null][] = [['숨은 함정', menu.hiddenTrapNote], ['주문할 때', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];
+  // 안내(hiddenTrapNote)의 제목은 숨은 함정(search.ts의 isDairyTrap)인 메뉴에만 "숨은 함정"이고, 나머지는 "알아둘 점"이다(2027-01-01, QA-26).
+  const details: [string, string | null][] = [[isDairyTrap(menu) ? '숨은 함정' : '알아둘 점', menu.hiddenTrapNote], ['주문할 때', menu.safeCustomTip], ['대신 고를 메뉴', menu.cleanSwapMenu]];
   const howTo = dairyFreeOrder(menu, profile.strictDairyFree);
   return (
     // 메뉴가 300줄이라 화면 밖의 줄은 그리지 않는다(content-visibility). 5.75rem은 접힌 줄의 대략 높이고, 한 번 그린 줄은 실제 높이를 기억한다(auto).
@@ -69,13 +73,18 @@ function MenuRow({ menu, open, onToggle, order }: { menu: FranchiseMenu; open: b
       </button>
       {howTo && (
         <p className="border-t border-hairline px-4 py-2.5 text-sm">
-          <b className="font-semibold">{howTo.kind === 'order' ? '우유 없이 주문' : '대신 고르기'}</b>
-          <span className="text-ink-secondary">: {howTo.text}</span>
+          {howTo.kind === 'none' ? <span className="text-ink-secondary">{howTo.text}</span> : (
+            <>
+              <b className="font-semibold">{howTo.kind === 'order' ? '우유 없이 주문' : '대신 고르기'}</b>
+              <span className="text-ink-secondary">: {howTo.text}</span>
+            </>
+          )}
         </p>
       )}
       {open && (
         // 펼친 설명은 180ms에 살짝 내려오며 나타난다(index.css의 .expand-in).
         <div className="expand-in border-t border-hairline bg-canvas px-4 pb-4 pt-3">
+          <MenuAvoidNotice menu={menu} />
           <dl className="space-y-3 text-sm">
             {details.map(([term, text]) => text && <div key={term}><dt className="font-semibold">{term}</dt><dd className="text-ink-secondary">{text}</dd></div>)}
           </dl>
@@ -109,10 +118,16 @@ export function DiningExplorer() {
     setTrapsOnly(false);
     setOpen(focusId);
   }, [focusId]);
-  const { data: menus = FRANCHISE_MENUS } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus, placeholderData: FRANCHISE_MENUS });
-  // 이름으로 찾고, 영문이나 두 글자 이상의 한글이면 별칭으로 찾은 메뉴도 덧붙인다(분류와 함정 필터는 똑같이 적용한다).
+  const { data: served = FRANCHISE_MENUS } = useQuery({ queryKey: ['menus'], queryFn: fetchMenus, placeholderData: FRANCHISE_MENUS });
+  // 서버 목록(이름순)이 와도 보이던 줄의 순서가 바뀌지 않게 내장 순서로 둔다(lib/menu.ts, QA-21).
+  const menus = inBundledOrder(served);
+  // 분류와 함정 필터는 어느 검색에나 똑같이 건다.
+  const filtered = matchMenus(menus, { q: '', category, trapsOnly });
+  // 첫소리만 넣으면("ㅇㅁㄹㅋㄴ") 홈 검색과 같은 초성 검색이다(QA-23).
+  // 그 밖에는 이름으로 찾고, 영문이나 두 글자 이상의 한글 낱말이 있으면 별칭으로 찾은 메뉴도 덧붙인다("스벅 라떼", QA-20).
   const named = matchMenus(menus, { q, category, trapsOnly });
-  const visible = [...named, ...matchByAlias(matchMenus(menus, { q: '', category, trapsOnly }), q).filter((extra) => !named.some((m) => m.id === extra.id))];
+  const visible = isInitials(q) ? matchMenusByInitials(filtered, q)
+    : [...named, ...matchByAlias(filtered, q).filter((extra) => !named.some((m) => m.id === extra.id))];
   return (
     <div>
       <h2 className="sr-only">카페·외식 메뉴</h2>

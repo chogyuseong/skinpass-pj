@@ -14,6 +14,7 @@
  * - typeExamples.ts  제품·음식 유형 예시(바코드·영양 수치 없음)
  * - menus.ts         처음 24개 뒤에 더한 프랜차이즈 메뉴
  * - offProducts.ts   바코드가 있는 실제 상품(Open Food Facts)과 그 별칭
+ * - menuSwaps.ts     메뉴의 "대신 고를 메뉴"(같은 브랜드의 메뉴 ID로 잇는다, 2027-01-01)
  * - 이 파일          처음 넣은 24+24개와, 모두를 합친 PRODUCTS·FRANCHISE_MENUS
  * 실제 상품을 더할 때는 offProducts.ts에 넣는다. 다른 근거의 묶음은 새 파일을 만들고 아래 PRODUCTS에 펼쳐 넣는다.
  */
@@ -24,6 +25,7 @@ import { TYPE_EXAMPLE_PRODUCTS } from './typeExamples.ts';
 import { OFF_PRODUCTS } from './offProducts.ts';
 import { GENERAL_MENUS } from './generalMenus.ts';
 import { MORE_MENUS } from './menus.ts';
+import { withSwaps } from './menuSwaps.ts';
 import { OFFICIAL_MENUS } from './officialMenus.ts';
 
 // 여러 테스트가 이 모듈에서 불러온다. 정의는 seedHelpers.ts에 있다.
@@ -61,30 +63,30 @@ const CORE_PRODUCTS: readonly Product[] = [
 
 /** 처음 넣은 24개 메뉴. 값은 바꾸지 않는다. */
 const CORE_MENUS: readonly FranchiseMenu[] = [
-  menu('m-sb-dolce', '스타벅스', '돌체라떼', 'cafe', [29, 35, 0, 0], 'contains', ['우유와 함께 연유 베이스의 돌체 시럽이 들어갑니다.', '우유를 두유로 바꿔도 돌체 시럽의 유제품은 남습니다. 시럽까지 빼달라고 요청하세요.', '아메리카노']),
-  menu('m-sb-javachip', '스타벅스', '자바칩 프라푸치노', 'cafe', [29, 35, 0, 10], 'contains', ['우유, 휘핑크림, 초콜릿 칩에 유제품과 당이 겹칩니다.', '휘핑을 빼도 칩의 유제품은 남으므로 다른 음료를 고르는 편이 낫습니다.', '콜드브루']),
-  menu('m-sb-vcc', '스타벅스', '바닐라 크림 콜드브루', 'cafe', [29, 20, 0, 0], 'contains', ['블랙커피처럼 보이지만 위에 올린 바닐라 크림이 유제품입니다.', '바닐라 크림과 시럽을 빼고 주문하세요.', '콜드브루']),
+  menu('m-sb-dolce', '스타벅스', '돌체라떼', 'cafe', [29, 35, 0, 0], 'contains', ['우유와 함께 연유 베이스의 돌체 시럽이 들어갑니다.', '우유를 두유로 바꿔도 돌체 시럽의 유제품은 남습니다. 시럽까지 빼달라고 요청하세요.']),
+  menu('m-sb-javachip', '스타벅스', '자바칩 프라푸치노', 'cafe', [29, 35, 0, 10], 'contains', ['우유, 휘핑크림, 초콜릿 칩에 유제품과 당이 겹칩니다.', '휘핑을 빼도 칩의 유제품은 남으므로 다른 음료를 고르는 편이 낫습니다.']),
+  menu('m-sb-vcc', '스타벅스', '바닐라 크림 콜드브루', 'cafe', [29, 20, 0, 0], 'contains', ['블랙커피처럼 보이지만 위에 올린 바닐라 크림이 유제품입니다.', '바닐라 크림과 시럽을 빼고 주문하세요.']),
   menu('m-sb-americano', '스타벅스', '아메리카노', 'cafe', [0, 0, 0, 0], 'none'),
-  menu('m-mega-cube', '메가MGC커피', '큐브라떼', 'cafe', [29, 28, 0, 0], 'contains', ['커피 큐브가 녹으며 우유와 연유의 단맛이 함께 늘어납니다.', '연유를 빼고 우유 대체 가능 여부를 확인하세요.', '아메리카노']),
-  menu('m-mega-vanilla', '메가MGC커피', '바닐라라떼', 'cafe', [29, 28, 0, 10], 'contains', ['우유를 바꿔도 바닐라 파우더에 탈지분유가 들어 있을 수 있습니다.', '파우더 대신 시럽을 쓰는지 묻고, 파우더라면 빼달라고 하세요.', '아메리카노']),
-  menu('m-mega-sweetpotato', '메가MGC커피', '고구마라떼', 'cafe', [29, 28, 14, 10], 'contains', ['오트 음료로 변경해도 고구마 파우더에 유제품이 남을 수 있습니다.', '오트 변경만 믿지 말고 파우더의 알레르기 표시를 확인하세요.', '무가당 티']),
-  menu('m-mega-strawberry', '메가MGC커피', '딸기라떼', 'cafe', [29, 35, 0, 0], 'contains', ['우유에 당 절임 딸기 베이스가 더해집니다.', '우유를 빼고 딸기 베이스를 절반으로 줄여달라고 하세요.', '무가당 티']),
-  menu('m-compose-condensed', '컴포즈커피', '연유라떼', 'cafe', [29, 35, 0, 0], 'contains', ['우유와 연유로 유제품이 이중으로 들어갑니다.', '연유와 우유를 빼고 블랙으로 주문하세요.', '아메리카노']),
-  menu('m-compose-grain', '컴포즈커피', '곡물라떼', 'cafe', [29, 28, 14, 10], 'contains', ['건강해 보이지만 곡물 파우더에 당과 분유가 섞일 수 있습니다.', '파우더의 알레르기 표시를 확인하고 절반만 넣어달라고 하세요.', '무가당 티']),
+  menu('m-mega-cube', '메가MGC커피', '큐브라떼', 'cafe', [29, 28, 0, 0], 'contains', ['커피 큐브가 녹으며 우유와 연유의 단맛이 함께 늘어납니다.', '연유를 빼고 우유 대체 가능 여부를 확인하세요.']),
+  menu('m-mega-vanilla', '메가MGC커피', '바닐라라떼', 'cafe', [29, 28, 0, 10], 'contains', ['우유를 바꿔도 바닐라 파우더에 탈지분유가 들어 있을 수 있습니다.', '파우더 대신 시럽을 쓰는지 묻고, 파우더라면 빼달라고 하세요.']),
+  menu('m-mega-sweetpotato', '메가MGC커피', '고구마라떼', 'cafe', [29, 28, 14, 10], 'contains', ['오트 음료로 변경해도 고구마 파우더에 유제품이 남을 수 있습니다.', '오트 변경만 믿지 말고 파우더의 알레르기 표시를 확인하세요.']),
+  menu('m-mega-strawberry', '메가MGC커피', '딸기라떼', 'cafe', [29, 35, 0, 0], 'contains', ['우유에 당 절임 딸기 베이스가 더해집니다.', '우유를 빼고 딸기 베이스를 절반으로 줄여달라고 하세요.']),
+  menu('m-compose-condensed', '컴포즈커피', '연유라떼', 'cafe', [29, 35, 0, 0], 'contains', ['우유와 연유로 유제품이 이중으로 들어갑니다.', '연유와 우유를 빼고 블랙으로 주문하세요.']),
+  menu('m-compose-grain', '컴포즈커피', '곡물라떼', 'cafe', [29, 28, 14, 10], 'contains', ['건강해 보이지만 곡물 파우더에 당과 분유가 섞일 수 있습니다.', '파우더의 알레르기 표시를 확인하고 절반만 넣어달라고 하세요.']),
   menu('m-compose-americano', '컴포즈커피', '아메리카노', 'cafe', [0, 0, 0, 0], 'none'),
-  menu('m-gongcha-black', '공차', '블랙밀크티 + 펄', 'cafe', [29, 35, 20, 10], 'contains', ['밀크 파우더와 전분 펄, 당도가 한 잔에 겹칩니다.', '펄을 빼고 당도 0%로 주문하되, 밀크 파우더의 유제품은 남습니다.', '블랙티 당도 0%']),
-  menu('m-bbq-golden', 'BBQ', '황금올리브치킨', 'chicken', [10, 0, 20, 10], 'unverified', ['배터와 염지 과정에 유제품 성분이 쓰일 수 있습니다.', '매장에 배터와 염지의 우유 성분을 묻고 튀김옷을 덜어내세요.', '오븐에 구운 치킨(우유 성분은 매장에 확인)']),
-  menu('m-bhc-ppuring', 'BHC', '뿌링클', 'chicken', [29, 20, 20, 10], 'contains', ['치즈와 유청 성분 시즈닝이 튀김 전체에 묻어 있습니다.', '시즈닝과 뿌링뿌링 소스를 제외할 수 없다면 다른 메뉴를 고르세요.', '오븐에 구운 치킨(우유 성분은 매장에 확인)']),
+  menu('m-gongcha-black', '공차', '블랙밀크티 + 펄', 'cafe', [29, 35, 20, 10], 'contains', ['밀크 파우더와 전분 펄, 당도가 한 잔에 겹칩니다.', '펄을 빼고 당도 0%로 주문하되, 밀크 파우더의 유제품은 남습니다.']),
+  menu('m-bbq-golden', 'BBQ', '황금올리브치킨', 'chicken', [10, 0, 20, 10], 'unverified', ['배터와 염지 과정에 유제품 성분이 쓰일 수 있습니다.', '매장에 배터와 염지의 우유 성분을 묻고 튀김옷을 덜어내세요.']),
+  menu('m-bhc-ppuring', 'BHC', '뿌링클', 'chicken', [29, 20, 20, 10], 'contains', ['치즈와 유청 성분 시즈닝이 튀김 전체에 묻어 있습니다.', '시즈닝과 뿌링뿌링 소스를 제외할 수 없다면 다른 메뉴를 고르세요.']),
   menu('m-goobne-original', '굽네치킨', '오리지널', 'chicken', [0, 0, 0, 0], 'unverified'),
-  menu('m-kyochon-honey', '교촌치킨', '허니콤보', 'chicken', [0, 28, 20, 10], 'unverified', ['꿀과 당류 소스가 얇은 튀김옷에 배어 당 부하가 큽니다.', '소스를 덜 바르거나 따로 달라고 요청하세요.', '오븐에 구운 치킨(우유 성분은 매장에 확인)']),
-  menu('m-yupdduk-original', '동대문엽기떡볶이', '오리지널', 'bunsik', [13, 28, 20, 0], 'contains', ['떡과 당류 소스가 겹치고 기본 토핑의 치즈가 유제품입니다.', '치즈 토핑을 빼고 떡 대신 채소를 늘려달라고 하세요.', '떡을 줄인 오리지널(치즈 제외)']),
-  menu('m-yupdduk-rose', '동대문엽기떡볶이', '로제떡볶이', 'bunsik', [29, 28, 20, 10], 'contains', ['로제 소스의 크림과 분유 성분이 당과 함께 들어갑니다.', '로제 대신 오리지널을 고르고 치즈 토핑을 빼세요.', '오리지널(치즈 제외)']),
-  menu('m-myungrang-hotdog', '명랑핫도그', '명랑핫도그', 'bunsik', [10, 20, 20, 10], 'unverified', ['반죽 믹스와 소시지에 유제품이 들어갈 수 있고 겉에 설탕을 묻힙니다.', '설탕을 빼고 반죽과 소시지의 우유 성분을 확인하세요.', '구운계란']),
-  menu('m-isaac-toast', '이삭토스트', '햄치즈토스트', 'bunsik', [29, 20, 20, 15], 'contains', ['치즈 외에 식빵과 마가린에도 유제품이 들어갈 수 있습니다.', '치즈와 소스를 빼더라도 식빵의 우유 성분을 확인하세요.', '구운계란과 샐러드']),
-  menu('m-pb-salt', '파리바게뜨', '소금빵', 'bakery', [13, 0, 20, 10], 'contains', ['담백해 보이지만 반죽과 속에 버터가 많이 들어갑니다.', '버터를 뺄 수 없으므로 버터 없는 식사빵을 고르세요.', '호밀빵']),
-  menu('m-pb-cream-redbean', '파리바게뜨', '생크림단팥빵', 'bakery', [29, 28, 20, 10], 'contains', ['생크림과 단팥으로 유제품과 당이 겹칩니다.', '반만 먹고 무가당 음료와 함께 드세요.', '호밀빵']),
+  menu('m-kyochon-honey', '교촌치킨', '허니콤보', 'chicken', [0, 28, 20, 10], 'unverified', ['꿀과 당류 소스가 얇은 튀김옷에 배어 당 부하가 큽니다.', '소스를 덜 바르거나 따로 달라고 요청하세요.']),
+  menu('m-yupdduk-original', '동대문엽기떡볶이', '오리지널', 'bunsik', [13, 28, 20, 0], 'contains', ['떡과 당류 소스가 겹치고 기본 토핑의 치즈가 유제품입니다.', '치즈 토핑을 빼고 떡 대신 채소를 늘려달라고 하세요.']),
+  menu('m-yupdduk-rose', '동대문엽기떡볶이', '로제떡볶이', 'bunsik', [29, 28, 20, 10], 'contains', ['로제 소스의 크림과 분유 성분이 당과 함께 들어갑니다.', '로제 대신 오리지널을 고르고 치즈 토핑을 빼세요.']),
+  menu('m-myungrang-hotdog', '명랑핫도그', '명랑핫도그', 'bunsik', [10, 20, 20, 10], 'unverified', ['반죽 믹스와 소시지에 유제품이 들어갈 수 있고 겉에 설탕을 묻힙니다.', '설탕을 빼고 반죽과 소시지의 우유 성분을 확인하세요.']),
+  menu('m-isaac-toast', '이삭토스트', '햄치즈토스트', 'bunsik', [29, 20, 20, 15], 'contains', ['치즈 외에 식빵과 마가린에도 유제품이 들어갈 수 있습니다.', '치즈와 소스를 빼더라도 식빵의 우유 성분을 확인하세요.']),
+  menu('m-pb-salt', '파리바게뜨', '소금빵', 'bakery', [13, 0, 20, 10], 'contains', ['담백해 보이지만 반죽과 속에 버터가 많이 들어갑니다.', '버터를 뺄 수 없으므로 버터 없는 식사빵을 고르세요.']),
+  menu('m-pb-cream-redbean', '파리바게뜨', '생크림단팥빵', 'bakery', [29, 28, 20, 10], 'contains', ['생크림과 단팥으로 유제품과 당이 겹칩니다.', '반만 먹고 무가당 음료와 함께 드세요.']),
   menu('m-pb-rye', '파리바게뜨', '호밀빵', 'bakery', [0, 4, 14, 0], 'unverified'),
-  menu('m-tlj-redbean', '뚜레쥬르', '단팥빵', 'bakery', [22, 28, 20, 10], 'unverified', ['크림이 없어도 빵 반죽에 우유와 버터가 들어갈 수 있습니다.', '매장의 알레르기 표시에서 우유를 확인하세요.', '호밀빵']),
+  menu('m-tlj-redbean', '뚜레쥬르', '단팥빵', 'bakery', [22, 28, 20, 10], 'unverified', ['크림이 없어도 빵 반죽에 우유와 버터가 들어갈 수 있습니다.', '매장의 알레르기 표시에서 우유를 확인하세요.']),
 ];
 
 /**
@@ -92,7 +94,8 @@ const CORE_MENUS: readonly FranchiseMenu[] = [
  * 테스트가 이 두 이름을 가짜로 바꾸므로 이름과 자리를 유지한다.
  */
 export const PRODUCTS: readonly Product[] = [...CORE_PRODUCTS, ...TYPE_EXAMPLE_PRODUCTS, ...OFF_PRODUCTS];
-export const FRANCHISE_MENUS: readonly FranchiseMenu[] = [...CORE_MENUS, ...MORE_MENUS, ...OFFICIAL_MENUS, ...GENERAL_MENUS];
+// 대신 고를 메뉴는 menuSwaps.ts가 같은 브랜드의 메뉴 ID로 잇는다(2027-01-01, QA-24).
+export const FRANCHISE_MENUS: readonly FranchiseMenu[] = withSwaps([...CORE_MENUS, ...MORE_MENUS, ...OFFICIAL_MENUS, ...GENERAL_MENUS]);
 /** 처음 넣은 항목의 ID. 점수 고정 검사가 이 항목들만 본다. */
 export const CORE_PRODUCT_IDS: readonly string[] = CORE_PRODUCTS.map((p) => p.id);
 export const CORE_MENU_IDS: readonly string[] = CORE_MENUS.map((m) => m.id);

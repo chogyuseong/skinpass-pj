@@ -369,6 +369,22 @@ const CHIP_POINTS = 10;
 const looksLikePotatoChips = (ingredients: string[]) =>
   POTATO.test(headName(ingredients[0] ?? '')) && ingredients.slice(1, 3).some((item) => FRYING_OIL.test(headName(item)));
 
+// ── 앞쪽 기름 표시(QA-18, 2027-01-01) ──
+// 마요네즈(대두유가 첫 원재료)와 다크초콜릿(카카오버터가 두 번째)이 0점이라 화면이 "많지 않습니다"라고 했다.
+// 기름에 점수를 줄지는 정하지 않았다(배점에는 출처가 없다). 그래서 점수는 그대로 두고, 기름·지방이 0점일 때만
+// 앞 3개 원재료의 기름 이름을 점수 없는 표시(isFrontFat)로 남긴다. 화면은 "기름이 앞쪽에 있습니다(대두유)"처럼 사실만 말한다.
+// 가리기 전의 원재료를 본다. 가린 글에서는 카카오버터가 [SAFE_TOKEN]이 된다.
+export const FRONT_FAT_NOTE = '기름 원재료가 앞쪽(앞 3개 안)에 있습니다. 이 앱은 이 기름에 점수를 주지 않아 막대에는 넣지 않았습니다.';
+const FRONT_FAT = new RegExp(`${FRYING_OIL.source}|(?:올리브|야자|코코넛|팜핵|참깨?|들깨?|홍화|아보카도)유$|(?:참|들)기름$|(?:카카오|코코아|시어)? ?버터$|(?:코코넛|올리브) ?오일$|^(?:라드|돈지|우지)$`);
+/** 점수 없이 남긴 앞쪽 기름 표시인지. 점수의 근거인 다른 표시와 구분할 때 쓴다. */
+export const isFrontFat = (m: Pick<TriggerMatch, 'axis' | 'explanation'>) => m.axis === 'fat' && m.explanation === FRONT_FAT_NOTE;
+function frontFats(plain: readonly string[]): TriggerMatch[] {
+  return plain.slice(0, 3).flatMap((item, positionIndex) => {
+    const name = headName(item);
+    return FRONT_FAT.test(name) && !/땅콩|피넛|아몬드|캐슈/.test(name) ? [{ term: name, axis: 'fat' as const, tier: 'LOW' as const, positionIndex, explanation: FRONT_FAT_NOTE }] : [];
+  });
+}
+
 // 지방 축. 트랜스지방 표시, 가공유지, 튀김 기름을 더하고 20점에서 자른다.
 // 팜유·튀김 표시·감자칩 추정은 같은 기름을 가리키므로 더하지 않고 하나만 센다.
 function scoreFat(ingredients: string[], transFatGrams: number | null) {
@@ -391,7 +407,8 @@ const TIPS: Record<AxisKey, string> = {
   dairy: '오늘 남은 식사에서는 우유·치즈·크림이 든 메뉴를 줄이고 물을 한 컵 더 드세요.',
   sugar: '오늘 남은 간식과 음료는 당류가 적은 것으로 골라 보세요.',
   carb: '채소나 단백질을 먼저 먹고 면·빵·밥은 나중에 천천히 드세요.',
-  fat: '다음 간식은 튀김 대신 과일이나 견과류로 골라 보세요.',
+  // 2027-01-01(QA-17): 전에는 "과일이나 견과류로"였다. 견과류를 피하는 사람에게도 나와 견과류를 뺐다.
+  fat: '다음 간식은 튀김 대신 과일로 골라 보세요.',
 };
 const GENERAL_TIPS = ['물을 충분히 마시고 채소를 한 접시 곁들이세요.', '먹은 뒤 오늘 식단에 기록해 피부 변화를 확인하세요.'];
 
@@ -469,6 +486,8 @@ export function analyzeFoodSkinLoad(
   const sugar = scoreSugar(ingredients, nutrition.sugar);
   const carb = scoreCarb(ingredients, nutrition.fiber);
   const fat = scoreFat(ingredients, nutrition.transFat);
+  // 점수 없는 앞쪽 기름 표시. 가리기 전의 원재료 순서로 본다.
+  if (fat.score === 0) fat.matches.push(...frontFats((listed.kept.length > 0 ? listed.kept : splitIngredients(raw.clean)).filter((t) => hasLetters(t.replace(HEADINGS, '')))));
   const axes: AxisScores = { dairy: dairy.score, sugar: sugar.score, carb: carb.score, fat: fat.score };
 
   // 5단계: 합계와 등급. 안전망(dairySuspected)은 차단에만 쓰고 점수에는 넣지 않는다.

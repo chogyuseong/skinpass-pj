@@ -92,4 +92,30 @@ describe('결과 창의 알림', () => {
     open();
     expect(screen.queryByText(/피하는 것이|고른 것/)).toBeNull();
   });
+
+  // QA-17(2027-01-01): 하나라도 찾으면 못 찾은 것을 말하지 않아, 게를 확인했는지 알 수 없었다.
+  const openProduct = (id: string) => {
+    const p = PRODUCTS.find((x) => x.id === id)!;
+    return render(<ResultDrawer inspection={{ key: p.id, payload: toPayload(p), alternatives: [], sourceNote: null, freshness: null, product: p, byBarcode: false }} trigger={null} onClose={() => {}} onLogged={() => {}} onProduct={() => {}} />);
+  };
+  it('게맛살: 게와 대두를 함께 알린다', () => {
+    store().setAvoids({ presets: ['shellfish'], words: ['대두'] });
+    openProduct('p-type-crab-stick');
+    expect(screen.getByText('피하는 것이 들어 있습니다: 새우·게·조개(게맛살, 게추출물), 대두')).toBeTruthy();
+  });
+  it('찾은 것과 못 찾은 것이 섞이면 못 찾은 것을 작게 함께 적는다', () => {
+    store().setAvoids({ presets: ['caffeine', 'egg'], words: ['고수'] });
+    openProduct('p-maxim-mocha');
+    expect(screen.getByText('피하는 것이 들어 있습니다: 카페인(커피)')).toBeTruthy();
+    expect(screen.getByText('달걀, 고수는 찾지 못했습니다. 없다는 뜻이 아닙니다.').className).toContain('text-sm');
+  });
+  it('같은 시설 안내에만 있는 것은 들어 있을 수도 있다고 하고, 못 찾은 것에 넣지 않는다', () => {
+    // 마카다미아 두유: 알레르기 표시에는 알류가 없고, 교차오염 안내에 "알류"가 있다.
+    store().setAvoids({ presets: ['egg', 'nuts'], words: [] });
+    openProduct('p-macadamia-soy');
+    expect(screen.getByText('피하는 것이 들어 있습니다: 견과류·땅콩(땅콩, 아몬드, 호두, 마카다미아, 견과, 잣)')).toBeTruthy();
+    expect(screen.getByText('피하는 것이 들어 있을 수도 있습니다: 달걀(알류)')).toBeTruthy();
+    expect(screen.queryByText(/찾지 못했습니다\. 없다는 뜻이 아닙니다\.$/)).toBeNull();
+    expect(document.body.textContent).not.toContain('피하는 것이 들어 있습니다: 달걀');
+  });
 });

@@ -35,6 +35,8 @@ describe('찾지 못한 검색', () => {
     fireEvent.click(await within(search()).findByRole('button', { name: '직접 기록' }));
     const sheet = screen.getByRole('dialog', { name: '직접 기록' });
     expect((within(sheet).getByLabelText('음식 이름') as HTMLInputElement).value).toBe('할머니 떡');
+    // 아무것도 고르지 않으면 기록하지 않고 묻는다(QA-25). 들어 있던 것이 없는 음식이라 "해당 없음"을 고른다.
+    fireEvent.click(within(sheet).getByRole('button', { name: /해당 없음/ }));
     fireEvent.click(within(sheet).getByRole('button', { name: /기록.*pt/ }));
     expect(store().logs.map((l) => l.name)).toEqual(['할머니 떡 (직접 기록)']);
     expect(screen.queryByRole('dialog')).toBeNull();

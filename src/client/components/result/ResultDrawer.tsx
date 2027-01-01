@@ -9,6 +9,8 @@
  *
  * 배점에 출처가 없어(docs/scoring-rationale.md) 숫자가 측정값처럼 읽히지 않게, 겉에는 문장과 "찾지 못함·없음·적음·보통·많음"만 보이고
  * 정확한 숫자는 "점수 자세히 보기" 안에만 둔다(2026-12-21). 기록 버튼과 오늘 합계는 하루 한도가 pt라서 숫자로 남긴다.
+ * 2027-01-01(QA-18, QA-19): 앞 3개 밖에만 있는 흰쌀·밀가루는 "들어 있음"(회색 막대), 점수 없는 앞쪽 기름은 "앞쪽에 있음"이다.
+ * 큰 문장(lib/reason.ts), 목록 표시(lib/findings.ts), 막대(lib/format.ts의 axisLevel)가 같은 함수로 정해 서로 어긋나지 않는다.
  */
 
 import { AlertTriangle, ChevronRight, ShieldAlert, X } from 'lucide-react';
@@ -19,11 +21,11 @@ import { tryAnalyzeProduct, cleanOnly } from '../../../shared/engine/productAnal
 import { AXIS_LIMITS, InsufficientLabelDataError, analyzeFoodSkinLoad, type PersonalTrigger } from '../../../shared/engine/skinLoadEngine.ts';
 import { AXIS_KEYS, type AxisKey, type ExtractedFoodPayload, type Product, type SkinLoadResult } from '../../../shared/types/domain.ts';
 import { AXIS_LABEL, CLEAN_MARK, DAIRY_BLOCKED_MARK, axisLevel } from '../../lib/format.ts';
-import { FINDING_MARK, finding, productHasDairy } from '../../lib/findings.ts';
+import { FINDING_MARK, carbOnlyLater, finding, frontFatNames, productHasDairy } from '../../lib/findings.ts';
 import { evidenceLine, otherAxesLine, reasonLine } from '../../lib/reason.ts';
 import { foodArt } from '../../lib/foodKind.ts';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
-import { AvoidNotice } from '../ui/AvoidNotice.tsx';
+import { AvoidNotice, labelTexts } from '../ui/AvoidNotice.tsx';
 import { ApiError, reportLabel } from '../../lib/api.ts';
 import { todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
@@ -68,7 +70,8 @@ function AxisRow({ axis, result, milkAbsent, sugarGrams, order, still }: { axis:
   const ratio = score / AXIS_LIMITS[axis];
   const zero = matches.length > 0 || (axis === 'sugar' && sugarGrams !== null && sugarGrams > 0) ? 'some'
     : (axis === 'sugar' && sugarGrams === 0) || (axis === 'dairy' && milkAbsent) ? 'none' : 'unknown';
-  const level = axisLevel(ratio, zero);
+  const note = axis === 'carb' && carbOnlyLater(result.axes, result.matches) ? 'later' : axis === 'fat' && frontFatNames(result.axes, result.matches).length > 0 ? 'front' : undefined;
+  const level = axisLevel(ratio, zero, note);
   return (
     <li className="py-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -171,7 +174,7 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
   const g = verdict?.status === 'absent' ? { ...CLEAN_MARK, label: '우유 표시 없음', summary: '먹기 전에 포장지를 확인하세요' }
     : verdict?.status === 'unverified' ? { label: '확인되지 않음', summary: '포장지를 먼저 확인하세요', text: 'text-ink', line: 'border-hairline' }
     : verdict ? DAIRY_BLOCKED_MARK
-    : { label: reasonLine(result), summary: '많이 든 성분을 보여 드립니다. 건강한 식품인지 알려 주는 결과가 아닙니다.', ...FINDING_MARK[finding(result.axes, hasDairy).tone] };
+    : { label: reasonLine(result), summary: '많이 든 성분을 보여 드립니다. 건강한 식품인지 알려 주는 결과가 아닙니다.', ...FINDING_MARK[finding(result.axes, hasDairy, result.matches).tone] };
   // 고른 양만큼 곱한 점수. 기록과 오늘 합계에 쓴다(결과 화면의 등급은 1개 기준).
   const eaten = scalePortion(result, portion);
   const evidence = verdict ? null : evidenceLine(result);
@@ -207,8 +210,9 @@ export function ResultDrawer({ inspection, trigger, onClose, onLogged, onProduct
           {/* 차단 모드: 우유 판정과 겹치지 않게 유제품을 뺀 세 항목만 색 없이 작게 보인다(lib/reason.ts의 otherAxesLine). */}
           {verdict && <p className="mt-3 border-t border-hairline pt-3 text-sm text-ink-secondary">{otherAxesLine(result)}</p>}
         </div>
-        {/* 이름, 원재료, 알레르기 표시를 따로 넘긴다. 이어 붙이면 앞 글의 끝과 뒤 글의 앞이 붙어 다른 낱말로 걸린다. */}
-        <AvoidNotice texts={[payload.productName, payload.rawIngredientsText, ...payload.ingredients, payload.allergyStatement]} className="mt-3" />
+        {/* 이름, 원재료, 알레르기 표시를 따로 넘긴다. 이어 붙이면 앞 글의 끝과 뒤 글의 앞이 붙어 다른 낱말로 걸린다.
+            "같은 시설에서 제조" 같은 교차오염 안내는 "들어 있을 수도 있습니다"로만 알린다(QA-17, 2027-01-01). */}
+        <AvoidNotice {...labelTexts(payload)} className="mt-3" />
         {/* 배점에 출처가 없어 "낮을수록 피부 부담이 적다"고 단정하지 않는다(2026-12-28). "어림 기준" 안내는 접지 않고 늘 보인다. 피부 부하의 뜻(축 이름은 AXIS_LABEL과 같게)은 궁금한 사람만 펼쳐 본다. */}
         <p className="mt-3 text-sm text-ink-secondary">많고 적음은 이 앱이 정한 어림 기준이니 참고로만 보세요.</p>
         <details className="text-sm">

@@ -82,6 +82,12 @@ export interface ConsumptionLog {
   portion?: number;
   /** 칼로리 범위(kcal). 이미 양을 곱한 값이다. 음식 사진으로 기록한 것에만 있다(2026-12-28). */
   kcal?: { min: number; max: number };
+  /**
+   * 직접 기록에서 "잘 모르겠음"을 고른 기록(QA-25, 2027-01-01). axes와 totalScore는 0이지만 먹은 것이 없다는 뜻이 아니다.
+   * 트리거 분석(engine/correlationEngine.ts)은 이 기록을 없는 기록처럼 빼고, 기록 목록은 점수 대신 "모름"을 보인다.
+   * 이 값이 생기기 전의 기록에는 없으며, 없으면 지금까지처럼 점수대로 센다. true일 때만 적는다.
+   */
+  unknown?: true;
 }
 
 export interface SkinCheckin {

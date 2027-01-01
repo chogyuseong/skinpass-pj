@@ -2,12 +2,14 @@
  * D1(SQLite) 조회. 값은 반드시 bind로 넘긴다. 문자열을 SQL에 이어 붙이지 않는다.
  *
  * 부분 일치 검색에 패턴 비교 대신 instr를 쓴다. D1은 긴 한글 패턴을 거절하기 때문이다(로컬 SQLite에서는 재현되지 않는다).
+ * 낱말 여러 개(2027-01-01, QA-20)와 숨은 함정의 말 목록(QA-26)은 json_each로 JSON 하나를 바인딩해 받는다.
+ * 낱말 수만큼 물음표를 늘리지 않으므로 값의 수(100개 한도)가 늘지 않고, 검색은 지금처럼 한 번의 조회다.
  */
 
 import type { D1Database } from '@cloudflare/workers-types';
 import { isVerifiedMilkFree, todayInKorea } from '../../shared/engine/dairyVerdict.ts';
 import { isDairyBlocked } from '../../shared/engine/productAnalysis.ts';
-import { compact } from '../../shared/engine/search.ts';
+import { compact, OBVIOUS_DAIRY, searchWords } from '../../shared/engine/search.ts';
 import { productSchema, type FranchiseMenu, type Product } from '../../shared/types/domain.ts';
 import { SEARCH_LIMIT, type Repository } from './index.ts';
 import { isCrossed, linkedTo, twinFinder, withoutTwins } from './twins.ts';
@@ -43,6 +45,12 @@ const toMenu = (row: Row) => camelRow(row) as unknown as FranchiseMenu;
 const CHUNK = 90;
 // 나뉜 행을 찾을 때는 내장 상품 하나에 값 두 개(ID, 바코드)를 쓴다.
 const TWIN_CHUNK = 45;
+
+// 검색할 글. search.ts의 compact처럼 띄어쓰기를 지우고 소문자로 맞춘다. SQL 문장의 고정된 부분이고 값은 들어가지 않는다.
+const PRODUCT_TEXT = "lower(replace(brand || name, ' ', ''))";
+const MENU_TEXT = "lower(replace(brand_name || menu_name, ' ', ''))";
+/** 메뉴 이름에 OBVIOUS_DAIRY[key]의 말이 하나라도 있는지. 말 목록은 ?4에 JSON으로 바인딩한다. */
+const hasWord = (key: 'words' | 'hidden') => `EXISTS (SELECT 1 FROM json_each(?4, '$.${key}') WHERE instr(lower(replace(menu_name, ' ', '')), value) > 0)`;
 
 export function createD1Repository(db: D1Database): Repository {
   const all = async (sql: string, ...args: (string | number)[]) => (await db.prepare(sql).bind(...args).all<Row>()).results;
@@ -134,20 +142,29 @@ export function createD1Repository(db: D1Database): Repository {
       return finish(await allIn([...new Set(codes)], (marks) => `SELECT * FROM products WHERE barcode IN (${marks})`));
     },
     async searchProducts(query) {
-      if (!compact(query)) return [];
+      const words = searchWords(query);
+      if (words.length === 0) return [];
+      // 낱말이 모두 들어 있는 상품을 찾고, 검색어 전체가 이어진 말로 맞는 것을 위에 둔다(shared/engine/search.ts의 matchProducts).
+      // 낱말 목록은 JSON 하나(?1)로 바인딩한다. 낱말 수와 상관없이 값은 3개이고 조회는 한 번이다.
       return finish(await all(
-        `SELECT * FROM products WHERE instr(lower(replace(brand || name, ' ', '')), ?) > 0 ORDER BY name LIMIT ?`,
-        compact(query), SEARCH_LIMIT,
+        `SELECT * FROM products
+         WHERE NOT EXISTS (SELECT 1 FROM json_each(?1) WHERE instr(${PRODUCT_TEXT}, value) = 0)
+         ORDER BY instr(${PRODUCT_TEXT}, ?2) = 0, name LIMIT ?3`,
+        JSON.stringify(words), compact(query), SEARCH_LIMIT,
       ));
     },
     async listMenus({ q, category, trapsOnly }) {
+      // 숨은 함정의 조건은 search.ts의 isDairyTrap과 같다. 말 목록(OBVIOUS_DAIRY)을 JSON 하나(?4)로 받는다.
       return (await all(
         `SELECT * FROM franchise_menus
          WHERE (?1 = '' OR category = ?1)
-           AND (?2 = 0 OR (hidden_trap_note IS NOT NULL AND dairy_status <> 'none'))
-           AND instr(lower(replace(brand_name || menu_name, ' ', '')), ?3) > 0
-         ORDER BY brand_name, menu_name`,
-        category ?? '', trapsOnly ? 1 : 0, compact(q),
+           AND (?2 = 0 OR (hidden_trap_note IS NOT NULL AND dairy_status = 'contains' AND (${hasWord('hidden')} OR NOT (
+             category IN (SELECT value FROM json_each(?4, '$.categories'))
+             OR brand_name IN (SELECT value FROM json_each(?4, '$.brands'))
+             OR ${hasWord('words')}))))
+           AND NOT EXISTS (SELECT 1 FROM json_each(?3) WHERE instr(${MENU_TEXT}, value) = 0)
+         ORDER BY instr(${MENU_TEXT}, ?5) = 0, brand_name, menu_name`,
+        category ?? '', trapsOnly ? 1 : 0, JSON.stringify(searchWords(q)), JSON.stringify(OBVIOUS_DAIRY), compact(q),
       )).map(toMenu);
     },
   };

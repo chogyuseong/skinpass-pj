@@ -11,7 +11,7 @@
 import type { CSSProperties } from 'react';
 import { AXIS_KEYS } from '../../../shared/types/domain.ts';
 import { AXIS_LABEL, dayKey } from '../../lib/format.ts';
-import { loadStatus } from '../../lib/loadStatus.ts';
+import { loadStatus, recordedOf } from '../../lib/loadStatus.ts';
 import { keyDate } from '../../lib/useToday.ts';
 import { rangeText } from '../../lib/ranges.ts';
 import { todayKcal, todayLoad, useSkinPassStore } from '../../store/useSkinPassStore.ts';
@@ -23,8 +23,12 @@ function TodayDrop({ todayKey }: { todayKey: string }) {
   const budget = useSkinPassStore((s) => s.profile.dailyLoadBudget);
   const load = todayLoad(logs, keyDate(todayKey));
   // 오늘 기록 수. 기록이 늘 때만 물방울이 방울을 떨어뜨린다(서버 정보로 점수만 고쳐진 때와 구분). 0pt 음식을 기록해도 안내 글이 바뀐다.
-  const count = logs.filter((l) => dayKey(l.consumedAt) === todayKey).length;
-  const status = loadStatus(load, budget, count > 0);
+  const today = logs.filter((l) => dayKey(l.consumedAt) === todayKey);
+  const count = today.length;
+  // "잘 모르겠음"으로 남긴 기록은 합계에 없다. 그것뿐이면 "여유"라고 하지 않고, 섞여 있으면 몇 개가 빠졌는지 적는다(QA-25, 2027-01-01).
+  const unknown = today.filter((l) => l.unknown).length;
+  const recorded = recordedOf(today);
+  const status = loadStatus(load, budget, recorded);
   // 칼로리는 사진으로 기록한 음식에만 있다(바코드·메뉴·직접 기록에는 없다). 그래서 몇 개의 합인지 함께 적는다.
   const kcal = todayKcal(logs, keyDate(todayKey));
   const date = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }).format(keyDate(todayKey));
@@ -32,10 +36,11 @@ function TodayDrop({ todayKey }: { todayKey: string }) {
     <section aria-labelledby="load-title" className="flex flex-col items-center text-center">
       <p className="text-xs font-medium text-ink-muted">{date}</p>
       <h2 id="load-title" className="mt-0.5 text-lg font-bold">오늘의 피부 부하</h2>
-      <div className="mt-1"><LoadDrop load={load} budget={budget} dayKey={todayKey} count={count} /></div>
+      <div className="mt-1"><LoadDrop load={load} budget={budget} dayKey={todayKey} count={count} {...(recorded === 'unknown' ? { label: `오늘 피부 부하 ${status.label}` } : {})} /></div>
       {/* 상태 점은 제목줄 표시(AppShell의 LoadPill)와 같다. 물 색은 늘 같으므로, 한도를 넘었는지는 점의 색과 글로 구분한다. */}
       <p className="mt-1 inline-flex items-center gap-2 text-title font-bold tracking-[-0.02em]"><span className={`size-2.5 shrink-0 rounded-full ${status.dot}`} aria-hidden="true" />{status.label}</p>
       <p className="mt-0.5 text-sm text-ink-secondary">{count === 0 ? '먹은 것을 기록하면 물방울이 차오릅니다' : `하루 한도 ${budget}pt 기준`}</p>
+      {unknown > 0 && <p className="mt-1 text-sm text-ink-secondary">점수를 모르는 기록 {unknown}개는 넣지 않았습니다</p>}
       {kcal.total && <p className="mt-1 text-sm text-ink-secondary">사진으로 기록한 음식 {kcal.count}개 · {rangeText(kcal.total, 'kcal')}</p>}
     </section>
   );
@@ -45,18 +50,19 @@ function TodayDrop({ todayKey }: { todayKey: string }) {
  * 오늘 항목별 부하. 막대는 위에서부터 80ms씩 늦게 차오른다(.fill-x). 차단 모드에서는 움직이지 않는다.
  * 막대 길이만으로 알리지 않도록 이름 옆에 글로 적는다. 숫자와 "많음/적음"은 적지 않는다(배점에 출처가 없다).
  * 0점을 "없음"이라고 적지 않는다(2026-12-31). 당류 4g인 다크초콜릿도 0점이고, 기록에는 점수만 있어 들어 있었는지 알 수 없다.
- * 유제품은 "찾지 못함"(들어 있지 않다는 말로 읽히지 않게), 나머지는 "많지 않음"이다.
+ * 2027-01-01(QA-18)부터 네 항목 모두 "찾지 못함"이다. 전에는 유제품 말고는 "많지 않음"이었는데, 대두유가 첫 원재료인 마요네즈도
+ * 기름·지방 0점이라 "많지 않음"으로 단정하게 되었다.
  */
-export function axisPresence(value: number, axis: string): string {
-  if (value > 0) return '있음';
-  return axis === 'dairy' ? '찾지 못함' : '많지 않음';
+export function axisPresence(value: number): string {
+  return value > 0 ? '있음' : '찾지 못함';
 }
 
 function TodayAxes({ todayKey }: { todayKey: string }) {
   const logs = useSkinPassStore((s) => s.logs);
   const budget = useSkinPassStore((s) => s.profile.dailyLoadBudget);
   const strict = useSkinPassStore((s) => s.profile.strictDairyFree);
-  const today = logs.filter((l) => dayKey(l.consumedAt) === todayKey);
+  // 점수를 모르는 기록만 있으면 네 항목이 모두 "찾지 못함"으로 보여 막대를 그리지 않는다.
+  const today = logs.filter((l) => dayKey(l.consumedAt) === todayKey && !l.unknown);
   if (today.length === 0) return null;
   const axes = AXIS_KEYS.map((axis) => [axis, today.reduce((sum, l) => sum + l.axes[axis], 0)] as const);
   return (
@@ -65,7 +71,7 @@ function TodayAxes({ todayKey }: { todayKey: string }) {
         <li key={axis}>
           <div className="mb-1.5 flex items-baseline justify-between gap-2 text-xs">
             <span className="font-medium text-ink-secondary">{AXIS_LABEL[axis]}</span>
-            <span className={value > 0 ? 'font-semibold text-ink' : 'text-ink-muted'}>{axisPresence(value, axis)}</span>
+            <span className={value > 0 ? 'font-semibold text-ink' : 'text-ink-muted'}>{axisPresence(value)}</span>
           </div>
           <div className="h-1.5 overflow-hidden rounded-full bg-brand-tint" aria-hidden="true">
             {value > 0 && <div className={`h-full rounded-full bg-brand ${strict ? '' : 'fill-x'}`} style={{ width: `${Math.min(100, (value / budget) * 100)}%`, '--d': `${i * 80}ms` } as CSSProperties} />}

@@ -79,7 +79,8 @@ export const MENU_SCALE = {
 } as const;
 
 export type Scores = [dairy: number, sugar: number, carb: number, fat: number];
-export type Notes = [trap: string, tip: string, swap: string];
+/** 함정 설명과 주문 팁. 대신 고를 메뉴는 menuSwaps.ts가 메뉴 ID로 잇는다(2027-01-01). */
+export type Notes = [trap: string, tip: string];
 
 /** 총점과 시너지를 계산해 메뉴를 만든다. 시너지 조건은 엔진의 synergyFor와 같다. */
 export function menu(
@@ -93,7 +94,7 @@ export function menu(
     dairyStatus,
     hiddenTrapNote: notes?.[0] ?? null,
     safeCustomTip: notes?.[1] ?? null,
-    cleanSwapMenu: notes?.[2] ?? null,
+    cleanSwapMenu: null,
     officialSourceNote: MENU_SOURCE,
   };
 }

@@ -26,9 +26,10 @@ describe('공식 알레르기 표를 옮긴 메뉴', () => {
     expect([m.dairyStatus === 'contains', isMilkAbsent(m)]).toEqual([milk, !milk]);
     expect(m.officialSourceNote).toContain('2026-12-31 확인');
   });
+  // 숨은 함정은 유제품이 든 것으로 알려진 메뉴에만 붙는다(2027-01-01, QA-26). "포함 가능성"은 함정이 아니라 확인되지 않음이다.
   it('써브웨이의 "포함 가능성"은 없다고도 있다고도 하지 않는다', () => {
     const m = menu('써브웨이', '에그마요');
-    expect([m.dairyStatus, isMilkAbsent(m), isDairyTrap(m)]).toEqual(['unverified', false, true]);
+    expect([m.dairyStatus, isMilkAbsent(m), isDairyTrap(m), needsDairyCheck(m, strict)]).toEqual(['unverified', false, false, true]);
   });
   it('우유 표시가 없는 메뉴도 "유제품 없음"이라고 하지 않고, 차단 모드에서는 확인되지 않음이다', () => {
     for (const m of FRANCHISE_MENUS.filter(isMilkAbsent)) {

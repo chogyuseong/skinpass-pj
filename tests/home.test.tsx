@@ -52,6 +52,14 @@ describe('홈', () => {
     expect(screen.getByRole('img', { name: '오늘 피부 부하 한도를 넘음' })).toBeTruthy();
   });
 
+  it('한도를 꼭 채우면 물방울과 제목줄이 같은 말로 "한도를 채움"이라고 알린다(QA-27)', () => {
+    useSkinPassStore.setState({ tab: 'log', logs: [log(60), log(40)] });
+    mount();
+    expect(screen.getByRole('img', { name: '오늘 피부 부하 한도를 채움' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /오늘 피부 부하 한도를 채움/ })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('한도에 가까움');
+  });
+
   it('제목줄의 부하 표시는 홈에서는 숨기고 다른 탭에서는 보인다', () => {
     useSkinPassStore.setState({ logs: [log(80), log(40)] });
     mount();
@@ -185,17 +193,18 @@ describe('홈', () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
-  it('항목별 막대는 글자로도 알리고, 숫자와 "많음/적음"은 적지 않는다. 0점을 "없음"이라고 하지 않는다', () => {
+  // QA-18(2027-01-01): 기록에는 점수만 있어 0점이 들어 있지 않았다는 뜻인지 알 수 없다. "많지 않음"이라고 단정하지 않는다.
+  it('항목별 막대는 글자로도 알리고, 숫자와 "많음/적음"은 적지 않는다. 0점을 "없음"이나 "많지 않음"이라고 하지 않는다', () => {
     useSkinPassStore.setState({ tab: 'log', logs: [log(30, 20)] });
     mount();
     const items = within(screen.getByRole('list', { name: '오늘 항목별 부하' })).getAllByRole('listitem');
-    expect(items.map((i) => i.textContent)).toEqual(['유제품있음', '당류많지 않음', '흰쌀·밀가루많지 않음', '기름·지방많지 않음']);
+    expect(items.map((i) => i.textContent)).toEqual(['유제품있음', '당류찾지 못함', '흰쌀·밀가루찾지 못함', '기름·지방찾지 못함']);
     expect(items[0]!.querySelector('.bg-brand.fill-x')).not.toBeNull();
     cleanup();
     // 당류 4g인 다크초콜릿은 0점으로 기록된다. 유제품을 못 찾은 것도 일반 모드에서 "없음"이라고 하지 않는다.
     useSkinPassStore.setState({ logs: [{ ...log(0, 0), axes: { dairy: 0, sugar: 0, carb: 0, fat: 0 } }] });
     mount();
-    expect(screen.getByRole('list', { name: '오늘 항목별 부하' }).textContent).toBe('유제품찾지 못함당류많지 않음흰쌀·밀가루많지 않음기름·지방많지 않음');
+    expect(screen.getByRole('list', { name: '오늘 항목별 부하' }).textContent).toBe('유제품찾지 못함당류찾지 못함흰쌀·밀가루찾지 못함기름·지방찾지 못함');
   });
 
   it('차단 모드에서 유제품 0은 "없음" 대신 "찾지 못함"이고, 막대는 움직이지 않는다', () => {
@@ -208,13 +217,17 @@ describe('홈', () => {
     expect(list.querySelector('.fill-x')).toBeNull();
   });
 
-  it('부하 상태의 기준: 80% 넘으면 가까움, 100% 넘으면 넘음', () => {
+  it('부하 상태의 기준: 80% 넘으면 가까움, 꼭 100%면 채움, 100% 넘으면 넘음', () => {
     expect(loadStatus(80, 100).label).toBe('한도까지 여유');
     // 기록이 없으면 여유라고 하지 않는다. 0pt 음식을 기록한 것은 기록이 있는 것이다.
     expect(loadStatus(0, 100, false).label).toBe('아직 기록 없음');
     expect(loadStatus(0, 100, true).label).toBe('한도까지 여유');
     expect(loadStatus(81, 100).label).toBe('한도에 가까움');
-    expect(loadStatus(100, 100).label).toBe('한도에 가까움');
+    // QA-27(2027-01-01): 꼭 채운 때(100/100)를 "가까움"이라고 하지 않는다. 기록 양을 곱한 점수의 소수 끝자리 차이도 채운 것으로 본다.
+    expect(loadStatus(100, 100).label).toBe('한도를 채움');
+    expect(loadStatus(80, 80).label).toBe('한도를 채움');
+    expect(loadStatus(0.1 + 0.2, 0.3).label).toBe('한도를 채움');
+    expect(loadStatus(99, 100).label).toBe('한도에 가까움');
     expect(loadStatus(101, 100).label).toBe('한도를 넘음');
   });
 });

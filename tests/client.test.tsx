@@ -455,7 +455,7 @@ describe('검수 기반 판정 화면', () => {
     const dialog = await scanSoy();
     expect(dialog.textContent).toContain('우유 표시 없음');
     expect(dialog.textContent).toContain('포장지를 확인');
-    expect(dialog.textContent).toContain('당류, 흰쌀·밀가루, 기름·지방은 많지 않습니다');
+    expect(dialog.textContent).toContain('당류, 흰쌀·밀가루, 기름·지방에서 많이 든 것을 찾지 못했습니다');
     expect(dialog.textContent).not.toContain('안전');
   });
   it('서버 확인이 끝나기 전과 실패한 뒤에는 확인되지 않음이다', async () => {
@@ -614,9 +614,13 @@ describe('화면', () => {
     expect(latte.querySelector('[aria-expanded="true"]')).toBeNull();
     expect(within(latte).getByText('우유 없이 주문')).toBeTruthy();
     expect(latte.textContent).toContain('우유를 두유나 오트 음료로 바꿀 수 있는지 물어보세요.');
+    // 배스킨라빈스에는 바꿀 만한 내장 메뉴가 없어 억지로 권하지 않는다(2027-01-01, QA-24. 전에는 매장에 없는 아메리카노였다).
     const alien = row(/^엄마는 외계인/, '배스킨라빈스');
-    expect(within(alien).getByText('대신 고르기')).toBeTruthy();
-    expect(alien.textContent).toContain('아메리카노');
+    expect(alien.textContent).toContain('같은 매장에서 바꿀 메뉴를 찾지 못했습니다');
+    expect(alien.textContent).not.toContain('아메리카노');
+    const bigmac = row(/^빅맥/, '맥도날드');
+    expect(within(bigmac).getByText('대신 고르기')).toBeTruthy();
+    expect(bigmac.textContent).toContain(': 햄버거(우유 성분은 매장에 확인)');
     // 우유 여부를 모르는 메뉴와 우유가 없는 메뉴에는 보이지 않는다.
     for (const li of [screen.getByRole('button', { name: GOOBNE_ORIGINAL }).closest('li')!, row(/^아메리카노/, '스타벅스')]) {
       expect(within(li).queryByText('우유 없이 주문')).toBeNull();

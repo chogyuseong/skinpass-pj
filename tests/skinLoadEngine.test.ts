@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from 'vitest';
 import { maskSafeTokens, normalizeText } from '../src/shared/engine/dairyTaxonomy.ts';
 import {
-  InsufficientLabelDataError, SYNERGY_LABEL, analyzeFoodSkinLoad, gradeFromTotal, isolateCrossContamination, splitIngredients,
+  InsufficientLabelDataError, SYNERGY_LABEL, analyzeFoodSkinLoad, gradeFromTotal, isFrontFat, isolateCrossContamination, splitIngredients,
 } from '../src/shared/engine/skinLoadEngine.ts';
 import { DEFAULT_PROFILE, type ExtractedFoodPayload, type NutritionInfo, type SkinProfile } from '../src/shared/types/domain.ts';
 
@@ -144,7 +144,9 @@ describe('탄수화물 축', () => {
     expect(run({ rawIngredientsText: '쌀(국산), 정제수' }).totalScore).toBe(20);
   });
   it('현미쌀과 흰쌀이 함께 있으면 흰쌀은 센다', () => expect(list('현미쌀, 쌀').axes.carb).toBe(20));
-  test.each(['현미', '현미쌀', '현미쌀가루', '현미찹쌀', '현미찹쌀가루', '찹쌀현미', '보리쌀', '보리 쌀', '찰보리쌀', '쌀보리', '쌀귀리', '좁쌀', '쌀겨', '쌀겨추출물', '쌀눈', '쌀눈유', '쌀배아', '쌀단백', '쌀식초'])(
+  test.each(['현미', '현미쌀', '현미쌀가루', '현미찹쌀', '현미찹쌀가루', '찹쌀현미', '보리쌀', '보리 쌀', '찰보리쌀', '쌀보리', '쌀귀리', '좁쌀', '쌀겨', '쌀겨추출물', '쌀눈', '쌀눈유', '쌀배아', '쌀단백', '쌀식초',
+    // QA-19(2027-01-01): 베지밀 검은콩 두유의 "검은쌀농축액"이 흰쌀로 잡혔다.
+    '검은쌀', '검은쌀농축액', '검은 쌀', '검은쌀가루', '검정쌀', '흑미쌀', '흑미쌀가루', '붉은쌀', '붉은쌀가루', '검은찹쌀'])(
     '%s은(는) 정제 탄수화물이 아니다', (name) => expect(list(name).axes.carb).toBe(0));
   test.each(['통밀가루', '호밀가루', '메밀가루', '난소화성말토덱스트린'])('%s는 정제 탄수화물이 아니다', (name) =>
     expect(list(name).axes.carb).toBe(0));
@@ -257,4 +259,33 @@ describe('결과 부가 정보', () => {
   });
   it('괄호 안 쉼표는 나누지 않는다', () => expect(splitIngredients('초콜릿(설탕, 분유), 소금')).toEqual(['초콜릿(설탕, 분유)', '소금']));
   it('같은 입력은 항상 같은 결과다', () => expect(list('우유', '설탕')).toEqual(list('우유', '설탕')));
+});
+
+// QA-18(2027-01-01): 마요네즈(대두유가 첫 원재료)에 "기름·지방은 많지 않습니다"라고 했다.
+// 기름에는 점수를 주지 않고(배점은 그대로), 앞 3개 원재료의 기름을 점수 없는 표시로만 남긴다.
+describe('앞쪽 기름 표시', () => {
+  const fronts = (r: ReturnType<typeof list>) => r.matches.filter(isFrontFat).map((m) => m.term);
+  it('마요네즈와 다크초콜릿은 기름 이름을 남기고 점수는 0이다', () => {
+    const mayo = list('대두유', '난황', '정제수', '설탕', '양조식초', '정제소금');
+    expect([mayo.axes.fat, fronts(mayo)]).toEqual([0, ['대두유']]);
+    expect(mayo.totalScore).toBe(list('정제수', '난황', '정제수', '설탕', '양조식초', '정제소금').totalScore);
+    expect(fronts(list('카카오매스', '카카오버터', '설탕'))).toEqual(['카카오버터']);
+    expect(fronts(run({ rawIngredientsText: '밀가루, 버터, 설탕' }))).toEqual(['버터']);
+    expect(fronts(run({ rawIngredientsText: '대두유(외국산), 올리브유, 소금' }))).toEqual(['대두유', '올리브유']);
+  });
+  it('네 번째부터의 기름과 기름이 아닌 말은 남기지 않는다', () => {
+    expect(fronts(list('정제수', '설탕', '소금', '대두유'))).toEqual([]);
+    expect(fronts(list('대두유청분말', '땅콩', '기름종이'))).toEqual([]);
+    expect(fronts(list('대두', '간장', '소금'))).toEqual([]);
+  });
+  it('기름·지방에 점수가 있으면 따로 남기지 않는다', () => {
+    expect(fronts(list('감자', '해바라기유', '정제소금'))).toEqual([]);
+    expect(fronts(list('팜유', '대두유'))).toEqual([]);
+  });
+});
+
+describe('팁', () => {
+  it('기름·지방 팁은 견과류를 권하지 않는다(견과류를 피하는 사람에게도 나온다. QA-17)', () => {
+    expect(list('쇼트닝').mitigationTips.join(' ')).not.toContain('견과');
+  });
 });

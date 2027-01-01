@@ -10,7 +10,7 @@ import { DEFAULT_PROFILE } from '../src/shared/types/domain.ts';
 const ofProduct = (id: string) => {
   const p = PRODUCTS.find((x) => x.id === id)!;
   const r = analyzeProduct(p, DEFAULT_PROFILE);
-  return finding(r.axes, productHasDairy(r.axes, p));
+  return finding(r.axes, productHasDairy(r.axes, p), r.matches);
 };
 const zero = { dairy: 0, sugar: 0, carb: 0, fat: 0 };
 
@@ -22,6 +22,18 @@ describe('finding', () => {
   it('포도 구미 젤리는 당류가 가장 많아도 유크림이 있어 유제품 있음이 먼저다', () =>
     expect(ofProduct('p-orion-grape-gummi')).toEqual({ label: '유제품 있음', tone: 'high' }));
   it('콜라는 당류 많음', () => expect(ofProduct('p-type-cola')).toEqual({ label: '당류 많음', tone: 'high' }));
+  // QA-18(2027-01-01): 기름이 첫 원재료인데 "많이 든 것 없음"이었다. 점수는 그대로 두고 사실만 보인다.
+  it('마요네즈와 다크초콜릿 85%는 기름이 앞쪽에 있다', () => {
+    expect(ofProduct('p-type-mayonnaise')).toEqual({ label: '기름이 앞쪽에 있음', tone: 'neutral' });
+    expect(ofProduct('p-dark-choco')).toEqual({ label: '기름이 앞쪽에 있음', tone: 'neutral' });
+  });
+  // QA-19(2027-01-01): 네 번째 뒤의 흰쌀·밀가루는 양을 모르니 "많음"이 아니다. 검은쌀은 흰쌀이 아니다.
+  it('게맛살은 흰쌀·밀가루가 들어 있음, 베지밀 검은콩 두유는 흰쌀·밀가루가 아니라 당류 보통', () => {
+    expect(ofProduct('p-type-crab-stick')).toEqual({ label: '흰쌀·밀가루 들어 있음', tone: 'neutral' });
+    expect(ofProduct('p-vegemil-blackbean')).toEqual({ label: '당류 보통', tone: 'moderate' });
+  });
+  it('원재료 위치를 넘기지 않으면(메뉴) 전과 같다', () =>
+    expect(finding({ ...zero, carb: 14 }, false)).toEqual({ label: '흰쌀·밀가루 많음', tone: 'high' }));
 
   it('상한의 0.7 이상인 항목 중 가장 큰 것', () => {
     // 당류 25/35 = 0.71, 흰쌀·밀가루 20/20 = 1
@@ -50,7 +62,7 @@ describe('finding', () => {
     expect(menuHasDairy(kyochon)).toBe(false);
   });
   it('표시 이름에 "없음"은 "많이 든 것 없음" 하나뿐이고, 유제품이 없다는 말은 없다', () => {
-    const labels = new Set([...PRODUCTS.map((p) => { const r = analyzeProduct(p, DEFAULT_PROFILE); return finding(r.axes, productHasDairy(r.axes, p)).label; }),
+    const labels = new Set([...PRODUCTS.map((p) => { const r = analyzeProduct(p, DEFAULT_PROFILE); return finding(r.axes, productHasDairy(r.axes, p), r.matches).label; }),
       ...FRANCHISE_MENUS.map((m) => finding(menuAxes(m), menuHasDairy(m)).label)]);
     for (const label of labels) expect([label, /없음/.test(label) && label !== '많이 든 것 없음']).toEqual([label, false]);
     expect([...labels].some((l) => /유제품 (없음|적음|보통)/.test(l))).toBe(false);

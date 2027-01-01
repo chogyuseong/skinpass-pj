@@ -96,6 +96,7 @@ export const products = new Hono<{ Bindings: Env }>()
     const repository = getRepository(c.env.DB);
     const named = await repository.searchProducts(q);
     // 별칭(영문·한글 줄임말)과 초성은 내장 상품에만 붙어 있다. 그 상품들의 '서버에 있는 최신 정보'를 찾아 함께 돌려준다.
+    // 낱말이 여럿이면 낱말마다 이름이나 별칭에 있는 내장 상품도 여기서 찾는다("스벅 라떼", search.ts의 matchByAlias, QA-20).
     // 이렇게 하지 않으면 앱이 내장 정보로 목록을 그려, 서버에 '우유 있음'이 있어도 '확인되지 않음'으로 보인다.
     const matched = [...new Set([...matchByAlias(PRODUCTS, q), ...matchProductsByInitials(PRODUCTS, q)])];
     // 이름과 별칭으로 함께 찾았거나 두 행으로 나뉜 상품은 한 번만 보낸다.

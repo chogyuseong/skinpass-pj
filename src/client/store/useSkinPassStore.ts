@@ -120,7 +120,8 @@ interface State {
   setReminderHour(hour: number | null): void;
   /** 확인한 날을 남기고, 등록되었거나 오래된 요청(done)을 뺀다. asked에 적힌 요청은 물은 시각(at)을 남긴다. */
   markRequestsChecked(day: string, done: readonly string[], asked?: readonly string[], at?: string): void;
-  addLog(entry: { name: string; axes: AxisScores; totalScore: number; portion?: number }): string;
+  /** unknown: 직접 기록의 "잘 모르겠음"(QA-25). 점수는 0으로 넘기고, 분석에서 빠진다. */
+  addLog(entry: { name: string; axes: AxisScores; totalScore: number; portion?: number; unknown?: true }): string;
   /**
    * 여럿을 한 번에 같은 시각으로 남긴다(음식 사진의 "먹었어요"). log_saved는 한 번만 세고, 되돌리면 그때 남긴 것을 모두 지운다.
    * axes, totalScore, kcal은 이미 양을 곱한 값이다. 빈 배열이면 아무것도 하지 않는다.
@@ -152,14 +153,16 @@ const iso = z.string().refine((s) => !Number.isNaN(Date.parse(s)));
 // 칼로리 범위의 상한은 사진 응답의 상한(5000kcal, shared/photo/reading.ts)에 먹은 양의 최대를 곱한 값이다.
 const kcalSchema = z.object({ min: z.number().finite().min(0), max: z.number().finite().max(5000 * MAX_PORTION) }).refine((r) => r.min <= r.max);
 // kcal이 잘못되었으면 그 값만 버리고 기록은 살린다. 식단 기록을 칼로리 때문에 잃지 않는다.
+// unknown("잘 모르겠음"으로 남긴 직접 기록, QA-25)도 같다. true가 아니면 그 값만 버린다. 적지 않으면 zod가 모르는 값으로 보고 지워 버린다.
 const logSchema = z.object({
   id: z.string(), name: z.string(), consumedAt: iso, totalScore: score(100),
   axes: z.object({ dairy: score(35), sugar: score(35), carb: score(20), fat: score(20) }),
   portion: z.number().refine((p) => PORTIONS.some(([v]) => v === p)).optional(),
   kcal: z.unknown().optional(),
-}).transform(({ kcal, ...rest }): ConsumptionLog => {
+  unknown: z.unknown().optional(),
+}).transform(({ kcal, unknown, ...rest }): ConsumptionLog => {
   const parsed = kcalSchema.safeParse(kcal);
-  return parsed.success ? { ...rest, kcal: parsed.data } : rest;
+  return { ...rest, ...(parsed.success ? { kcal: parsed.data } : {}), ...(unknown === true ? { unknown: true as const } : {}) };
 });
 const checkinSchema = z.object({ id: z.string(), checkedAt: iso, status: z.enum(['CLEAR', 'OILY_CONGESTED', 'INFLAMED_ACNE', 'REDNESS']) });
 // 달력에 있는 날짜(YYYY-MM-DD)만 받는다. 2026-13-40이나 2027-02-30은 버린다.

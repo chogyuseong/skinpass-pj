@@ -6,6 +6,8 @@
  *   2026-12-21까지는 체크인 3번부터 차이의 크기만 봤는데, 식단과 피부가 무관한 가상 기록에서도 열에 서너 번은 트리거를 띄웠다.
  *   그래서 체크인을 14번으로 늘리고 "우연으로도 이만큼 나오는가"(순열 검정, chanceOf)를 더했다.
  * - 기록이 없는 구간은 0점이 아니라 제외한다. 기록을 빼먹은 날을 깨끗한 날로 오해하지 않기 위해서다.
+ *   직접 기록에서 "잘 모르겠음"을 고른 기록(ConsumptionLog.unknown, QA-25 2027-01-01)도 없는 기록처럼 뺀다. 점수가 0이라 그대로 두면 적게 먹은 날로 셈이 된다.
+ * - 예시 기록으로 만든 리포트(options.example)는 문장을 "예시 기록에서는"으로 시작한다(QA-30). 진짜 기록은 "내 기록에서는"이다.
  * - 같은 기록이면 항상 같은 결과를 낸다. Math.random을 쓰지 않고, 체크인은 시각 순으로 정렬해 저장된 순서에 기대지 않는다.
  * - 문구는 배수 대신 횟수로, 원인이 아니라 관찰로 적는다("더 잦았습니다").
  * 확인할 테스트: tests/correlationEngine.test.ts(우연히 트리거가 뜨는 비율도 잰다)
@@ -57,11 +59,12 @@ export interface CorrelationReport {
   clearCount: number;
 }
 
-type Intake = Pick<ConsumptionLog, 'consumedAt' | 'axes'>;
+type Intake = Pick<ConsumptionLog, 'consumedAt' | 'axes' | 'unknown'>;
 interface Timed { at: number; axes: AxisScores }
 
+// "잘 모르겠음" 기록(unknown)은 여기서 뺀다. 그 기록만 있는 구간은 기록이 없는 구간(null)이 된다.
 const byTime = (logs: readonly Intake[]): Timed[] =>
-  logs.map(({ consumedAt, axes }) => ({ at: Date.parse(consumedAt), axes })).filter((l) => !Number.isNaN(l.at)).sort((a, b) => a.at - b.at);
+  logs.filter((l) => l.unknown !== true).map(({ consumedAt, axes }) => ({ at: Date.parse(consumedAt), axes })).filter((l) => !Number.isNaN(l.at)).sort((a, b) => a.at - b.at);
 
 // 시각 순으로 정렬한 기록에서 at 이후(at 포함) 첫 번째 위치
 function firstFrom(sorted: readonly Timed[], at: number): number {
@@ -170,7 +173,7 @@ function chanceOf(samples: readonly Sample[]): AxisScores {
   return Object.fromEntries(AXIS_KEYS.map((axis, k) => [axis, chance(k)])) as AxisScores;
 }
 
-function toInsight({ large, ...c }: ReturnType<typeof compareAxis>, chance: AxisScores | null): AxisInsight {
+function toInsight({ large, ...c }: ReturnType<typeof compareAxis>, chance: AxisScores | null, example: boolean): AxisInsight {
   const significant = large && chance !== null && chance[c.axis] <= MAX_CHANCE;
   const label = AXIS_LABEL[c.axis];
   return {
@@ -178,15 +181,17 @@ function toInsight({ large, ...c }: ReturnType<typeof compareAxis>, chance: Axis
     riskRatio: c.riskRatio === null ? null : round1(c.riskRatio),
     significant,
     message: significant
-      ? `내 기록에서는 ${withJosa(label, ['을', '를'])} 많이 먹은 날의 1~3일 뒤에 트러블이 더 잦았습니다(${c.highTotal}번 중 ${c.highFlares}번, 적게 먹은 날은 ${c.lowTotal}번 중 ${c.lowFlares}번)`
+      ? `${example ? '예시 기록' : '내 기록'}에서는 ${withJosa(label, ['을', '를'])} 많이 먹은 날의 1~3일 뒤에 트러블이 더 잦았습니다(${c.highTotal}번 중 ${c.highFlares}번, 적게 먹은 날은 ${c.lowTotal}번 중 ${c.lowFlares}번)`
       : `${withJosa(label, ['과', '와'])} 피부 트러블 사이에 아직 뚜렷한 차이가 보이지 않습니다`,
   };
 }
 
 // 입구. 체크인이 부족하면 ready가 false, 한쪽 집단이 없으면 insights가 빈 배열이다.
+// example: 예시 기록(client/lib/previewData.ts)으로 만든 리포트면 true. 문장만 바뀌고 계산은 같다.
 export function analyzeCorrelation(
   logs: readonly ConsumptionLog[],
   checkins: readonly SkinCheckin[],
+  { example = false }: { example?: boolean } = {},
 ): CorrelationReport {
   if (checkins.length < MIN_CHECKINS) {
     return { ready: false, remainingCheckins: MIN_CHECKINS - checkins.length, insights: [], topTrigger: null, flareCount: 0, clearCount: 0 };
@@ -207,7 +212,7 @@ export function analyzeCorrelation(
   const compared = flareCount > 0 && clearCount > 0 ? AXIS_KEYS.map((axis) => compareAxis(axis, samples)) : [];
   // 차이가 큰 축이 하나도 없으면 결과가 이미 정해졌으므로 섞어 보지 않는다.
   const chance = compared.some((c) => c.large) ? chanceOf(samples) : null;
-  const insights = compared.sort((a, b) => b.delta - a.delta).map((c) => toInsight(c, chance));
+  const insights = compared.sort((a, b) => b.delta - a.delta).map((c) => toInsight(c, chance, example));
   const topTrigger = insights.find((i) => i.significant) ?? null;
   return { ready: true, remainingCheckins: 0, insights, topTrigger, flareCount, clearCount };
 }

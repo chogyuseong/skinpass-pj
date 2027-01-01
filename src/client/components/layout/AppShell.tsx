@@ -10,8 +10,9 @@ import { GENERAL_BRAND } from '../../../shared/data/seedHelpers.ts';
 import { isEan, normalizeBarcode } from '../../../shared/engine/barcode.ts';
 import { tryAnalyzeProduct } from '../../../shared/engine/productAnalysis.ts';
 import { isInitials, matchByAlias, matchMenus, matchMenusByInitials, matchProducts, matchProductsByInitials } from '../../../shared/engine/search.ts';
-import type { Product } from '../../../shared/types/domain.ts';
+import type { FranchiseMenu, Product } from '../../../shared/types/domain.ts';
 import { fetchMenus, searchProducts } from '../../lib/api.ts';
+import { inBundledOrder } from '../../lib/menu.ts';
 import { dayKey } from '../../lib/format.ts';
 import { track } from '../../lib/usage.ts';
 import { todayLoad, useSkinPassStore, type TabKey } from '../../store/useSkinPassStore.ts';
@@ -23,9 +24,10 @@ import { Logo } from '../ui/Logo.tsx';
 import { FoodIcon } from '../ui/FoodIcon.tsx';
 import { foodArt } from '../../lib/foodKind.ts';
 import { ManualLogSheet } from '../log/ManualLogSheet.tsx';
-import { loadStatus } from '../../lib/loadStatus.ts';
+import { loadStatus, recordedOf } from '../../lib/loadStatus.ts';
 import { keyDate, useToday } from '../../lib/useToday.ts';
 import { useRecentProducts } from '../../lib/useRecentProducts.ts';
+import { trackTab } from '../../lib/sheetHistory.ts';
 
 // 시안(skinpass.html)처럼 스캔을 가운데의 둥근 brand 색 원으로 둔다. 시안에 없던 프로필은 설정(유제품 차단, 알림, 기록 내보내기)이 있어 남긴다.
 const TABS = [
@@ -47,7 +49,7 @@ function LoadPill() {
   const load = useSkinPassStore((s) => todayLoad(s.logs, keyDate(today)));
   const budget = useSkinPassStore((s) => s.profile.dailyLoadBudget);
   const setTab = useSkinPassStore((s) => s.setTab);
-  const recorded = useSkinPassStore((s) => s.logs.some((l) => dayKey(l.consumedAt) === today));
+  const recorded = useSkinPassStore((s) => recordedOf(s.logs.filter((l) => dayKey(l.consumedAt) === today)));
   const status = loadStatus(load, budget, recorded);
   if (onHome) return null;
   return (
@@ -106,12 +108,28 @@ function QuickSearch({ onClose, onProduct, onBarcode }: { onClose: () => void; o
   const same = (a: { id: string; barcode?: string | null }, b: { id: string; barcode?: string | null }) => a.id === b.id || (!!a.barcode && a.barcode === b.barcode && !PRODUCTS.some((p) => p.id === a.id));
   const merge = <T extends { id: string; barcode?: string | null }>(found: readonly T[], extras: readonly T[]): T[] =>
     [...found, ...extras.filter((extra) => !found.some((item) => same(item, extra)))];
-  const withAliases = <T extends { id: string; barcode?: string | null }>(found: readonly T[], pool: readonly T[]): T[] => merge(found, matchByAlias(pool, trimmed));
-  const products = trimmed
-    // 서버의 답이 있으면 그것을 앞에 두고, 내장 정보에서 찾은 것 중 서버 답에 없는 것만 덧붙인다(서버에 닿지 못했을 때를 위해서다).
-    ? withAliases(remote ? merge(remote, byInitials ? local : []) : local, PRODUCTS)
-    : recent.products;
-  const foundMenus = !trimmed ? [] : byInitials ? matchMenusByInitials(allMenus, trimmed) : withAliases(matchMenus(allMenus, { q: trimmed, category: null, trapsOnly: false }), allMenus);
+  const withAliases = <T extends Product | FranchiseMenu>(found: readonly T[], pool: readonly T[]): T[] => merge(found, matchByAlias(pool, trimmed));
+  /**
+   * 서버의 답이 와도 먼저 보인 줄(shown)은 자리를 지킨다(2027-01-01, QA-21). 서버는 이름순이라 그대로 앞에 두면 누르려던 줄이 바뀌었다.
+   * 같은 상품(same)의 서버 행이 있으면 그 자리에서 내용만 바꾸고, 서버에만 있는 상품은 아래에 붙인다. 서버 행은 하나도 빠지지 않는다.
+   * 서버 답에 없는 내장 상품은 지금까지처럼 정한다. 이름 검색은 서버가 기준이라 뺀다(서버에서 내려간 상품이 계속 보이지 않게).
+   * 초성과 별칭으로 찾은 것은 기기에만 있는 규칙이라 남긴다.
+   */
+  const inPlace = (shown: readonly Product[], server: readonly Product[]): Product[] => {
+    const used = new Set<Product>();
+    const rows = shown.flatMap((item) => {
+      const fresh = server.filter((row) => !used.has(row) && same(row, item));
+      fresh.forEach((row) => used.add(row));
+      return fresh.length > 0 ? fresh : byInitials || !local.includes(item) ? [item] : [];
+    });
+    return [...rows, ...server.filter((row) => !used.has(row))];
+  };
+  // 서버 답을 받기 전에 보이는 줄: 내장 상품에서 이름(또는 초성)으로 찾은 것과 별칭으로 찾은 것.
+  const shown = withAliases(local, PRODUCTS);
+  const products = trimmed ? (remote ? inPlace(shown, remote) : shown) : recent.products;
+  // 메뉴도 서버 목록이 오면 순서가 바뀌지 않게 내장 순서로 둔다(lib/menu.ts).
+  const menuPool = inBundledOrder(allMenus);
+  const foundMenus = !trimmed ? [] : byInitials ? matchMenusByInitials(menuPool, trimmed) : withAliases(matchMenus(menuPool, { q: trimmed, category: null, trapsOnly: false }), menuPool);
   // 브랜드 없는 음식은 유형 예시 상품과 이름이 같은 것이 많다(비빔밥). 원재료까지 보이는 상품만 남긴다.
   const menus = foundMenus.filter((m) => m.brandName !== GENERAL_BRAND || !products.some((p) => p.name === m.menuName));
   const row = 'flex min-h-14 w-full flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-4 py-2 text-left hover:bg-canvas';
@@ -218,6 +236,12 @@ export function AppShell({ children, searching, setSearching, onProduct, onBarco
     const removed = lastFocused.current !== null && !lastFocused.current.isConnected;
     if (lost && removed && !document.querySelector('dialog[open]')) mainRef.current?.focus({ preventScroll: true });
   }, [tab, onboarded]);
+  // 홈이 아닌 탭에서 뒤로 가기를 누르면 앱을 벗어나지 않고 홈으로 간다(QA-11, lib/sheetHistory.ts).
+  // 어느 동작으로 탭이 바뀌든(아래 탭, 화면 안의 버튼, 검색 창의 메뉴) 여기서 한 번 알린다. 사라질 때는 홈으로 돌려 둔다.
+  useEffect(() => {
+    trackTab(tab === 'home' ? null : () => useSkinPassStore.getState().setTab('home'));
+    return () => trackTab(null);
+  }, [tab]);
   // 고른 탭이 전보다 오른쪽이면 1, 왼쪽이면 -1. 본문이 그쪽에서 밀려 들어온다.
   const [slide, setSlide] = useState({ tab, dir: 0 });
   if (slide.tab !== tab) {

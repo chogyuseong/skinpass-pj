@@ -53,3 +53,27 @@ describe('다른 낱말에 잘못 걸리지 않는다', () => {
     expect(findAvoids(['저분자콜라겐'], { presets: [], words: ['콜라겐'] })).toEqual([{ label: '콜라겐', terms: ['콜라겐'] }]);
   });
 });
+
+// QA-17(2027-01-01): 게를 골랐는데 게맛살에서 알리지 않았다. 알레르기 표시의 이름(게, 굴, 잣, 알류, 난류, 전복, 오징어)은
+// 쉼표로 나눈 한 칸이 그 이름과 같을 때만 찾는다. "게"를 부분 글자로 찾으면 다른 말에 걸린다.
+describe('알레르기 표시의 이름은 한 칸이 같을 때만 찾는다', () => {
+  const shellfish: Avoids = { presets: ['shellfish'], words: [] };
+  it('게맛살: 이름, 원재료의 게추출물, 알레르기 표시의 게', () => {
+    expect(findAvoids(['게맛살', '연육, 정제수, 감자전분, 밀가루, 설탕, 게추출물, 정제소금', '밀, 게, 대두 함유'], shellfish))
+      .toEqual([{ label: '새우·게·조개', terms: ['게맛살', '게추출물'] }]);
+    expect(findAvoids(['밀, 게, 대두 함유'], shellfish)).toEqual([{ label: '새우·게·조개', terms: ['게'] }]);
+    expect(findAvoids(['게엑기스, 게분말'], shellfish)).toEqual([{ label: '새우·게·조개', terms: ['게엑기스', '게분말'] }]);
+  });
+  it('알류 함유는 달걀, 잣 함유는 견과류', () => {
+    expect(findAvoids(['밀, 대두, 알류 함유'], { presets: ['egg'], words: [] })).toEqual([{ label: '달걀', terms: ['알류'] }]);
+    expect(findAvoids(['잣 함유'], { presets: ['nuts'], words: [] })).toEqual([{ label: '견과류·땅콩', terms: ['잣'] }]);
+  });
+  it('괄호 안과 조사가 붙은 칸도 나눠 본다', () => {
+    expect(findAvoids(['조개류(굴, 전복, 홍합 포함)'], shellfish)).toEqual([{ label: '새우·게·조개', terms: ['조개', '홍합', '굴', '전복'] }]);
+    expect(findAvoids(['메밀, 오징어를 사용한 제품과 같은 시설에서 제조'], shellfish)).toEqual([{ label: '새우·게·조개', terms: ['오징어'] }]);
+    expect(findAvoids(['알레르기 유발물질: 밀, 게'], shellfish)).toEqual([{ label: '새우·게·조개', terms: ['게'] }]);
+  });
+  it.each([['게르마늄'], ['양배추, 가게'], ['굴비'], ['잣나무꿀'], ['오징어채'], ['알류미늄 포장'], ['전복죽 맛'], ['맛살']])('%s에는 걸리지 않는다', (text) => {
+    expect(findAvoids([text], { presets: ['shellfish', 'egg', 'nuts'], words: [] })).toEqual([]);
+  });
+});

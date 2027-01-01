@@ -2,9 +2,18 @@
  * 외식 메뉴의 등급과 우유 확인 여부. 점수가 낮아도 우유가 없다는 뜻은 아니므로 따로 판단한다.
  */
 
+import { FRANCHISE_MENUS } from '../../shared/data/seedData.ts';
 import { isMilkAbsent } from '../../shared/data/seedHelpers.ts';
 import { gradeFromTotal } from '../../shared/engine/skinLoadEngine.ts';
 import type { AxisScores, FranchiseMenu, SkinProfile, VerdictGrade } from '../../shared/types/domain.ts';
+
+/**
+ * 메뉴 목록을 내장 메뉴의 순서로 둔다. 서버는 이름순으로 돌려줘서, 서버 목록이 오면 보이던 줄의 순서가 바뀌었다(2027-01-01, QA-21).
+ * 서버에만 있는 메뉴는 뒤에 붙인다(받은 순서 그대로).
+ */
+const BUNDLED_ORDER = new Map(FRANCHISE_MENUS.map((m, i) => [m.id, i]));
+export const inBundledOrder = <T extends { id: string }>(menus: readonly T[]): T[] =>
+  [...menus].sort((a, b) => (BUNDLED_ORDER.get(a.id) ?? Infinity) - (BUNDLED_ORDER.get(b.id) ?? Infinity));
 
 export const menuAxes = (m: FranchiseMenu): AxisScores => ({ dairy: m.dairyScore, sugar: m.sugarScore, carb: m.carbScore, fat: m.fatScore });
 

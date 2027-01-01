@@ -2,16 +2,14 @@
  * 브랜드와 상관없이 자주 먹는 음식(2026-12-31에 더함). 브랜드 자리에는 GENERAL_BRAND("일반 음식")를 적는다.
  *
  * - 식당마다 재료가 다르므로 우유 여부는 우유·치즈·크림이 주재료일 때만 contains, 나머지는 모두 unverified다. none은 쓰지 않는다.
- * - 점수는 추정이다. 눈금은 seedHelpers.ts의 MENU_SCALE만 쓴다. 총점이 25를 넘으면 함정, 주문 팁, 대신 고를 메뉴를 적는다(테스트).
+ * - 점수는 추정이다. 눈금은 seedHelpers.ts의 MENU_SCALE만 쓴다. 총점이 25를 넘으면 함정과 주문 팁을 적는다(테스트).
+ * - 대신 고를 메뉴는 menuSwaps.ts에 일반 음식끼리만 적는다(2027-01-01, QA-24).
  * - 같은 이름의 유형 예시 상품(typeExamples.ts)이 있으면 홈 검색에는 상품만 보인다(layout/AppShell.tsx).
  * - 한 줄에 이름, 종류, 검색어 별칭을 함께 적는다(searchAliases.ts가 합친다).
  */
 
 import type { DairyStatus, FranchiseCategory, FranchiseMenu } from '../types/domain.ts';
 import { GENERAL_BRAND, GENERAL_SOURCE, menu, type Notes, type Scores } from './seedHelpers.ts';
-
-const CHECK = '(우유 성분은 매장에 확인)';
-const RICE = `비빔밥${CHECK}`;
 
 type Kind = { scores: Scores; status?: DairyStatus; notes?: Notes };
 const KIND = {
@@ -23,35 +21,35 @@ const KIND = {
   plain: { scores: [0, 0, 0, 0] },
   /** 간장·고추장 양념에 설탕이 들어간 고기 */
   sweetMeat: { scores: [0, 20, 0, 0] },
-  sweetNoodle: { scores: [0, 20, 20, 0], notes: ['면에 설탕이 들어간 소스가 더해집니다.', '소스를 절반만 넣어 달라고 하세요. 소스의 우유 성분은 매장에 확인하세요.', `칼국수${CHECK}`] },
-  sweetFried: { scores: [0, 28, 20, 10], notes: ['튀긴 고기에 설탕이 많은 소스가 더해집니다.', '소스를 따로 달라고 해 덜 찍어 드세요. 튀김옷의 우유 성분은 매장에 확인하세요.', `볶음밥${CHECK}`] },
-  fried: { scores: [10, 0, 20, 10], notes: ['튀김옷이나 만두피의 우유 성분은 알려져 있지 않습니다.', '튀김옷의 우유 성분을 매장에 물어보세요.', RICE] },
-  katsu: { scores: [10, 10, 20, 10], notes: ['빵가루와 소스에 우유 성분이 들어갈 수 있습니다.', '빵가루와 소스의 우유 성분을 매장에 물어보세요.', `메밀소바${CHECK}`] },
-  cheeseKatsu: { scores: [22, 10, 20, 10], status: 'contains', notes: ['속에 치즈가 들어 있고, 빵가루와 소스에도 우유 성분이 들어갈 수 있습니다.', '치즈가 속에 들어 있어 뺄 수 없습니다. 다른 메뉴를 고르세요.', `메밀소바${CHECK}`] },
+  sweetNoodle: { scores: [0, 20, 20, 0], notes: ['면에 설탕이 들어간 소스가 더해집니다.', '소스를 절반만 넣어 달라고 하세요. 소스의 우유 성분은 매장에 확인하세요.'] },
+  sweetFried: { scores: [0, 28, 20, 10], notes: ['튀긴 고기에 설탕이 많은 소스가 더해집니다.', '소스를 따로 달라고 해 덜 찍어 드세요. 튀김옷의 우유 성분은 매장에 확인하세요.'] },
+  fried: { scores: [10, 0, 20, 10], notes: ['튀김옷이나 만두피의 우유 성분은 알려져 있지 않습니다.', '튀김옷의 우유 성분을 매장에 물어보세요.'] },
+  katsu: { scores: [10, 10, 20, 10], notes: ['빵가루와 소스에 우유 성분이 들어갈 수 있습니다.', '빵가루와 소스의 우유 성분을 매장에 물어보세요.'] },
+  cheeseKatsu: { scores: [22, 10, 20, 10], status: 'contains', notes: ['속에 치즈가 들어 있고, 빵가루와 소스에도 우유 성분이 들어갈 수 있습니다.', '치즈가 속에 들어 있어 뺄 수 없습니다. 다른 메뉴를 고르세요.'] },
   /** 카레 루, 데미글라스, 버터를 쓰는 소스 */
-  richSauce: { scores: [10, 10, 20, 0], notes: ['소스에 버터나 우유 성분이 들어갈 수 있습니다.', '소스에 버터나 우유가 들어가는지 매장에 물어보세요.', RICE] },
-  tomatoPasta: { scores: [10, 10, 20, 0], notes: ['토마토소스에 버터나 치즈를 넣는 곳이 많습니다.', '치즈 가루를 빼고, 소스에 버터가 들어가는지 매장에 물어보세요.', `비빔밥${CHECK}`] },
-  oilPasta: { scores: [10, 0, 20, 0], notes: ['마무리에 버터나 치즈를 넣는 곳이 있습니다.', '버터와 치즈를 넣지 않는지 매장에 물어보세요.', RICE] },
-  creamPasta: { scores: [29, 0, 20, 0], status: 'contains', notes: ['소스의 주재료가 우유와 생크림입니다.', '소스의 우유는 뺄 수 없으므로 다른 파스타를 고르세요.', `토마토 파스타${CHECK}`] },
-  cheeseRice: { scores: [13, 0, 20, 0], status: 'contains', notes: ['치즈나 사워크림이 들어갑니다.', '치즈를 빼 달라고 하고, 사워크림과 소스의 우유 성분도 확인하세요.', RICE] },
-  caesar: { scores: [13, 0, 0, 0], status: 'contains', notes: ['치즈가 올라가고, 드레싱에도 치즈가 들어갑니다.', '치즈와 드레싱에 모두 우유가 들어 있으므로 다른 샐러드를 고르세요.', `닭가슴살 샐러드${CHECK}`] },
+  richSauce: { scores: [10, 10, 20, 0], notes: ['소스에 버터나 우유 성분이 들어갈 수 있습니다.', '소스에 버터나 우유가 들어가는지 매장에 물어보세요.'] },
+  tomatoPasta: { scores: [10, 10, 20, 0], notes: ['토마토소스에 버터나 치즈를 넣는 곳이 많습니다.', '치즈 가루를 빼고, 소스에 버터가 들어가는지 매장에 물어보세요.'] },
+  oilPasta: { scores: [10, 0, 20, 0], notes: ['마무리에 버터나 치즈를 넣는 곳이 있습니다.', '버터와 치즈를 넣지 않는지 매장에 물어보세요.'] },
+  creamPasta: { scores: [29, 0, 20, 0], status: 'contains', notes: ['소스의 주재료가 우유와 생크림입니다.', '소스의 우유는 뺄 수 없으므로 다른 파스타를 고르세요.'] },
+  cheeseRice: { scores: [13, 0, 20, 0], status: 'contains', notes: ['치즈나 사워크림이 들어갑니다.', '치즈를 빼 달라고 하고, 사워크림과 소스의 우유 성분도 확인하세요.'] },
+  caesar: { scores: [13, 0, 0, 0], status: 'contains', notes: ['치즈가 올라가고, 드레싱에도 치즈가 들어갑니다.', '치즈와 드레싱에 모두 우유가 들어 있으므로 다른 샐러드를 고르세요.'] },
   butterMeat: { scores: [10, 0, 0, 0] },
-  budae: { scores: [13, 0, 14, 10], status: 'contains', notes: ['슬라이스 치즈가 들어가고, 햄과 라면 사리에도 우유 성분이 있을 수 있습니다.', '치즈를 빼 달라고 하고, 햄과 라면 스프의 우유 성분도 확인하세요.', `김치찌개${CHECK}`] },
-  ramyeon: { scores: [10, 0, 20, 10], notes: ['튀긴 면이고, 스프에 우유 성분이 들어갈 수 있습니다.', '봉지의 알레르기 표시에서 우유를 확인하세요.', `잔치국수${CHECK}`] },
-  cheeseRamyeon: { scores: [13, 0, 20, 10], status: 'contains', notes: ['튀긴 면에 치즈가 올라가고, 스프에도 우유 성분이 들어갈 수 있습니다.', '치즈를 빼 달라고 하고, 스프의 우유 성분도 확인하세요.', `잔치국수${CHECK}`] },
+  budae: { scores: [13, 0, 14, 10], status: 'contains', notes: ['슬라이스 치즈가 들어가고, 햄과 라면 사리에도 우유 성분이 있을 수 있습니다.', '치즈를 빼 달라고 하고, 햄과 라면 스프의 우유 성분도 확인하세요.'] },
+  ramyeon: { scores: [10, 0, 20, 10], notes: ['튀긴 면이고, 스프에 우유 성분이 들어갈 수 있습니다.', '봉지의 알레르기 표시에서 우유를 확인하세요.'] },
+  cheeseRamyeon: { scores: [13, 0, 20, 10], status: 'contains', notes: ['튀긴 면에 치즈가 올라가고, 스프에도 우유 성분이 들어갈 수 있습니다.', '치즈를 빼 달라고 하고, 스프의 우유 성분도 확인하세요.'] },
   // ── 빵·디저트 ──
-  butterBread: { scores: [13, 0, 20, 10], status: 'contains', notes: ['반죽에 버터가 많이 들어갑니다.', '버터는 뺄 수 없으므로 다른 빵을 고르세요.', `베이글${CHECK}`] },
-  waffle: { scores: [22, 20, 20, 0], status: 'contains', notes: ['반죽에 우유와 버터가 들어가고, 크림과 시럽이 더해집니다.', '크림을 빼도 반죽의 우유는 남습니다. 다른 메뉴를 고르세요.', `베이글${CHECK}`] },
-  sweetBake: { scores: [13, 28, 14, 0], status: 'contains', notes: ['버터가 들어가고 당이 많습니다.', '버터는 뺄 수 없으므로 다른 메뉴를 고르세요.', '아메리카노'] },
-  cheesecake: { scores: [29, 28, 20, 0], status: 'contains', notes: ['크림치즈가 주재료이고 당이 많습니다.', '우유를 뺄 수 없으므로 다른 메뉴를 고르세요.', '아메리카노'] },
-  bingsu: { scores: [29, 35, 0, 0], status: 'contains', notes: ['우유 얼음이나 연유를 쓰고 단 팥이 올라갑니다.', '물 얼음을 쓰는지 묻고 연유를 빼 달라고 하세요.', '무가당 티'] },
-  candy: { scores: [0, 35, 0, 0], notes: ['과일에 설탕 시럽을 입혀 굳힌 것입니다.', '설탕 옷을 뺄 수 없으므로 과일을 그대로 드세요.', '무가당 티'] },
-  sweetDough: { scores: [10, 28, 20, 10], notes: ['반죽에 우유나 마가린이 들어갈 수 있고, 속에 설탕이나 단 팥이 들어갑니다.', '반죽 가루의 우유 성분을 물어보세요.', '무가당 티'] },
+  butterBread: { scores: [13, 0, 20, 10], status: 'contains', notes: ['반죽에 버터가 많이 들어갑니다.', '버터는 뺄 수 없으므로 다른 빵을 고르세요.'] },
+  waffle: { scores: [22, 20, 20, 0], status: 'contains', notes: ['반죽에 우유와 버터가 들어가고, 크림과 시럽이 더해집니다.', '크림을 빼도 반죽의 우유는 남습니다. 다른 메뉴를 고르세요.'] },
+  sweetBake: { scores: [13, 28, 14, 0], status: 'contains', notes: ['버터가 들어가고 당이 많습니다.', '버터는 뺄 수 없으므로 다른 메뉴를 고르세요.'] },
+  cheesecake: { scores: [29, 28, 20, 0], status: 'contains', notes: ['크림치즈가 주재료이고 당이 많습니다.', '우유를 뺄 수 없으므로 다른 메뉴를 고르세요.'] },
+  bingsu: { scores: [29, 35, 0, 0], status: 'contains', notes: ['우유 얼음이나 연유를 쓰고 단 팥이 올라갑니다.', '물 얼음을 쓰는지 묻고 연유를 빼 달라고 하세요.'] },
+  candy: { scores: [0, 35, 0, 0], notes: ['과일에 설탕 시럽을 입혀 굳힌 것입니다.', '설탕 옷을 뺄 수 없으므로 과일을 그대로 드세요.'] },
+  sweetDough: { scores: [10, 28, 20, 10], notes: ['반죽에 우유나 마가린이 들어갈 수 있고, 속에 설탕이나 단 팥이 들어갑니다.', '반죽 가루의 우유 성분을 물어보세요.'] },
   // ── 음료 ──
-  smoothie: { scores: [10, 35, 0, 0], notes: ['과일 음료로 보여도 우유, 요거트, 단 시럽을 넣는 곳이 많습니다.', '우유나 요거트가 들어가는지 묻고 시럽을 줄여 달라고 하세요.', '무가당 티'] },
-  sweetDrink: { scores: [0, 28, 0, 0], notes: ['과일청이나 시럽의 당이 많습니다.', '청이나 시럽을 절반만 넣어 달라고 하세요. 시럽의 원재료는 매장에 확인하세요.', '무가당 티'] },
-  bubbleTea: { scores: [29, 35, 20, 0], status: 'contains', notes: ['우유에 흑당 시럽과 전분으로 만든 펄이 들어갑니다.', '밀크 없이 차만 주문할 수 있는지 묻고 당도를 낮추세요.', '블랙티 당도 0%'] },
-  hotChocolate: { scores: [22, 28, 0, 0], status: 'contains', notes: ['우유에 단 초콜릿 가루가 들어갑니다.', '우유를 바꿀 수 있는지 묻고, 가루의 우유 성분도 확인하세요.', '무가당 티'] },
+  smoothie: { scores: [10, 35, 0, 0], notes: ['과일 음료로 보여도 우유, 요거트, 단 시럽을 넣는 곳이 많습니다.', '우유나 요거트가 들어가는지 묻고 시럽을 줄여 달라고 하세요.'] },
+  sweetDrink: { scores: [0, 28, 0, 0], notes: ['과일청이나 시럽의 당이 많습니다.', '청이나 시럽을 절반만 넣어 달라고 하세요. 시럽의 원재료는 매장에 확인하세요.'] },
+  bubbleTea: { scores: [29, 35, 20, 0], status: 'contains', notes: ['우유에 흑당 시럽과 전분으로 만든 펄이 들어갑니다.', '밀크 없이 차만 주문할 수 있는지 묻고 당도를 낮추세요.'] },
+  hotChocolate: { scores: [22, 28, 0, 0], status: 'contains', notes: ['우유에 단 초콜릿 가루가 들어갑니다.', '우유를 바꿀 수 있는지 묻고, 가루의 우유 성분도 확인하세요.'] },
 } satisfies Record<string, Kind>;
 
 type Line = [id: string, name: string, kind: keyof typeof KIND, aliases: string];

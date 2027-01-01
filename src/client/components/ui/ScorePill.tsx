@@ -25,7 +25,8 @@ export function ResultPill({ result, product, profile }: { result: SkinLoadResul
   if (!result && profile.strictDairyFree && product.milkOnLabel === true) return <Mark {...DAIRY_BLOCKED_MARK} />;
   if (!result) return <Mark label="정보 부족" {...NEUTRAL_MARK} />;
   if (profile.strictDairyFree) return result.grade === 'DAIRY_BLOCKED' ? <Mark {...DAIRY_BLOCKED_MARK} /> : <Unverified />;
-  const f = finding(result.axes, productHasDairy(result.axes, product));
+  // 원재료 위치를 넘겨 뒤쪽 흰쌀·밀가루와 앞쪽 기름을 결과 창과 같은 말로 보인다(QA-18, QA-19).
+  const f = finding(result.axes, productHasDairy(result.axes, product), result.matches);
   return <Mark label={f.label} {...FINDING_MARK[f.tone]} />;
 }
 

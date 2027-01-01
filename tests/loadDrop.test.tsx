@@ -55,6 +55,8 @@ describe('물방울', () => {
   it('한도를 넘으면 묵직해진다', () => {
     const { rerender } = render(<LoadDrop load={100} budget={100} dayKey="2026-12-25" />);
     expect(drop().getAttribute('data-heavy')).toBe('false');
+    // QA-27: 꼭 채운 때는 넘은 것이 아니라 채운 것이다.
+    expect(screen.getByRole('img', { name: '오늘 피부 부하 한도를 채움' })).toBeTruthy();
     rerender(<LoadDrop load={101} budget={100} dayKey="2026-12-25" />);
     expect(drop().getAttribute('data-heavy')).toBe('true');
     expect(screen.getByRole('img', { name: '오늘 피부 부하 한도를 넘음' })).toBeTruthy();

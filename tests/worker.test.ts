@@ -4,11 +4,11 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import type { D1Database } from '@cloudflare/workers-types';
 import { afterEach, describe, expect, it, test, vi } from 'vitest';
 import { fetchProduct, lookupBarcode, reconcile, searchProducts } from '../src/client/lib/api.ts';
-import { PRODUCTS } from '../src/shared/data/seedData.ts';
+import { FRANCHISE_MENUS, PRODUCTS } from '../src/shared/data/seedData.ts';
 import { dairyVerdict, todayInKorea } from '../src/shared/engine/dairyVerdict.ts';
 import { analyzeProduct, cleanOnly, isDairyBlocked } from '../src/shared/engine/productAnalysis.ts';
-import { matchProductsByInitials } from '../src/shared/engine/search.ts';
-import { DEFAULT_PROFILE, productSchema, type Product } from '../src/shared/types/domain.ts';
+import { compact, matchMenus, matchProductsByInitials } from '../src/shared/engine/search.ts';
+import { DEFAULT_PROFILE, FRANCHISE_CATEGORIES, productSchema, type Product } from '../src/shared/types/domain.ts';
 import app, { type Env } from '../src/worker/index.ts';
 
 const sql = (name: string) => readFileSync(new URL(`../db/${name}.sql`, import.meta.url), 'utf8');
@@ -52,7 +52,8 @@ describe.each<[string, Env]>([
     expect((await get('/api/products/barcode/8800000000000', env)).status).toBe(404);
     expect((await get('/api/products/barcode/abc', env)).status).toBe(400);
   });
-  test.each([['신라면', 1], ['신라면블랙', 1], ['남양', 1], ['%', 1], ['_', 0], ["' OR 1=1 --", 0]])('검색 %s -> %i개', async (q, count) => {
+  // 낱말 여러 개는 순서와 상관없이 모두 들어 있으면 찾는다(2027-01-01, QA-20).
+  test.each([['신라면', 1], ['신라면블랙', 1], ['남양', 1], ['%', 1], ['_', 0], ["' OR 1=1 --", 0], ['블랙 신라면', 1], ['농심 블랙', 1], ['신라면 zzzz', 0]])('검색 %s -> %i개', async (q, count) => {
     const { products } = await (await get(`/api/products/search?q=${encodeURIComponent(q)}`, env)).json() as { products: unknown[] };
     expect(products).toHaveLength(count);
   });
@@ -82,9 +83,23 @@ describe.each<[string, Env]>([
   });
   it('검색이 몰리면 429로 답한다(QA-16)', async () =>
     expect((await get('/api/products/search?q=a', { ...env, SEARCH_LIMITER: { limit: async () => ({ success: false }) } })).status).toBe(429));
-  test.each([['', 300], ['?category=chicken', 22], ['?category=meal', 62], ['?category=burger', 77], ['?category=pizza', 20], ['?trapsOnly=true&category=bakery', 30], ['?q=스타벅스', 15]])('외식 %s -> %i개', async (query, count) => {
+  // 숨은 함정은 이름과 종류로 우유를 알기 어려운 메뉴만이다(2027-01-01, QA-26. 베이커리 30개 → 8개).
+  test.each([['', 300], ['?category=chicken', 22], ['?category=meal', 62], ['?category=burger', 77], ['?category=pizza', 20], ['?trapsOnly=true&category=bakery', 8], ['?q=스타벅스', 15],
+    [`?q=${encodeURIComponent('스타벅스 라떼')}`, 3], [`?q=${encodeURIComponent('라떼 스타벅스')}`, 3]])('외식 %s -> %i개', async (query, count) => {
     const { menus } = await (await get(`/api/franchises${query}`, env)).json() as { menus: unknown[] };
     expect(menus).toHaveLength(count);
+  });
+  it('외식의 낱말 검색과 숨은 함정 거르기는 기기(search.ts)와 같은 메뉴를 같은 순서로 돌려준다(QA-20, QA-26)', async () => {
+    const queries = ['', '스타벅스 라떼', '라떼 스타벅스', '카페 라떼', '치킨', '버거 맥도날드', '  크림  '];
+    for (const category of [null, ...FRANCHISE_CATEGORIES]) for (const trapsOnly of [false, true]) for (const q of queries) {
+      const params = new URLSearchParams({ q, trapsOnly: String(trapsOnly), ...(category ? { category } : {}) });
+      const { menus } = await (await get(`/api/franchises?${params}`, env)).json() as { menus: { id: string }[] };
+      const expected = matchMenus(FRANCHISE_MENUS, { q, category, trapsOnly }).map((m) => m.id);
+      // 이어진 말로 맞는 것이 위인 것은 같다. 그 안의 순서는 기기는 저장된 순서, D1은 이름순이라 묶음별로 비교한다.
+      const whole = (id: string) => compact(FRANCHISE_MENUS.find((m) => m.id === id)!.brandName + FRANCHISE_MENUS.find((m) => m.id === id)!.menuName).includes(compact(q));
+      expect([q, category, trapsOnly, menus.map((m) => whole(m.id))]).toEqual([q, category, trapsOnly, [...expected.filter(whole), ...expected.filter((id) => !whole(id))].map(whole)]);
+      expect([q, category, trapsOnly, menus.map((m) => m.id).sort()]).toEqual([q, category, trapsOnly, [...expected].sort()]);
+    }
   });
   it('잘못된 분류는 400', async () => expect((await get('/api/franchises?category=x', env)).status).toBe(400));
 });

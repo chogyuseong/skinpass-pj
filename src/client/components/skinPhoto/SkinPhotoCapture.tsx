@@ -3,6 +3,8 @@
  * - 앞 카메라(useCamera의 facing 'user', 바코드는 읽지 않음). 영상은 거울처럼 좌우를 뒤집어 보이고, 저장은 뒤집지 않는다.
  *   그래서 겹쳐 보는 지난 사진(뒤집지 않고 저장됨)도 똑같이 뒤집어 겹쳐야 얼굴이 맞는다. 미리 보기는 저장된 방향 그대로다.
  * - 얼굴 자리 타원 안내선, 지난 사진이 있으면 "지난 사진 겹쳐 보기"(30% 투명도, 처음에는 켜짐).
+ *   타원은 카메라가 켜졌을 때만 그린다. 꺼져 있을 때 그리면 점선이 안내 글을 가로질렀다(QA-29, 2027-01-01). 그때는 아래 안내 글도 타원을 말하지 않는다.
+ * - 어두운 카메라 칸 위의 "사진 고르기"는 흰 바탕 단추(btn-secondary)다. 검은 단추(btn-primary)는 바탕과 같은 색이라 단추로 보이지 않았다(QA-29).
  * - 찍기 → 미리 보기 → 저장 / 다시 찍기. 미리 보는 동안은 카메라를 끈다. 오늘 사진이 이미 있으면 저장 전에 바꾼다고 알린다.
  * - 저장이 실패하거나 52장이 찼으면(저장 공간 부족 포함) 저장했다고 말하지 않고, 찍은 사진을 버리지 않은 채 다시 저장하거나 닫게 한다.
  * - 카메라를 쓸 수 없으면 파일 입력(capture="user")으로 고르게 한다.
@@ -104,7 +106,7 @@ export function SkinPhotoCapture({ photos, todayKey, onClose, onSaved }: {
               {/* 앞 카메라는 거울처럼 보여야 자연스럽다. 저장은 뒤집지 않으므로, 겹치는 지난 사진도 같이 뒤집어야 얼굴이 맞는다. */}
               <video ref={videoRef} muted playsInline autoPlay aria-label="앞 카메라 화면" className="absolute inset-0 size-full -scale-x-100 object-cover" />
               {live && overlay && lastUrl && <img src={lastUrl} alt="" aria-hidden="true" data-overlay className="pointer-events-none absolute inset-0 size-full -scale-x-100 object-cover opacity-30" />}
-              <span aria-hidden="true" className="pointer-events-none absolute left-1/2 top-1/2 h-[70%] w-[62%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-2 border-dashed border-white/80" />
+              {live && <span aria-hidden="true" data-face-guide className="pointer-events-none absolute left-1/2 top-1/2 h-[70%] w-[62%] -translate-x-1/2 -translate-y-1/2 rounded-[50%] border-2 border-dashed border-white/80" />}
               {!live && (
                 <div className="absolute inset-0 grid place-items-center px-6 text-center text-white">
                   {state === 'starting' ? <p>카메라를 켜고 있습니다</p> : (
@@ -112,7 +114,7 @@ export function SkinPhotoCapture({ photos, todayKey, onClose, onSaved }: {
                       <p className="font-semibold">{state === 'denied' ? '카메라 권한이 꺼져 있습니다' : '카메라를 사용할 수 없습니다'}</p>
                       <p className="mt-1 text-sm">사진을 찍어 고르거나 카메라를 다시 켜 보세요.</p>
                       <div className="mt-3 flex flex-wrap justify-center gap-2">
-                        <button type="button" onClick={() => fileInput.current?.click()} className="btn-primary min-h-11 px-4 text-sm">사진 고르기</button>
+                        <button type="button" onClick={() => fileInput.current?.click()} className="btn-secondary min-h-11 px-4 text-sm">사진 고르기</button>
                         <button type="button" onClick={retry} className="min-h-11 px-3 text-sm font-semibold underline underline-offset-4">카메라 다시 켜기</button>
                       </div>
                     </div>
@@ -120,7 +122,7 @@ export function SkinPhotoCapture({ photos, todayKey, onClose, onSaved }: {
                 </div>
               )}
             </div>
-            <p className="text-sm text-ink-secondary">얼굴만 타원 안에 들어오게, 밝은 곳에서 정면으로 찍어 주세요. 지난번과 같은 곳, 같은 빛에서 찍으면 비교하기 쉽습니다.</p>
+            <p className="text-sm text-ink-secondary">{live ? '얼굴만 타원 안에 들어오게' : '얼굴만 나오게'}, 밝은 곳에서 정면으로 찍어 주세요. 지난번과 같은 곳, 같은 빛에서 찍으면 비교하기 쉽습니다.</p>
             {last && (
               <label className="flex min-h-11 items-center justify-between gap-4">
                 <span>지난 사진 겹쳐 보기</span>

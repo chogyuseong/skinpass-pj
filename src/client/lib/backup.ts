@@ -9,7 +9,7 @@ import { restore, tidyDairyDays, type Saved } from '../store/useSkinPassStore.ts
 const FORMAT = 1;
 export const MAX_BACKUP_BYTES = 5_000_000;
 
-// 유제품 쉬기(dairyBreak, dairyDays)와 내가 피하는 것(avoids), 기록의 칼로리(kcal)를 더할 때 FORMAT은 1 그대로 두었다.
+// 유제품 쉬기(dairyBreak, dairyDays)와 내가 피하는 것(avoids), 기록의 칼로리(kcal)와 모르는 기록 표시(unknown, QA-25)를 더할 때 FORMAT은 1 그대로 두었다.
 // 이 값이 없는 옛 파일은 restore가 쉬기 전, 고르지 않음으로 읽는다. 사진 보내기 동의(photoConsent)는 기기 상태라 넣지 않는다.
 export const buildBackup = ({ profile, logs, checkins, recentProductIds, dairyBreak, dairyDays, avoids }: Saved) =>
   JSON.stringify({ app: 'skinpass', version: FORMAT, exportedAt: new Date().toISOString(), data: { profile, logs, checkins, recentProductIds, dairyBreak, dairyDays, avoids } });

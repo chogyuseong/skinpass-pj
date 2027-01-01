@@ -25,9 +25,15 @@ export { AXIS_LABEL } from '../../shared/types/domain.ts';
  * - some: 원재료나 영양성분표에서 찾았지만 적어서 0점 → "적음"
  * - none: 0g 표시나 포장지 확인처럼 없다는 근거가 있음 → "없음"
  * - unknown: 못 찾음 → "찾지 못함"
+ * note는 원재료 위치로 정한 사실이다(QA-18, QA-19, 2027-01-01. 점수와 0.7·0.4 기준은 그대로, lib/findings.ts의 carbOnlyLater·frontFatNames):
+ * - later: 앞 3개 밖에만 있음 → 점수와 상관없이 "들어 있음". 양을 모르니 빨강·주황 대신 회색 막대(길이는 점수 그대로).
+ * - front: 0점이지만 앞 3개에 기름이 있음 → "앞쪽에 있음". 점수를 주지 않아 막대는 비운다(원재료 단추의 설명이 그 까닭을 말한다).
  */
 export type ZeroReason = 'some' | 'none' | 'unknown';
-export function axisLevel(ratio: number, zero: ZeroReason = 'unknown'): { label: string; bar: string } {
+export type AxisNote = 'later' | 'front';
+export function axisLevel(ratio: number, zero: ZeroReason = 'unknown', note?: AxisNote): { label: string; bar: string } {
+  if (note === 'later' && ratio > 0) return { label: '들어 있음', bar: 'bg-ink-muted' };
+  if (note === 'front' && ratio <= 0) return { label: '앞쪽에 있음', bar: '' };
   if (ratio <= 0) return { label: { some: '적음', none: '없음', unknown: '찾지 못함' }[zero], bar: zero === 'some' ? 'bg-moderate' : '' };
   if (ratio < 0.4) return { label: '적음', bar: 'bg-moderate' };
   if (ratio < 0.7) return { label: '보통', bar: 'bg-caution' };
