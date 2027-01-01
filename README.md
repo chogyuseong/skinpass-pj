@@ -65,7 +65,7 @@
 |---|---|
 | **화면** | React 19 · TypeScript 7 · Tailwind CSS 4 · Zustand · TanStack Query |
 | **서버** | Cloudflare Workers · Hono · D1 · Web Push |
-| **품질** | Vitest(테스트 2,338개) · Zod · GitHub Actions |
+| **품질** | Vitest(테스트 2,445개) · Zod · GitHub Actions |
 
 ## 실행
 
